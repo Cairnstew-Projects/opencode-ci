@@ -469,19 +469,33 @@ type InstallationRepo struct {
 	FullName string `json:"full_name"`
 }
 
-// InstallationRepos returns repositories covered by an installation token.
+// InstallationRepos returns every repository covered by an installation token.
+//
+// The endpoint paginates at 100 per page and an account can own more than that,
+// so a single page silently under-reports coverage — which looks exactly like
+// "the App is not installed here".
 func (c *Client) InstallationRepos(ctx context.Context) ([]InstallationRepo, error) {
-	resp, err := c.send(ctx, http.MethodGet, "/installation/repositories?per_page=100", nil, "")
-	if err != nil {
-		return nil, err
+	const perPage = 100
+	var out []InstallationRepo
+	for page := 1; page <= 20; page++ {
+		path := fmt.Sprintf("/installation/repositories?per_page=%d&page=%d", perPage, page)
+		resp, err := c.send(ctx, http.MethodGet, path, nil, "")
+		if err != nil {
+			return nil, err
+		}
+		var body struct {
+			TotalCount   int                `json:"total_count"`
+			Repositories []InstallationRepo `json:"repositories"`
+		}
+		if err := decode(resp, &body); err != nil {
+			return nil, err
+		}
+		out = append(out, body.Repositories...)
+		if len(body.Repositories) < perPage || len(out) >= body.TotalCount {
+			break
+		}
 	}
-	var out struct {
-		Repositories []InstallationRepo `json:"repositories"`
-	}
-	if err := decode(resp, &out); err != nil {
-		return nil, err
-	}
-	return out.Repositories, nil
+	return out, nil
 }
 
 // ListLabels returns repository labels up to 100.

@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -113,5 +114,37 @@ func TestDispatchWorkflow(t *testing.T) {
 	inputs, _ := got["inputs"].(map[string]any)
 	if inputs["issue"] != "1" {
 		t.Fatalf("inputs=%v", got)
+	}
+}
+
+// Regression: the installation endpoint paginates at 100, so a single page
+// under-reported coverage and looked like "the App is not installed here".
+func TestInstallationReposPaginates(t *testing.T) {
+	var pages []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pages = append(pages, r.URL.Query().Get("page"))
+		page := r.URL.Query().Get("page")
+		var repos []map[string]string
+		n := 100
+		if page == "2" {
+			n = 37
+		}
+		for i := 0; i < n; i++ {
+			repos = append(repos, map[string]string{"full_name": fmt.Sprintf("o/r%s-%d", page, i)})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"total_count": 137, "repositories": repos})
+	}))
+	defer srv.Close()
+
+	c := NewClientURL(srv.URL, "t")
+	repos, err := c.InstallationRepos(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repos) != 137 {
+		t.Fatalf("got %d repositories, want 137", len(repos))
+	}
+	if len(pages) != 2 || pages[0] != "1" || pages[1] != "2" {
+		t.Fatalf("pages requested = %v", pages)
 	}
 }
