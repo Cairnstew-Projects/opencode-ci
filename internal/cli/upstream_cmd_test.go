@@ -112,3 +112,29 @@ func TestUpstreamFileMissingSpecIsNoOp(t *testing.T) {
 		t.Fatalf("unexpected output: %s", out.String())
 	}
 }
+
+// A watcher must be usable before an App is installed: same-repository reads
+// and workflow_dispatch work with GITHUB_TOKEN plus actions:write. Regression:
+// poll used to require a second token and exited 3.
+func TestPollTokensFallsBackToSourceToken(t *testing.T) {
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "ghs_source")
+
+	source, upstream, fellBack := pollTokens("")
+	if source != "ghs_source" || upstream != "ghs_source" || !fellBack {
+		t.Fatalf("source=%q upstream=%q fellBack=%t", source, upstream, fellBack)
+	}
+
+	source, upstream, fellBack = pollTokens("app_token")
+	if source != "ghs_source" || upstream != "app_token" || fellBack {
+		t.Fatalf("explicit App token not preferred: source=%q upstream=%q", source, upstream)
+	}
+}
+
+func TestPollTokensRequiresASourceToken(t *testing.T) {
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+	if source, _, _ := pollTokens(""); source != "" {
+		t.Fatalf("expected no source token, got %q", source)
+	}
+}

@@ -240,8 +240,13 @@ on the source issue.
 - Setup and the fresh-project checklist: [`upstream.md`](upstream.md).
 - Filing and linking: `examples/issue-fix.yml` (the "Publish upstream findings"
   step, pinned to `Cairnstew/opencode-ci/upstream@vX`).
-- Watching and restarting: `examples/upstream-watch.yml` (a `schedule` poll, no
-  webhook), plus `examples/upstream-setup.yml` for labels and diagnostics.
+- Watching and restarting: a reusable workflow, so the caller is a handful of
+  lines — `examples/upstream-watch.yml` calls
+  `Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@vX.Y.Z` on a
+  `schedule` (no webhook). It cancels an in-flight poll, ignores issue-driven
+  events, and makes a re-run idempotent, so it cannot duplicate itself. Without
+  an App token it polls with `GITHUB_TOKEN`. Plus `examples/upstream-setup.yml`
+  for labels and diagnostics.
 - Commands: `opencode-ci upstream file|poll|status|init|doctor`.
 
 Cross-repository writes require `Issues: Read and write` on the App installation

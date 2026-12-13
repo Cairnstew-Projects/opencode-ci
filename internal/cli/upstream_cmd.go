@@ -381,6 +381,20 @@ func issueFromEvent() int {
 	return event.Issue.Number
 }
 
+// pollTokens resolves the source and upstream credentials. A missing App token
+// falls back to the source token: reading a public upstream issue and
+// dispatching a workflow in this same repository both work with GITHUB_TOKEN
+// plus `actions: write`, so a watcher is usable before any App is installed.
+func pollTokens(upstreamEnv string) (source, upstream string, fellBack bool) {
+	source = firstEnv("GH_TOKEN", "GITHUB_TOKEN")
+	upstream = strings.TrimSpace(upstreamEnv)
+	if upstream == "" {
+		upstream = source
+		fellBack = true
+	}
+	return source, upstream, fellBack
+}
+
 func errorExit(err error) int {
 	var api *github.APIError
 	if errors.As(err, &api) {
@@ -422,11 +436,14 @@ func (a *app) cmdUpstreamPoll(args []string) int {
 		fmt.Fprintln(a.stderr, "opencode-ci upstream poll: --repo or GITHUB_REPOSITORY is required")
 		return 2
 	}
-	sourceToken := firstEnv("GH_TOKEN", "GITHUB_TOKEN")
-	upstreamToken := os.Getenv(*tokenEnv)
-	if sourceToken == "" || upstreamToken == "" {
+	sourceToken, upstreamToken, fellBack := pollTokens(os.Getenv(*tokenEnv))
+	if sourceToken == "" {
 		fmt.Fprintf(a.stderr, "opencode-ci upstream poll: GH_TOKEN and %s are required\n", *tokenEnv)
 		return 3
+	}
+	if fellBack {
+		a.log.Warn("no App token; polling with GITHUB_TOKEN (same-repository reads and dispatch only)",
+			"token_env", *tokenEnv)
 	}
 	a.gh.Mask(sourceToken)
 	a.gh.Mask(upstreamToken)
