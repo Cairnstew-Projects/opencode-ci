@@ -3,7 +3,12 @@
   "network": {
     "enabled": true,
     "targets": [
-      { "repo": "Cairnstew/tickerkit" }
+      {
+        "repo": "Cairnstew/tickerkit"
+      },
+      {
+        "repo": "Cairnstew/ticker-ml"
+      }
     ]
   }
 }
