@@ -65,6 +65,10 @@ jobs:
         with:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          # `owner` is what makes the token span the installation. Without it
+          # the action mints a token for THIS repository only, so the fan-out
+          # would clone fine and then have every push rejected with 403.
+          owner: ${{ github.repository_owner }}
           permission-contents: write
           permission-pull-requests: write
 

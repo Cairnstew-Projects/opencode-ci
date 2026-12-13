@@ -61,14 +61,30 @@ same App private key. With central orchestration the key exists once.
    and compare it with the token your workflow mints — a token minted without
    `permission-*` inputs silently carries the stale set, which is why the
    workflows here request them explicitly.
-3. **Store the credentials once**, in the control repository:
+3. **Mint the token across the installation.** `actions/create-github-app-token`
+   defaults to *the current repository only* when it is given neither `owner`
+   nor `repositories` — a token minted that way still reads the control
+   repository and fails every push to a target with 403. Pass `owner` and no
+   `repositories`:
+
+   ```yaml
+   - uses: actions/create-github-app-token@v2
+     with:
+       app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+       private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+       owner: ${{ github.repository_owner }}   # span the installation
+       permission-contents: write
+       permission-pull-requests: write
+   ```
+
+4. **Store the credentials once**, in the control repository:
 
    ```bash
    gh secret set OPENCODE_CI_APP_PRIVATE_KEY < app.private-key.pem
    gh variable set OPENCODE_CI_APP_ID --body "<app-id>"
    ```
 
-4. **Commit the targets.** This is the whole per-repository configuration:
+5. **Commit the targets.** This is the whole per-repository configuration:
 
    ```json
    {
@@ -82,7 +98,7 @@ same App private key. With central orchestration the key exists once.
    }
    ```
 
-5. **Add one workflow** ([`.github/workflows/network.yml`](../.github/workflows/network.yml))
+6. **Add one workflow** ([`.github/workflows/network.yml`](../.github/workflows/network.yml))
    that mints the App token and calls the action with `command: network`.
 
 Adding a repository is one line in `network.targets` plus the App installation.
@@ -98,6 +114,13 @@ opencode-ci network run --dry-run         # plan only; no clone, no spend
 opencode-ci network run --target owner/name
 opencode-ci network run --continue-on-error
 ```
+
+`network check` reports, per target, whether the repository is reachable and
+whether the App installation covers it (`app: covered | missing | unknown`). It
+also names the repositories the installation covers, which distinguishes "the
+App is on the wrong repositories" from "the token was minted for one repository
+only". Coverage is `unknown` outside Actions, because the endpoint answers only
+for an installation token.
 
 `network run` writes a JSON array of results to **stdout** (one object per
 target, with `status`, `reason`, `checks`, `pullUrl`, `model`, `monthlyDelta`)
