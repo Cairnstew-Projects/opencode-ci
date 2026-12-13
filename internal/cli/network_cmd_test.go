@@ -239,12 +239,15 @@ func TestAppCoverage(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
 
-	covered, known := appCoverage(context.Background(), github.NewClient("t"), nil)
+	covered, names, known := appCoverage(context.Background(), github.NewClient("t"), nil)
 	if !known {
 		t.Fatal("an installation token should report coverage")
 	}
 	if !covered["cairnstew/tickerkit"] {
 		t.Fatalf("covered set = %v", covered)
+	}
+	if len(names) != 1 || names[0] != "Cairnstew/tickerkit" {
+		t.Fatalf("names = %v", names)
 	}
 }
 
@@ -256,7 +259,7 @@ func TestAppCoverageUnknownForUserToken(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
 
-	if _, known := appCoverage(context.Background(), github.NewClient("user-token"), nil); known {
+	if _, _, known := appCoverage(context.Background(), github.NewClient("user-token"), nil); known {
 		t.Fatal("a user token must not claim coverage knowledge")
 	}
 }
