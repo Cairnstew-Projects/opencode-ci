@@ -326,7 +326,8 @@ Level D inverts the direction: instead of every repository running its own
 workflow, one control repository clones, runs, checks, and opens pull requests
 against the others with a single App installation token. That is the only model
 with no per-repository credential — and it is what clears GitHub's approval gate
-on bot-authored pull requests. See [`network.md`](network.md).
+on bot-authored pull requests. See [`network.md`](network.md) for the model and
+[`new-repository.md`](new-repository.md) for the onboarding checklist.
 
 ---
 
