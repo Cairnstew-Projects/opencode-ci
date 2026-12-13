@@ -405,7 +405,8 @@ nix flake check --no-build
 Layout and design notes: [`docs/architecture.md`](docs/architecture.md).
 Configuration reference: [`docs/configuration.md`](docs/configuration.md).
 Authoring prompts and actions: [`docs/prompts.md`](docs/prompts.md).
-Maintaining many repositories from one place: [`docs/network.md`](docs/network.md).
+Maintaining many repositories from one place: [`docs/network.md`](docs/network.md),
+with the onboarding checklist in [`docs/new-repository.md`](docs/new-repository.md).
 
 ## License
 

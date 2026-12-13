@@ -102,7 +102,9 @@ same App private key. With central orchestration the key exists once.
    that mints the App token and calls the action with `command: network`.
 
 Adding a repository is one line in `network.targets` plus the App installation.
-There is no per-repository workflow to copy and no version to bump.
+There is no per-repository workflow to copy and no version to bump. The
+step-by-step checklist, including the toolchain table and the failure modes, is
+[`new-repository.md`](new-repository.md).
 
 ## Commands
 
