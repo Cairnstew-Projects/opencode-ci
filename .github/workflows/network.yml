@@ -57,14 +57,24 @@ jobs:
       - name: Mint App token
         id: app
         # One installation token for every target: the App is installed once and
-        # `network.targets` selects repositories from it. Requesting the
-        # permissions explicitly fails fast if the App was narrowed.
+        # `network.targets` selects repositories from it. The permissions are
+        # requested explicitly so a stale installation fails here rather than
+        # producing a token that cannot push.
+        continue-on-error: true
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
+
+      - name: Require a push-capable token
+        if: steps.app.outputs.token == ''
+        run: |
+          set -euo pipefail
+          echo "::error title=App installation needs approval::The App could not mint a token with contents:write. Raising permissions on the App's settings page is not enough: the installation must accept the request. Open Settings -> Applications -> the App -> Configure and click Review request / Accept new permissions, then re-run."
+          echo "A 422 'The permissions requested are not granted to this installation' means the install is still on the old permission set." >&2
+          exit 1
 
       - name: Run the network
         uses: ./
