@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Cairnstew/opencode-ci/internal/config"
+	"github.com/Cairnstew/opencode-ci/internal/github"
 )
 
 func networkConfig(t *testing.T, body string) string {
@@ -217,5 +221,42 @@ func TestNetworkLeadingFlagDefaultsToRun(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "acme/one") {
 		t.Fatalf("plan not printed:\n%s", stdout)
+	}
+}
+
+// Installation coverage is the one thing a repository read cannot prove: a
+// token can see a repo and still lack contents:write on it.
+func TestAppCoverage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/installation/repositories" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"repositories": []map[string]string{{"full_name": "Cairnstew/tickerkit"}},
+		})
+	}))
+	defer srv.Close()
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+
+	covered, known := appCoverage(context.Background(), github.NewClient("t"), nil)
+	if !known {
+		t.Fatal("an installation token should report coverage")
+	}
+	if !covered["cairnstew/tickerkit"] {
+		t.Fatalf("covered set = %v", covered)
+	}
+}
+
+func TestAppCoverageUnknownForUserToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"You must authenticate with an installation access token"}`))
+	}))
+	defer srv.Close()
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+
+	if _, known := appCoverage(context.Background(), github.NewClient("user-token"), nil); known {
+		t.Fatal("a user token must not claim coverage knowledge")
 	}
 }

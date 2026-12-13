@@ -208,20 +208,36 @@ func (a *app) cmdNetworkCheck(args []string) int {
 	a.gh.Mask(token)
 	a.log.AddSecret(token)
 	client := github.NewClient(token)
+	ctx := context.Background()
+
+	// Installation coverage is the one thing a push depends on that a plain
+	// repository read does not prove: the token can see a repository and still
+	// lack contents:write on it when the App was installed on selected
+	// repositories only. The endpoint answers only for an installation token, so
+	// a local run with a user token reports "unknown" instead of guessing.
+	coverage, coverageKnown := appCoverage(ctx, client, jobs)
 
 	type row struct {
 		Repo          string `json:"repo"`
 		Template      string `json:"template"`
 		Accessible    bool   `json:"accessible"`
 		Archived      bool   `json:"archived"`
+		App           string `json:"app"` // covered | missing | unknown
 		DefaultBranch string `json:"defaultBranch,omitempty"`
 		Reason        string `json:"reason,omitempty"`
 	}
 	rows := make([]row, 0, len(jobs))
 	bad := 0
 	for _, j := range jobs {
-		r := row{Repo: j.Repo, Template: j.Template}
-		info, err := client.GetRepo(context.Background(), j.Repo)
+		r := row{Repo: j.Repo, Template: j.Template, App: "unknown"}
+		if coverageKnown {
+			if coverage[strings.ToLower(j.Repo)] {
+				r.App = "covered"
+			} else {
+				r.App = "missing"
+			}
+		}
+		info, err := client.GetRepo(ctx, j.Repo)
 		switch {
 		case err != nil:
 			r.Reason = err.Error()
@@ -234,16 +250,41 @@ func (a *app) cmdNetworkCheck(args []string) int {
 			r.Accessible = true
 			r.DefaultBranch = info.DefaultBranch
 		}
+		if r.App == "missing" && r.Reason == "" {
+			r.Reason = "not covered by the App installation: install the App on this repository"
+		}
+		if r.App == "missing" {
+			bad++
+		}
 		rows = append(rows, r)
 	}
 	if err := writeJSON(a.stdout, rows); err != nil {
 		return 1
 	}
-	fmt.Fprintf(a.stderr, "opencode-ci: %d target(s), %d unreachable\n", len(rows), bad)
+	if coverageKnown {
+		fmt.Fprintf(a.stderr, "opencode-ci: %d target(s), %d not covered by the App installation\n", len(rows), bad)
+	} else {
+		fmt.Fprintf(a.stderr, "opencode-ci: %d target(s), %d inaccessible (App coverage unknown: this token is not an installation token)\n", len(rows), bad)
+	}
 	if bad > 0 {
 		return 1
 	}
 	return 0
+}
+
+// appCoverage reports which targets the App installation can push to. The
+// second return value is false when the token is not an installation token,
+// which is the normal case for a local run.
+func appCoverage(ctx context.Context, client *github.Client, jobs []network.Job) (map[string]bool, bool) {
+	repos, err := client.InstallationRepos(ctx)
+	if err != nil {
+		return nil, false
+	}
+	covered := make(map[string]bool, len(repos))
+	for _, r := range repos {
+		covered[strings.ToLower(r.FullName)] = true
+	}
+	return covered, true
 }
 
 type networkRunOptions struct {

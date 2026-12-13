@@ -76,6 +76,21 @@ jobs:
           echo "A 422 'The permissions requested are not granted to this installation' means the install is still on the old permission set." >&2
           exit 1
 
+      - name: Preflight (App coverage)
+        # A repository can be readable and still not writable when the App was
+        # installed on selected repositories only. Checking first turns a
+        # 40-minute agent run followed by a rejected push into a 20-second
+        # failure that names the repository.
+        uses: ./
+        with:
+          command: network
+          extra-args: check
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+
       - name: Run the network
         uses: ./
         with:
