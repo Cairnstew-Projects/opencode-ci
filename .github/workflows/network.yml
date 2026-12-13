@@ -80,8 +80,11 @@ jobs:
         uses: ./
         with:
           command: network
+          # No oidc-client-id: the Console credential is bound to the GitHub
+          # identity that linked it, so a control repository must use its own.
+          # The action default is this repository's; another repo that also
+          # links a credential passes its own id here instead.
           oidc: true
-          oidc-client-id: sk_8bb5b7cb-f772-4b85-a24a-d114974e9084
           extra-args: >-
             ${{ inputs.dry_run && '--dry-run' || '' }}
             ${{ inputs.target && format('--target {0}', inputs.target) || '' }}
