@@ -1,0 +1,207 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Cairnstew/opencode-ci/internal/config"
+)
+
+func networkConfig(t *testing.T, body string) string {
+	t.Helper()
+	return writeFile(t, t.TempDir(), ".opencode-ci.json", body)
+}
+
+const twoTargets = `{
+  "network": {
+    "enabled": true,
+    "targets": [
+      {"repo": "acme/one"},
+      {"repo": "acme/two", "template": "implement", "checks": ["go test ./..."]},
+      {"repo": "acme/parked", "disabled": true}
+    ]
+  }
+}`
+
+func TestNetworkListResolvesTargets(t *testing.T) {
+	cfg := networkConfig(t, twoTargets)
+	code, stdout, stderr := runCLI(t, "network", "list", "--config", cfg)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	var rows []struct {
+		Repo     string `json:"repo"`
+		Template string `json:"template"`
+		Checks   string `json:"checks"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &rows); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 enabled rows, got %d", len(rows))
+	}
+	if rows[0].Template != "harden" {
+		t.Fatalf("default template = %q", rows[0].Template)
+	}
+	if rows[1].Checks != "go test ./..." {
+		t.Fatalf("configured checks = %q", rows[1].Checks)
+	}
+	for _, r := range rows {
+		if r.Repo == "acme/parked" {
+			t.Fatal("disabled target leaked into the plan")
+		}
+	}
+}
+
+func TestNetworkListHonoursTargetFilter(t *testing.T) {
+	cfg := networkConfig(t, twoTargets)
+	code, stdout, stderr := runCLI(t, "network", "list", "--config", cfg, "--target", "acme/two")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	var rows []struct {
+		Repo string `json:"repo"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].Repo != "acme/two" {
+		t.Fatalf("filter not applied: %+v", rows)
+	}
+}
+
+func TestNetworkListRejectsUnknownTarget(t *testing.T) {
+	cfg := networkConfig(t, twoTargets)
+	code, _, stderr := runCLI(t, "network", "list", "--config", cfg, "--target", "acme/nope")
+	if code == 0 {
+		t.Fatal("an unknown --target should fail")
+	}
+	if stderr == "" {
+		t.Fatal("expected an explanation on stderr")
+	}
+}
+
+func TestNetworkRunRequiresEnabled(t *testing.T) {
+	cfg := networkConfig(t, `{"network": {"targets": [{"repo": "acme/one"}]}}`)
+	code, _, stderr := runCLI(t, "network", "run", "--config", cfg)
+	if code != 2 {
+		t.Fatalf("exit = %d, want 2 (%s)", code, stderr)
+	}
+}
+
+// A dry run resolves the plan and must not touch the network or a workspace.
+func TestNetworkRunDryRun(t *testing.T) {
+	cfg := networkConfig(t, twoTargets)
+	code, stdout, stderr := runCLI(t, "network", "run", "--config", cfg, "--dry-run", "--run-id", "test-run")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	var plan []map[string]string
+	if err := json.Unmarshal([]byte(stdout), &plan); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
+	}
+	if len(plan) != 2 {
+		t.Fatalf("expected 2 planned targets, got %d", len(plan))
+	}
+	if plan[0]["branch"] != "opencode/harden-test-run" {
+		t.Fatalf("branch = %q", plan[0]["branch"])
+	}
+	if plan[1]["branch"] != "opencode/implement-test-run" {
+		t.Fatalf("branch = %q", plan[1]["branch"])
+	}
+}
+
+func TestNetworkUsageIsDocumented(t *testing.T) {
+	code, stdout, _ := runCLI(t, "network")
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	for _, want := range []string{"network list", "network check", "network run"} {
+		if !strings.Contains(stdout, want) {
+			t.Fatalf("usage text missing %q:\n%s", want, stdout)
+		}
+	}
+}
+
+func loadConfigForTest(path string) (config.Config, error) {
+	return config.Load(path)
+}
+
+// The child run executes with the target checkout as its cwd, so every path the
+// parent hands it must be absolute or it resolves inside the target.
+func TestPlanTargetsUsesAbsolutePaths(t *testing.T) {
+	cfg := networkConfig(t, `{
+	  "artifactsDir": "relative-artifacts",
+	  "network": {"enabled": true, "workDir": "relative-work", "targets": [{"repo": "acme/one"}]}
+	}`)
+	c, err := loadConfigForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := planTargets(c, nil, "runid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 {
+		t.Fatalf("jobs = %d", len(jobs))
+	}
+	if !filepath.IsAbs(jobs[0].WorkDir) {
+		t.Fatalf("work dir is not absolute: %q", jobs[0].WorkDir)
+	}
+}
+
+// maxTargets bounds the fan-out, but an explicit --target must still resolve:
+// otherwise asking for the second target would silently do nothing.
+func TestPlanTargetsCapVersusExplicitTarget(t *testing.T) {
+	cfg := networkConfig(t, `{
+	  "network": {"enabled": true, "maxTargets": 1, "targets": [{"repo": "acme/one"}, {"repo": "acme/two"}]}
+	}`)
+	c, err := loadConfigForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jobs, err := planTargets(c, nil, "r"); err != nil || len(jobs) != 1 || jobs[0].Repo != "acme/one" {
+		t.Fatalf("cap not applied: %v %v", jobs, err)
+	}
+	jobs, err := planTargets(c, []string{"acme/two"}, "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 || jobs[0].Repo != "acme/two" {
+		t.Fatalf("explicit target did not resolve past the cap: %v", jobs)
+	}
+}
+
+// A dry run must not touch the filesystem: it resolves and prints the plan.
+// Regression: materialising the control config used to run before the early
+// return, leaving .opencode-ci/network/control-config.json in the caller's cwd.
+func TestNetworkRunDryRunWritesNothing(t *testing.T) {
+	cfg := networkConfig(t, `{"network": {"enabled": true, "targets": [{"repo": "acme/one"}]}}`)
+	dir := t.TempDir()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(wd) }()
+
+	code, stdout, stderr := runCLI(t, "network", "run", "--config", cfg, "--dry-run")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(stdout, "acme/one") {
+		t.Fatalf("plan missing the target:\n%s", stdout)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("dry run wrote %d entries into the cwd", len(entries))
+	}
+}

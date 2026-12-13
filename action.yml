@@ -7,7 +7,7 @@ branding:
 
 inputs:
   command:
-    description: "Command to run: run, gate, or usage."
+    description: "Command to run: run, gate, usage, or network."
     required: false
     default: run
   prompt:
@@ -331,8 +331,13 @@ runs:
             if [ -n "$INPUT_KEY_ENV" ]; then args+=(--key-env "$INPUT_KEY_ENV"); fi
             args+=(--json)
             ;;
+          network)
+            # Fan out across network.targets. Each target re-enters this binary
+            # as `run` and inherits OPENCODE_API_KEY from this step; add
+            # --target/--dry-run/--continue-on-error through extra-args.
+            ;;
           *)
-            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage)" >&2
+            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|network)" >&2
             exit 2
             ;;
         esac

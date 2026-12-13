@@ -45,6 +45,7 @@ type Result struct {
 	SessionID    string             `json:"sessionId,omitempty"`
 	Events       int                `json:"events"`
 	EventTypes   map[string]int     `json:"eventTypes,omitempty"`
+	Model        string             `json:"model,omitempty"`
 	Cost         float64            `json:"cost,omitempty"`
 	Tokens       map[string]float64 `json:"tokens,omitempty"`
 	Errors       []string           `json:"errors,omitempty"`
@@ -104,6 +105,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	args := buildArgs(opts)
 	res := &Result{
 		Command:    append([]string{opts.Binary}, args...),
+		Model:      opts.Model,
 		PromptPath: arts.Prompt,
 		EventsPath: arts.Events,
 		StderrPath: arts.Stderr,
@@ -231,6 +233,19 @@ func WriteResult(path string, res *Result) error {
 		return err
 	}
 	return os.WriteFile(path, append(data, '\n'), 0o644)
+}
+
+// ReadResult loads a result JSON artifact written by WriteResult.
+func ReadResult(path string) (*Result, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var res Result
+	if err := json.Unmarshal(data, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
 }
 
 // EventSummary is the best-effort extraction from an NDJSON event stream.

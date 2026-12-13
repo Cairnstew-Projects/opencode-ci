@@ -427,10 +427,11 @@ func (c *Client) CreateLabel(ctx context.Context, repo, name, color, description
 
 // RepoInfo is the subset used by diagnostics.
 type RepoInfo struct {
-	FullName  string `json:"full_name"`
-	Archived  bool   `json:"archived"`
-	HasIssues bool   `json:"has_issues"`
-	Private   bool   `json:"private"`
+	FullName      string `json:"full_name"`
+	DefaultBranch string `json:"default_branch"`
+	Archived      bool   `json:"archived"`
+	HasIssues     bool   `json:"has_issues"`
+	Private       bool   `json:"private"`
 }
 
 // GetRepo fetches repository metadata.
@@ -515,4 +516,80 @@ func (c *Client) GetWorkflow(ctx context.Context, repo, file string) (*WorkflowI
 		return nil, err
 	}
 	return &out, nil
+}
+
+// PullRequest is the subset of a pull request the network runner needs.
+type PullRequest struct {
+	Number  int    `json:"number"`
+	HTMLURL string `json:"html_url"`
+	State   string `json:"state"`
+	Title   string `json:"title"`
+	Head    struct {
+		Ref string `json:"ref"`
+		SHA string `json:"sha"`
+	} `json:"head"`
+	Base struct {
+		Ref string `json:"ref"`
+	} `json:"base"`
+}
+
+// PullRequestRequest opens a pull request.
+type PullRequestRequest struct {
+	Title string `json:"title"`
+	Head  string `json:"head"`
+	Base  string `json:"base"`
+	Body  string `json:"body,omitempty"`
+	Draft bool   `json:"draft,omitempty"`
+}
+
+// CreatePullRequest opens a pull request. Head is owner:branch, matching the
+// REST parameter, so the caller does not have to assemble it.
+func (c *Client) CreatePullRequest(ctx context.Context, repo string, req PullRequestRequest) (*PullRequest, error) {
+	resp, err := c.send(ctx, http.MethodPost, repoPath(repo)+"/pulls", req, "")
+	if err != nil {
+		return nil, err
+	}
+	var pr PullRequest
+	if err := decode(resp, &pr); err != nil {
+		return nil, err
+	}
+	return &pr, nil
+}
+
+// FindOpenPullRequest returns the open pull request whose head is
+// owner:branch, or nil. It makes a re-run idempotent: an existing PR is updated
+// by the push rather than duplicated.
+func (c *Client) FindOpenPullRequest(ctx context.Context, repo, owner, branch, base string) (*PullRequest, error) {
+	values := url.Values{}
+	values.Set("state", "open")
+	values.Set("head", owner+":"+branch)
+	if base != "" {
+		values.Set("base", base)
+	}
+	resp, err := c.send(ctx, http.MethodGet, repoPath(repo)+"/pulls?"+values.Encode(), nil, "")
+	if err != nil {
+		return nil, err
+	}
+	var prs []PullRequest
+	if err := decode(resp, &prs); err != nil {
+		return nil, err
+	}
+	if len(prs) == 0 {
+		return nil, nil
+	}
+	return &prs[0], nil
+}
+
+// UpdatePullRequestBody replaces a pull request's body (re-runs refresh the
+// run summary in place).
+func (c *Client) UpdatePullRequestBody(ctx context.Context, repo string, number int, body string) (*PullRequest, error) {
+	resp, err := c.send(ctx, http.MethodPatch, fmt.Sprintf("%s/pulls/%d", repoPath(repo), number), map[string]string{"body": body}, "")
+	if err != nil {
+		return nil, err
+	}
+	var pr PullRequest
+	if err := decode(resp, &pr); err != nil {
+		return nil, err
+	}
+	return &pr, nil
 }

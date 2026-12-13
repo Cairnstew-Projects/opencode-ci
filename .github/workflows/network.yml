@@ -1,0 +1,90 @@
+name: opencode network
+
+# Maintain every repository in `network.targets` from this one workflow.
+#
+# The control repository owns the credential, the budget, and the templates; a
+# target repository needs no workflow, secret, or variable of its own. Each
+# target is cloned, a template runs, the repository's own checks execute, and
+# the result is pushed as a branch plus a pull request opened with the App
+# token. Because the App token has `contents: write`, the target's own CI runs
+# on that PR instead of waiting for approval.
+#
+# Nothing merges automatically: review and merge the pull requests.
+
+on:
+  schedule:
+    # Mondays 03:17 UTC.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Resolve and print the plan without running an agent"
+        type: boolean
+        default: true
+      target:
+        description: "Restrict to one owner/name (blank = every enabled target)"
+        type: string
+        default: ""
+      continue_on_error:
+        description: "Keep going after a failed target"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: opencode-network
+  cancel-in-progress: false
+
+jobs:
+  network:
+    name: fan out
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Check out the control repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
+
+      - name: Mint App token
+        id: app
+        # One installation token for every target: the App is installed once and
+        # `network.targets` selects repositories from it. Requesting the
+        # permissions explicitly fails fast if the App was narrowed.
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Run the network
+        uses: ./
+        with:
+          command: network
+          oidc: true
+          oidc-client-id: sk_8bb5b7cb-f772-4b85-a24a-d114974e9084
+          extra-args: >-
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+            ${{ inputs.target && format('--target {0}', inputs.target) || '' }}
+            ${{ inputs.continue_on_error && '--continue-on-error' || '' }}
+        env:
+          # The only repository credential in the job. Children never see it.
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-network-${{ github.run_id }}
+          path: .opencode-ci/network
+          if-no-files-found: ignore
+          retention-days: 14

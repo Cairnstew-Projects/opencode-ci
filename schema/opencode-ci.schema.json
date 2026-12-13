@@ -38,7 +38,8 @@
       }
     },
     "run": { "$ref": "#/$defs/run" },
-    "upstream": { "$ref": "#/$defs/upstream" }
+    "upstream": { "$ref": "#/$defs/upstream" },
+    "network": { "$ref": "#/$defs/network" }
   },
   "additionalProperties": false,
   "$defs": {
@@ -195,6 +196,37 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9_.-]+(?:/(?:[A-Za-z0-9_.-]+|\\*))?$"
       }
+    },
+    "networkTarget": {
+      "type": "object",
+      "description": "One repository the central runner maintains. It needs no workflow, secret, or variable of its own.",
+      "properties": {
+        "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+        "template": { "type": "string" },
+        "checks": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Verification commands run in the checkout before anything is pushed. Empty means autodetect."
+        },
+        "disabled": { "type": "boolean" }
+      },
+      "required": ["repo"],
+      "additionalProperties": false
+    },
+    "network": {
+      "type": "object",
+      "description": "Central fan-out: one schedule, one credential, and one budget ledger for many repositories.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "targets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/networkTarget" }
+        },
+        "workDir": { "type": "string" },
+        "maxTargets": { "type": "integer", "minimum": 0 },
+        "allowUnchecked": { "type": "boolean" }
+      },
+      "additionalProperties": false
     }
   }
 }

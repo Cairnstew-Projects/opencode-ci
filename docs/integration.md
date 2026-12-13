@@ -9,6 +9,7 @@ your problem.
 | **A. Gate only** | You already run an agent some other way and only want the budget check. | One action step. |
 | **B. Action directly** | You need a diff, custom context, a PR comment, or a commit. | The action plus ordinary workflow steps around it. |
 | **C. Reusable workflow** | You want the least YAML and no extra steps. | One `uses:` job. |
+| **D. Central network** | You maintain several repositories and want no per-repository workflow, secret, or variable at all. | One entry in the control repository's `network.targets`. |
 
 > **Scope:** the gate reads the **OpenCode Go** usage endpoint
 > (`https://opencode.ai/zen/go/v1/usage`). It protects an OpenCode Go
@@ -315,6 +316,12 @@ Inputs include `command`, `prompt*`, `vars`, `context`, `diff`, `model`,
 
 For diff-based review, use the action directly (§3): a reusable-workflow call
 cannot add a "build diff" step before the called workflow.
+
+Level D inverts the direction: instead of every repository running its own
+workflow, one control repository clones, runs, checks, and opens pull requests
+against the others with a single App installation token. That is the only model
+with no per-repository credential — and it is what clears GitHub's approval gate
+on bot-authored pull requests. See [`network.md`](network.md).
 
 ---
 

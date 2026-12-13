@@ -164,6 +164,24 @@ Labels on the source repository: `upstream:pending`, `upstream:resolved`,
 
 See [`docs/upstream.md`](upstream.md) for setup and operation.
 
+### `network`
+
+Central fan-out: one schedule, one credential, and one budget ledger for several
+repositories. A target repository needs no workflow, secret, or variable of its
+own. See [`docs/network.md`](network.md).
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `enabled` | bool | `false` | Required before `network run` does anything. |
+| `targets` | array | `[]` | Repositories to maintain. |
+| `targets[].repo` | string | — | `owner/name`. Wildcards are rejected. |
+| `targets[].template` | string | `harden` | Built-in or target-repo prompt template. |
+| `targets[].checks` | array | `[]` | Verification commands; empty means autodetect. |
+| `targets[].disabled` | bool | `false` | Keep the entry but skip it. |
+| `workDir` | string | `$RUNNER_TEMP/opencode-network` | Checkout root. |
+| `maxTargets` | int | `0` | Cap targets per run (0 = all). |
+| `allowUnchecked` | bool | `false` | Push when no check could be detected. |
+
 ## Example
 
 See [`examples/opencode-ci.json`](../examples/opencode-ci.json). A minimal

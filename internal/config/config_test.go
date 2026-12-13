@@ -166,3 +166,73 @@ func TestLoadMergesUpstream(t *testing.T) {
 		t.Fatalf("defaults lost: %+v", cfg.Upstream)
 	}
 }
+
+func TestNetworkDefaultsAndValidation(t *testing.T) {
+	cfg := Default()
+	if cfg.Network.Enabled {
+		t.Fatal("network must be off by default")
+	}
+	if got := cfg.Network.NetworkTargets(); len(got) != 0 {
+		t.Fatalf("default targets: %v", got)
+	}
+
+	path := writeConfig(t, `{
+	  "network": {
+	    "enabled": true,
+	    "targets": [
+	      {"repo": "Cairnstew/tickerkit"},
+	      {"repo": "Cairnstew/opencode-ci", "template": "implement", "checks": ["go test ./..."]},
+	      {"repo": "Cairnstew/retired", "disabled": true}
+	    ]
+	  }
+	}`)
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := loaded.Network.NetworkTargets()
+	if len(targets) != 2 {
+		t.Fatalf("expected 2 enabled targets, got %d", len(targets))
+	}
+	if got := targets[0].TargetTemplate(); got != "harden" {
+		t.Fatalf("default template = %q, want harden", got)
+	}
+	if got := targets[1].TargetTemplate(); got != "implement" {
+		t.Fatalf("explicit template = %q, want implement", got)
+	}
+	if got := targets[1].Checks; len(got) != 1 || got[0] != "go test ./..." {
+		t.Fatalf("checks = %v", got)
+	}
+}
+
+func TestNetworkRejectsWildcardsAndDuplicates(t *testing.T) {
+	cases := map[string]string{
+		"wildcard":      `{"network": {"targets": [{"repo": "Cairnstew/*"}]}}`,
+		"owner only":    `{"network": {"targets": [{"repo": "Cairnstew"}]}}`,
+		"duplicate":     `{"network": {"targets": [{"repo": "a/b"}, {"repo": "A/B"}]}}`,
+		"enabled-empty": `{"network": {"enabled": true, "targets": []}}`,
+		"negative cap":  `{"network": {"maxTargets": -1, "targets": [{"repo": "a/b"}]}}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(writeConfig(t, body)); err == nil {
+				t.Fatalf("%s: expected an error", name)
+			}
+		})
+	}
+}
+
+func TestNetworkMaxTargetsCapsFanOut(t *testing.T) {
+	path := writeConfig(t, `{
+	  "network": {"enabled": true, "maxTargets": 1, "targets": [
+	    {"repo": "a/one"}, {"repo": "a/two"}
+	  ]}
+	}`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Network.NetworkTargets(); len(got) != 1 || got[0].Repo != "a/one" {
+		t.Fatalf("cap not applied: %v", got)
+	}
+}
