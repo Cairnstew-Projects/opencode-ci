@@ -70,6 +70,41 @@ type Upstream struct {
 	Poll             UpstreamPoll `json:"poll,omitempty"`
 }
 
+// NetworkTarget is one repository a central `network run` maintains. The
+// target repository needs no workflow, secret, or variable of its own: the
+// runner clones it, runs a template, and pushes a branch plus a pull request
+// with the App token, so the repository's own CI runs on the result.
+type NetworkTarget struct {
+	// Repo is owner/name. Patterns are rejected: a target is a concrete repo.
+	Repo string `json:"repo"`
+	// Template is a built-in or target-repo prompt template name.
+	// Default: "harden".
+	Template string `json:"template,omitempty"`
+	// Checks override autodetection. Each entry is a shell command run in the
+	// checkout before anything is pushed.
+	Checks []string `json:"checks,omitempty"`
+	// Disabled keeps the target listed but skips it.
+	Disabled bool `json:"disabled,omitempty"`
+}
+
+// Network is the central fan-out policy: one schedule, one budget ledger, one
+// prompt set, and no per-repository credentials.
+type Network struct {
+	// Enabled is required before `network run` will do anything.
+	Enabled bool            `json:"enabled,omitempty"`
+	Targets []NetworkTarget `json:"targets,omitempty"`
+	// WorkDir holds the per-target checkouts. Default:
+	// $RUNNER_TEMP/opencode-network, else ./opencode-network.
+	WorkDir string `json:"workDir,omitempty"`
+	// MaxTargets caps how many targets one run will touch (0 = all). It is the
+	// budget guard for a fan-out: the gate is per target, so this bounds the
+	// number of paid runs a single schedule can start.
+	MaxTargets int `json:"maxTargets,omitempty"`
+	// AllowUnchecked pushes a branch even when no check could run (no toolchain
+	// autodetected). False by default: an unverified PR is worse than no PR.
+	AllowUnchecked bool `json:"allowUnchecked,omitempty"`
+}
+
 // Config is the full document.
 type Config struct {
 	APIURL       string                   `json:"apiUrl,omitempty"`
@@ -79,6 +114,7 @@ type Config struct {
 	Chains       map[string][]chain.Entry `json:"chains,omitempty"`
 	Run          Run                      `json:"run,omitempty"`
 	Upstream     Upstream                 `json:"upstream,omitempty"`
+	Network      Network                  `json:"network,omitempty"`
 	ArtifactsDir string                   `json:"artifactsDir,omitempty"`
 	Source       string                   `json:"-"`
 }
@@ -259,7 +295,81 @@ func (c *Config) Validate() error {
 	if err := c.Upstream.validate(); err != nil {
 		return err
 	}
+	if err := c.Network.validate(); err != nil {
+		return err
+	}
 	return nil
+}
+
+func (n Network) validate() error {
+	if len(n.Targets) == 0 {
+		if n.Enabled {
+			return errors.New("config: network.enabled requires at least one network.targets entry")
+		}
+		return nil
+	}
+	if n.MaxTargets < 0 {
+		return errors.New("config: network.maxTargets must be >= 0")
+	}
+	seen := make(map[string]struct{}, len(n.Targets))
+	for i, t := range n.Targets {
+		if !validRepoName(t.Repo) {
+			return fmt.Errorf("config: network.targets[%d].repo %q must be owner/name (no wildcards)", i, t.Repo)
+		}
+		key := strings.ToLower(t.Repo)
+		if _, dup := seen[key]; dup {
+			return fmt.Errorf("config: network.targets: %s listed twice", t.Repo)
+		}
+		seen[key] = struct{}{}
+	}
+	return nil
+}
+
+// validRepoName accepts exactly owner/name. Unlike validRepoPattern it rejects
+// wildcards: a network target is one repository, not a query.
+func validRepoName(p string) bool {
+	owner, name, ok := strings.Cut(strings.TrimSpace(p), "/")
+	if !ok || owner == "" || name == "" {
+		return false
+	}
+	if strings.Contains(name, "/") || strings.Contains(owner, "*") || strings.Contains(name, "*") {
+		return false
+	}
+	return validRepoPattern(p)
+}
+
+// NetworkTargets returns the enabled targets, capped by MaxTargets.
+func (n Network) NetworkTargets() []NetworkTarget {
+	out := make([]NetworkTarget, 0, len(n.Targets))
+	for _, t := range n.Targets {
+		if t.Disabled {
+			continue
+		}
+		out = append(out, t)
+	}
+	if n.MaxTargets > 0 && len(out) > n.MaxTargets {
+		out = out[:n.MaxTargets]
+	}
+	return out
+}
+
+// TargetTemplate returns the prompt template for a target.
+func (t NetworkTarget) TargetTemplate() string {
+	if strings.TrimSpace(t.Template) != "" {
+		return strings.TrimSpace(t.Template)
+	}
+	return "harden"
+}
+
+// NetworkWorkDir resolves the checkout root.
+func (n Network) NetworkWorkDir() string {
+	if v := strings.TrimSpace(n.WorkDir); v != "" {
+		return v
+	}
+	if tmp := os.Getenv("RUNNER_TEMP"); tmp != "" {
+		return filepath.Join(tmp, "opencode-network")
+	}
+	return "opencode-network"
 }
 
 func (u Upstream) validate() error {

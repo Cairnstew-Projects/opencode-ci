@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Cairnstew/opencode-ci/main/schema/opencode-ci.schema.json",
+  "network": {
+    "enabled": true,
+    "targets": [
+      { "repo": "Cairnstew/tickerkit" }
+    ]
+  }
+}

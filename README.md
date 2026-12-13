@@ -85,7 +85,9 @@ while iterating.
 (gate-only, action-direct with diffs/comments, reusable workflow, OIDC/secret
 auth, ledger caching, and troubleshooting). To report and track issues in
 owner-controlled upstream repositories, start with
-[`docs/upstream.md`](docs/upstream.md).
+[`docs/upstream.md`](docs/upstream.md). To maintain many repositories from one
+schedule and one credential — no per-repository workflow or secret — start with
+[`docs/network.md`](docs/network.md).
 
 ### Authentication: OIDC (recommended) vs a stored key
 
@@ -319,6 +321,7 @@ See [`docs/efficiency.md`](docs/efficiency.md).
 | `opencode-ci run` | Gate → select model → run opencode → record artifacts. |
 | `opencode-ci report` | Summarise an NDJSON event stream. |
 | `opencode-ci prompt list/new/render/lint` | List, scaffold, render, or lint prompt templates. |
+| `opencode-ci network list/check/run` | Maintain several repositories from one schedule and credential. |
 | `opencode-ci config` | Print the effective configuration. |
 
 Shared flags: `--config`, `--key`, `--key-file`, `--key-env`, `--api-url`,
@@ -402,6 +405,7 @@ nix flake check --no-build
 Layout and design notes: [`docs/architecture.md`](docs/architecture.md).
 Configuration reference: [`docs/configuration.md`](docs/configuration.md).
 Authoring prompts and actions: [`docs/prompts.md`](docs/prompts.md).
+Maintaining many repositories from one place: [`docs/network.md`](docs/network.md).
 
 ## License
 

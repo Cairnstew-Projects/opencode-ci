@@ -48,6 +48,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return a.cmdPrompt(rest)
 	case "upstream":
 		return a.cmdUpstream(rest)
+	case "network":
+		return a.cmdNetwork(rest)
 	case "config":
 		return a.cmdConfig(rest)
 	case "version", "--version", "-v":
@@ -82,6 +84,7 @@ Commands:
   report    Summarise a run's NDJSON event stream
   prompt    List, scaffold, render, or lint prompt templates
   upstream  Validate, file, and track cross-repository issue reports
+  network   Maintain several repositories from one schedule and credential
   config    Print the effective configuration
   version   Print version information
 
