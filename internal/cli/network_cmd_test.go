@@ -205,3 +205,17 @@ func TestNetworkRunDryRunWritesNothing(t *testing.T) {
 		t.Fatalf("dry run wrote %d entries into the cwd", len(entries))
 	}
 }
+
+// The action passes extra-args positionally after `network`, so a leading flag
+// must select the default sub-command instead of being read as a sub-command
+// name (it used to fail with `unknown sub-command "--dry-run"`).
+func TestNetworkLeadingFlagDefaultsToRun(t *testing.T) {
+	cfg := networkConfig(t, `{"network": {"enabled": true, "targets": [{"repo": "acme/one"}]}}`)
+	code, stdout, stderr := runCLI(t, "network", "--dry-run", "--config", cfg)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(stdout, "acme/one") {
+		t.Fatalf("plan not printed:\n%s", stdout)
+	}
+}

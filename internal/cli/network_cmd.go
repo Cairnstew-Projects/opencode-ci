@@ -26,9 +26,9 @@ func (a *app) cmdNetwork(args []string) int {
 Usage:
   opencode-ci network list    [-config PATH] [--target REPO]...
   opencode-ci network check   [-config PATH] [--target REPO]...
-  opencode-ci network run     [-config PATH] [--target REPO]... [--dry-run] [--json]
+  opencode-ci network run     [-config PATH] [--target REPO]... [--dry-run]
 
-Commands:
+Sub-commands (run is the default when the first argument is a flag):
   list    print the resolved targets
   check   verify the token can reach every target and report its default branch
   run     clone, run, check, push and open a pull request for each target
@@ -37,6 +37,11 @@ The control repository owns the credential and the budget; a target repository
 needs no workflow, secret, or variable of its own.
 `)
 		return 0
+	}
+	// A leading flag means "run": the action passes extra-args positionally,
+	// so `network --dry-run` must work without repeating the sub-command.
+	if strings.HasPrefix(args[0], "-") {
+		return a.cmdNetworkRun(args)
 	}
 	switch args[0] {
 	case "list":
