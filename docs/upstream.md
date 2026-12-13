@@ -64,12 +64,48 @@ storing it. The repository `.gitignore` should contain `/.secrets/` and
 
 ### 3. Add the workflows
 
-Copy from this repository:
+Copy [`examples/issue-fix.yml`](../examples/issue-fix.yml) into the repository.
 
-- [`examples/issue-fix.yml`](../examples/issue-fix.yml)
-- [`examples/upstream-watch.yml`](../examples/upstream-watch.yml)
+For the watcher, use the reusable workflow instead of copying it — the whole
+caller is [`examples/upstream-watch.yml`](../examples/upstream-watch.yml):
 
-The only version to adjust is the `Cairnstew/opencode-ci@vX.Y.Z` pin.
+```yaml
+name: opencode upstream watch
+on:
+  schedule: [{cron: "*/30 * * * *"}]
+  workflow_dispatch:
+permissions: {contents: read, issues: write, actions: write}
+jobs:
+  watch:
+    uses: Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@v0.7.0
+    secrets: inherit
+```
+
+The only version to adjust is the `@vX.Y.Z` pin on each `uses:`.
+
+### 3a. What the watcher guarantees
+
+The reusable workflow is built so the poll cannot duplicate itself or its
+actions:
+
+| Risk | Guard |
+|---|---|
+| Two overlapping polls both dispatch a restart | `concurrency: opencode-upstream-watch-<repo>` with `cancel-in-progress: true` — the queued poll replaces the running one |
+| The poll's own comments and labels re-trigger it | The job runs only for `schedule`, or a manual run whose `upstream` input is empty. An `issues:` trigger in the caller is ignored, so no issue-generated watcher can exist |
+| A crashed or repeated pass dispatches twice | The attempt counter is written **before** the dispatch, and any link whose state is no longer `pending` is skipped — a re-run is idempotent |
+| Runaway restarts | `upstream.maxRestarts` per issue, then the issue is labelled `upstream:needs-human` |
+
+Credentials are optional:
+
+| Situation | Token |
+|---|---|
+| Public upstream issues, restart in this repository | `GITHUB_TOKEN` — no setup |
+| Private upstream issues, or filing | App (`OPENCODE_CI_APP_ID` + `OPENCODE_CI_APP_PRIVATE_KEY`) |
+| A separate token for upstream only | `OPENCODE_UPSTREAM_TOKEN` secret |
+
+`opencode-ci upstream poll` falls back to the source token when no App token is
+present, logging a warning; the workflow mints the App token only when
+`OPENCODE_CI_APP_ID` is set.
 
 ### 4. Configure
 
@@ -131,7 +167,9 @@ a repeat run updates instead of duplicating. A missing `upstream.json` is a
 no-op, so the workflow needs no conditional step.
 
 `poll` only reads open source issues carrying `upstream:pending`. It never
-comments on the upstream issue.
+comments on the upstream issue. Without an App token it reuses `GITHUB_TOKEN`
+(reads public upstream issues, dispatches in this repository) and logs a
+warning; pass `--token-env` to read a different variable.
 
 ## Where state lives
 

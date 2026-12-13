@@ -138,3 +138,25 @@ func TestPollDryRunWritesNothing(t *testing.T) {
 		t.Fatal("dry run mutated state")
 	}
 }
+
+// Two overlapping or consecutive passes must dispatch one restart, not two:
+// the resolved state and the attempt counter are persisted before dispatch.
+func TestPollDoesNotDispatchTwice(t *testing.T) {
+	f := newFake()
+	seedPoll(t, f, "closed", "completed", 0)
+	var dispatched []string
+	opts := pollOpts(f, &dispatched)
+
+	if _, err := Poll(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if len(dispatched) != 1 {
+		t.Fatalf("first pass dispatched %d times", len(dispatched))
+	}
+	if _, err := Poll(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if len(dispatched) != 1 {
+		t.Fatalf("second pass dispatched again: %v", dispatched)
+	}
+}
