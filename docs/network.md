@@ -44,6 +44,23 @@ same App private key. With central orchestration the key exists once.
    installation is the allowlist: nothing outside it can be targeted.
 2. **Grant the App** `Contents: Read and write`, `Pull requests: Read and write`,
    `Metadata: Read`. Add `Issues: Read and write` only for upstream filing.
+
+   Raising the permissions on the App's settings page is **not** enough on its
+   own: every installation keeps the permission set it was granted at install
+   time until the account accepts the request. Open **Settings → Applications →
+   the App → Configure** and accept the pending review, otherwise minting fails
+   with HTTP 422 `The permissions requested are not granted to this
+   installation`. The same applies after any later permission change.
+
+   Check what an installation actually granted:
+
+   ```bash
+   gh api /apps/<app-slug> --jq .permissions   # what the App offers
+   ```
+
+   and compare it with the token your workflow mints — a token minted without
+   `permission-*` inputs silently carries the stale set, which is why the
+   workflows here request them explicitly.
 3. **Store the credentials once**, in the control repository:
 
    ```bash
