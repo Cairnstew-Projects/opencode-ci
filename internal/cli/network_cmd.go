@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -215,7 +216,7 @@ func (a *app) cmdNetworkCheck(args []string) int {
 	// lack contents:write on it when the App was installed on selected
 	// repositories only. The endpoint answers only for an installation token, so
 	// a local run with a user token reports "unknown" instead of guessing.
-	coverage, coverageKnown := appCoverage(ctx, client, jobs)
+	coverage, coveredNames, coverageKnown := appCoverage(ctx, client, jobs)
 
 	type row struct {
 		Repo          string `json:"repo"`
@@ -262,6 +263,14 @@ func (a *app) cmdNetworkCheck(args []string) int {
 		return 1
 	}
 	if coverageKnown {
+		// Naming what the installation actually covers is what tells "the App is
+		// on the wrong repositories" apart from "the App is on all of them".
+		shown := coveredNames
+		if len(shown) > 10 {
+			shown = append(append([]string{}, shown[:10]...), fmt.Sprintf("… %d more", len(coveredNames)-10))
+		}
+		fmt.Fprintf(a.stderr, "opencode-ci: App installation covers %d repository(ies): %s\n",
+			len(coveredNames), strings.Join(shown, ", "))
 		fmt.Fprintf(a.stderr, "opencode-ci: %d target(s), %d not covered by the App installation\n", len(rows), bad)
 	} else {
 		fmt.Fprintf(a.stderr, "opencode-ci: %d target(s), %d inaccessible (App coverage unknown: this token is not an installation token)\n", len(rows), bad)
@@ -275,16 +284,19 @@ func (a *app) cmdNetworkCheck(args []string) int {
 // appCoverage reports which targets the App installation can push to. The
 // second return value is false when the token is not an installation token,
 // which is the normal case for a local run.
-func appCoverage(ctx context.Context, client *github.Client, jobs []network.Job) (map[string]bool, bool) {
+func appCoverage(ctx context.Context, client *github.Client, jobs []network.Job) (map[string]bool, []string, bool) {
 	repos, err := client.InstallationRepos(ctx)
 	if err != nil {
-		return nil, false
+		return nil, nil, false
 	}
 	covered := make(map[string]bool, len(repos))
+	names := make([]string, 0, len(repos))
 	for _, r := range repos {
 		covered[strings.ToLower(r.FullName)] = true
+		names = append(names, r.FullName)
 	}
-	return covered, true
+	sort.Strings(names)
+	return covered, names, true
 }
 
 type networkRunOptions struct {
