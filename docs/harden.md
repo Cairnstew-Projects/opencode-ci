@@ -1,8 +1,10 @@
 # Project hardening runner
 
-`harden` and `verify` are built-in templates for a two-stage project run. They
-are deliberately not scheduled and not part of this repository's CI: you start
-them with `workflow_dispatch`, review the artifacts, and decide what to keep.
+`harden` and `verify` are built-in templates for a two-stage project run. The
+one-call defaults workflow runs `harden` on its anchored every-other-day
+schedule and chains `verify` automatically, opening a pull request for review.
+You can also start a run with `workflow_dispatch` (manual defaults to `plan`),
+review the artifacts, and decide what to keep.
 
 ## Why two stages
 
@@ -34,11 +36,15 @@ Other variables: `scope` (focus area; blank means the whole project).
 The prompts are written to be safe to run unattended, but the workflow still
 owns the blast radius:
 
-- **Manual only.** `workflow_dispatch` with a `confirm-spend` gate. No
-  `schedule`, `push`, or `pull_request` trigger.
-- **Plan by default.** No edits and no pull request until you choose `apply`.
+- **Schedule is opt-in and anchored.** The defaults workflow routes harden on
+  the daily cron only on the anchored every-other-day cadence
+  (`harden-anchor`); `enable-harden: false` removes it. Manual dispatch defaults
+  to `plan`.
+- **Plan by default.** No edits and no pull request until `apply` is chosen; a
+  scheduled run selects `apply`.
 - **One branch, one PR.** `apply` opens a pull request for review; nothing
-  merges automatically.
+  merges automatically. In the defaults flow the PR is then dispatched to
+  `pr-review` through `opencode-ci.yml`.
 - **Budget first.** The `gate` step runs before the paid step, and the ledger
   is cached across runs.
 - **No scope widening.** The templates forbid reformatting untouched code,

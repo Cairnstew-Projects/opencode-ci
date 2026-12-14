@@ -1,0 +1,236 @@
+# CI failure sweep
+
+Scheduled automation goes red quietly. A nightly job can fail for a week before
+anyone reads the Actions tab, and a workflow that fails only on `schedule` is
+easy to miss entirely.
+
+`opencode-ci failures` turns the last window of failed Actions runs into a
+deterministic digest and, optionally, into deduplicated issues. It is two
+commands because the read and the write deserve separate trust:
+
+```bash
+# Read-only: print the digest, or write it for a prompt.
+opencode-ci failures list --since 24h --out "$RUNNER_TEMP/failures.md"
+
+# Write: one issue per failing workflow group.
+opencode-ci failures file --since 24h
+```
+
+Both need `GH_TOKEN` or `GITHUB_TOKEN` with `actions: read` (to list runs and
+jobs) and, for `file`, `issues: write`.
+
+## What counts as a failure
+
+| Conclusion | Counted | Why |
+|---|---|---|
+| `failure` | yes | The ordinary failed run. |
+| `timed_out` | yes | A job that ran out of time is a failure. |
+| `startup_failure` | yes | The workflow never started; usually a broken workflow file. Not filterable by the list API, so it is read from the newest page of completed runs. |
+| `cancelled` | no | Usually a superseded `concurrency` group, not a defect. |
+| `skipped` | no | Not a run that failed. |
+
+Runs are grouped by **workflow name + event + branch**. A failure that only
+happens on `schedule`/`main` is a different issue from the same workflow failing
+on `pull_request`.
+
+By default the sweep watches repository-health events (`push`, `schedule`,
+`workflow_dispatch`, `workflow_run`, `repository_dispatch`, `release`) and
+ignores `pull_request`. Pull request failures are already surfaced on the PR,
+and grouping by head branch would file one issue per branch. Add
+`"events": ["*"]` (or a specific list) to widen it.
+
+## Window
+
+`--since` is a rolling duration (default `24h`, configurable as
+`failures.since`). A daily schedule with a 24h window overlaps the previous
+pass by minutes or hours. That is intentional: the sweep is idempotent because
+it records the newest run id in each issue, so an overlapping pass skips a
+group it has already reported.
+
+The run listing is capped by `failures.maxRuns` (default 300, maximum 2000)
+per failure conclusion. When the cap is hit, the digest says so and **nothing is
+closed** — absence from a truncated listing is not evidence that a workflow
+recovered.
+
+## Issue lifecycle
+
+One issue per group, found by an HTML marker in the body:
+
+```markdown
+<!-- opencode-ci:ci-failure key=<hash> latest=<run-id> -->
+```
+
+| Situation | Action |
+|---|---|
+| No issue for the group | Create it with the `ci-failure` label. |
+| Issue exists, newest run already recorded | Skip (no writes). |
+| Issue exists, a newer run failed | Comment with the new runs and refresh the body. |
+| Issue has been commented `maxComments` times (default 5) | Add `needs-human`, record the newest run, and stop writing to it. |
+| Group no longer failed in the window | Comment "recovered" and close with reason `completed`. |
+
+The issue body carries the run links, conclusions, and the failed job/step names
+for the newest run, so the first reader does not have to open the Actions tab.
+
+Labels:
+
+- `ci-failure` marks sweep-owned issues and is how the next pass finds them.
+- `needs-human` is added after the comment cap or by the circuit breaker.
+- Both must be **inert**. No workflow should use either as a trigger.
+
+The first `file` run creates both labels when they are absent, so no setup step
+is required. Pre-create them if the token must not create labels:
+
+```bash
+gh label create ci-failure --color B60205 --description "Filed by the CI failure sweep"
+gh label create needs-human --color FBCA04 --description "Automation has stopped retrying"
+```
+
+## Loop safety
+
+A workflow that files issues about failed workflows can observe its own output
+and spin. Every guard below exists because of that:
+
+- **The sweep never dispatches or re-runs anything.** It reads runs and jobs and
+  writes issues. It cannot restart the thing that failed.
+- **The sweep always ignores its own workflow.** `failures.Collect` excludes the
+  workflow named by `GITHUB_WORKFLOW_REF`/`GITHUB_WORKFLOW` in addition to
+  `failures.excludeWorkflows`. A broken sweep stays a red Actions run; it does
+  not file an issue about itself every day. The tradeoff is that a broken sweep
+  reports nothing, so GitHub's scheduled-workflow failure notification (sent to
+  the last committer) is the backstop for the sweep itself.
+- **A comment cap turns a permanent failure into a human task.** After
+  `maxComments` updates the issue receives `needs-human`, its marker is moved to
+  the newest run so the next pass skips it, and it is not written to again.
+- **A circuit breaker prevents a flood.** More than `maxWorkflows` failing
+  groups (default 10, typically a bad deploy) collapses to one digest issue
+  labelled `ci-failure,needs-human` instead of one issue per workflow.
+- **The run listing is filtered by conclusion and event.** The sweep queries
+  `failure` and `timed_out` (the API does not accept `startup_failure` as a
+  filter), plus one page of completed runs for `startup_failure`. Adding a
+  workflow to `excludeWorkflows` stops tracking it, so an existing issue for it
+  closes as recovered.
+- **A truncated listing never closes an issue**, and a listing that ends
+  mid-window is treated as truncated.
+- **The example runs one sweep at a time** with `concurrency`, because the filer
+  is read-then-create: two overlapping passes could otherwise both see no issue
+  and both create one.
+- **The labels are inert.** Attaching a workflow to `ci-failure` is the one way
+  to reintroduce the loop. If you do it, that workflow must also exclude the
+  sweep and cap its own restarts, exactly like `upstream.maxRestarts`.
+- **Issue creation can be an input too.** A triage workflow that runs on every
+  `issues: opened` event sees sweep issues. Restrict automatic runs to a
+  dedicated label (the issue workflow uses `opencode-fix`)
+  or ignore bot-authored issues, so filing a failure cannot start a fixer that
+  files more failures.
+
+### When the failure is in the CI/CD architecture itself
+
+Some failures are self-referential: a job fails because the workflow, the
+issue-filing step, the token scope, or the sweep itself is broken. Filing an
+issue is still the right first move, but **do not make the sweep fix it
+automatically**:
+
+- A fixer that edits the workflow which triggers it can disable its own guard,
+  loop, or silently stop reporting.
+- The `ci-review` prompt is instructed to mark such a group
+  `Self-referential: yes` and stop rather than edit the sweep.
+- Fix the workflow by hand, or dispatch a manual review run, and re-run the
+  sweep afterwards.
+
+For application/test failures the prompt can propose (or, with `agent: build`,
+make) the smallest fix. For workflow and credential failures, prefer a
+human-reviewed pull request. The example workflow passes `agent: plan`, so its
+opt-in triage is read-only until you remove that override.
+
+## Configuration
+
+```json
+{
+  "failures": {
+    "since": "24h",
+    "label": "ci-failure",
+    "needsHumanLabel": "needs-human",
+    "maxRuns": 300,
+    "maxIssues": 5,
+    "maxComments": 5,
+    "maxWorkflows": 10,
+    "maxRunDetails": 10,
+    "events": ["push", "schedule", "workflow_dispatch", "workflow_run", "repository_dispatch", "release"],
+    "excludeWorkflows": [],
+    "closeResolved": true
+  }
+}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `since` | `24h` | Rolling window. |
+| `label` | `ci-failure` | Marker label for sweep-owned issues. |
+| `needsHumanLabel` | `needs-human` | Added at the comment cap and by the breaker. |
+| `maxRuns` | `300` | Runs fetched per failure conclusion (maximum 2000). |
+| `maxIssues` | `5` | Creates/updates per pass (anti-flood). |
+| `maxComments` | `5` | Comments per issue before escalation. |
+| `maxWorkflows` | `10` | Groups above which one digest issue is filed. |
+| `maxRunDetails` | `10` | Runs whose failed jobs are fetched (one API call each). |
+| `events` | health events | Trigger events to include; `pull_request` is opt-in. `["*"]` means all. |
+| `excludeWorkflows` | `[]` | Names, paths, or basenames to ignore. |
+| `closeResolved` | `true` | Close an issue when its workflow passes again. |
+
+## Wiring a schedule
+
+[`examples/ci-failures.yml`](../examples/ci-failures.yml) is the complete
+workflow. The important parts:
+
+```yaml
+permissions:
+  actions: read
+  issues: write
+  contents: read
+
+- uses: Cairnstew/opencode-ci@v0.4.0
+  with:
+    command: failures
+    extra-args: list --since 24h --out ${{ runner.temp }}/failures.md
+    oidc: false
+    install-opencode: false
+  env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+- uses: Cairnstew/opencode-ci@v0.4.0
+  if: ${{ !inputs.dry_run }}
+  with:
+    command: failures
+    extra-args: file --since 24h
+    oidc: false
+    install-opencode: false
+  env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+```
+
+`workflow_dispatch` defaults to `dry_run: true`; the schedule files issues. The
+optional triage step runs the [`ci-review`](../internal/prompt/builtin/ci-review.md)
+prompt over the digest, gated first so a tight budget turns it into a no-op.
+
+## Outputs and exit codes
+
+`failures list` writes `found`, `truncated`, and `repo`.
+`failures file` writes `found`, `created`, `updated`, `escalated`, `closed`,
+`skipped`, `dry_run`, and `truncated`.
+
+Both exit `0` on success (including "no failures" and a completed dry run).
+Configuration/usage errors exit `2`, a missing token `3`, and API failures use
+the usual `1`/`3`/`4` mapping. A partial write error exits `1` after reporting
+the rest. Non-fatal problems — a label that cannot be created, a full 100-issue
+lookup — are emitted as warnings/annotations and do not change the exit code.
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| `list` sees failures, `file` creates nothing | `issues: write` is missing, `maxIssues` is consumed, the primary label could not be created, or 100+ sweep issues are already open; the step warnings say which. |
+| A workflow is never reported | It is in `excludeWorkflows`, it is the sweep's own workflow, or its trigger event is not in `events`. |
+| The sweep itself keeps failing | It excludes itself by design. GitHub emails the last committer for scheduled workflow failures; check the Actions tab. |
+| Issues close immediately | The window is shorter than the failure interval; increase `since`. |
+| One issue per hour | Increase `since` to cover the schedule interval; the marker only skips runs it has already seen. |
+| `needs-human` cannot be added | The label does not exist; create it first. |
+| The digest has no job details | `maxRunDetails` was reached, or the jobs API call failed (reported as a warning). |

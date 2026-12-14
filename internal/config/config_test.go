@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func writeConfig(t *testing.T, body string) string {
@@ -270,5 +271,61 @@ func TestNetworkMaxTargetsCapsFanOut(t *testing.T) {
 	}
 	if got := cfg.Network.NetworkTargets(); len(got) != 1 || got[0].Repo != "a/one" {
 		t.Fatalf("cap not applied: %v", got)
+	}
+}
+
+func TestFailuresDefaults(t *testing.T) {
+	cfg := Default()
+	if cfg.Failures.Window() != 24*time.Hour {
+		t.Fatalf("window = %s", cfg.Failures.Window())
+	}
+	if !cfg.Failures.CloseWhenResolved() {
+		t.Fatal("resolved issues should close by default")
+	}
+	if cfg.Failures.MaxWorkflows != 10 || cfg.Failures.MaxComments != 5 {
+		t.Fatalf("unexpected guards: %+v", cfg.Failures)
+	}
+	if len(cfg.Failures.Events) == 0 || cfg.Failures.Events[0] != "push" {
+		t.Fatalf("unexpected events: %v", cfg.Failures.Events)
+	}
+	for _, e := range cfg.Failures.Events {
+		if e == "pull_request" {
+			t.Fatal("pull_request should be opt-in")
+		}
+	}
+}
+
+func TestFailuresValidation(t *testing.T) {
+	cases := map[string]string{
+		"bad since":       `{"failures": {"since": "soon"}}`,
+		"zero cap":        `{"failures": {"maxIssues": 0}}`,
+		"same labels":     `{"failures": {"label": "x", "needsHumanLabel": "X"}}`,
+		"empty label":     `{"failures": {"label": ""}}`,
+		"empty exclusion": `{"failures": {"excludeWorkflows": [""]}}`,
+		"empty events":    `{"failures": {"events": []}}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(writeConfig(t, body)); err == nil {
+				t.Fatalf("%s: expected an error", name)
+			}
+		})
+	}
+}
+
+func TestFailuresConfigMerges(t *testing.T) {
+	path := writeConfig(t, `{"failures": {"since": "6h", "maxIssues": 2, "excludeWorkflows": ["sweep.yml"]}}`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Failures.Window() != 6*time.Hour || cfg.Failures.MaxIssues != 2 {
+		t.Fatalf("overrides lost: %+v", cfg.Failures)
+	}
+	if cfg.Failures.MaxComments != 5 {
+		t.Fatalf("default dropped: %+v", cfg.Failures)
+	}
+	if len(cfg.Failures.ExcludeWorkflows) != 1 || cfg.Failures.ExcludeWorkflows[0] != "sweep.yml" {
+		t.Fatalf("exclude list = %v", cfg.Failures.ExcludeWorkflows)
 	}
 }

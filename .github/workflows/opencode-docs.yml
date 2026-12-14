@@ -1,0 +1,158 @@
+name: opencode docs (reusable)
+
+# Update documentation to match a change and open a reviewable PR.
+
+on:
+  workflow_call:
+    inputs:
+      template:
+        type: string
+        default: docs
+      prompt-dir:
+        type: string
+        default: prompts
+      oidc-client-id:
+        type: string
+        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+      setup-python:
+        type: string
+        default: ""
+      setup-uv:
+        type: boolean
+        default: false
+      setup:
+        type: string
+        default: ""
+      checks:
+        type: string
+        default: ""
+      context:
+        type: string
+        default: "README.md\nAGENTS.md"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  docs:
+    name: docs drift
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Restore usage ledger
+        uses: actions/cache/restore@v6
+        with:
+          path: .opencode-ci/ledger.jsonl
+          key: opencode-ledger-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            opencode-ledger-${{ github.ref_name }}-
+            opencode-ledger-
+
+      - name: Check usage budget
+        id: gate
+        continue-on-error: true
+        uses: Cairnstew/opencode-ci@main
+        with:
+          command: gate
+          oidc: true
+          oidc-client-id: ${{ inputs.oidc-client-id }}
+          exit-on: never
+
+      - name: Set up Python
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup-python != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.setup-python }}
+          cache: pip
+
+      - name: Set up uv
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup-uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Prepare project
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup != ''
+        run: ${{ inputs.setup }}
+
+      - name: Update docs
+        id: docs
+        if: steps.gate.outputs.should_run == 'true'
+        uses: Cairnstew/opencode-ci@main
+        with:
+          command: run
+          prompt-template: ${{ inputs.template }}
+          prompt-dir: ${{ inputs.prompt-dir }}
+          context: ${{ inputs.context }}
+          artifacts-dir: .opencode-ci/docs
+          timeout: 45m
+          oidc: true
+          oidc-client-id: ${{ inputs.oidc-client-id }}
+          upload-artifacts: false
+
+      - name: Restore protected files and detect changes
+        id: changes
+        if: steps.docs.outputs.exit_code == '0'
+        run: |
+          set -euo pipefail
+          protected=(.github .opencode-ci.json prompts opencode.json)
+          git restore --source=HEAD --staged --worktree -- "${protected[@]}"
+          git clean -fdq -- .github prompts opencode.json
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate
+        if: steps.changes.outputs.changed == 'true' && inputs.checks != ''
+        run: ${{ inputs.checks }}
+
+      - name: Save usage ledger
+        if: always() && hashFiles('.opencode-ci/ledger.jsonl') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: .opencode-ci/ledger.jsonl
+          key: opencode-ledger-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opencode-docs-${{ github.run_id }}
+          path: .opencode-ci
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Open pull request
+        id: pr
+        if: success() && steps.changes.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.OPENCODE_CI_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          base: ${{ github.event.repository.default_branch }}
+          branch: opencode/docs-${{ github.run_id }}
+          title: "docs: automated drift pass"
+          commit-message: "docs: automated drift pass (opencode-ci)"
+          delete-branch: true
+          body: |
+            Automated documentation update from opencode-ci's `docs` template.
+
+            Model: `${{ steps.docs.outputs.model }}`
+            Monthly usage consumed: `${{ steps.docs.outputs.monthly_delta }}pp`
+
+      - name: Skipped (budget)
+        if: steps.gate.outputs.should_run != 'true'
+        run: echo "::warning title=opencode docs skipped::${{ steps.gate.outputs.reason }}"

@@ -33,7 +33,10 @@ issue-fix run
 ## Fresh-project setup
 
 You need: the App installed on the source and target repositories, two secrets,
-two workflows, and one config block.
+the default caller workflow, and one config block. A repository using
+[`opencode-defaults.yml`](defaults.md) already has the watcher and `issue-fix`
+builtin; the standalone `examples/` setup below is for a repository not using
+the defaults caller.
 
 ### 1. Install the App
 
@@ -62,12 +65,16 @@ Keep the key at mode `0600`, never commit it, and delete the local copy after
 storing it. The repository `.gitignore` should contain `/.secrets/` and
 `*.private-key.pem`.
 
-### 3. Add the workflows
+### 3. Add the workflow
 
-Copy [`examples/issue-fix.yml`](../examples/issue-fix.yml) into the repository.
+With the defaults caller, copy [`examples/repo-defaults.yml`](../examples/repo-defaults.yml)
+to `.github/workflows/opencode-ci.yml`; it includes `issue-fix` and the watcher
+through `enable-issue` and `enable-watch`.
 
-For the watcher, use the reusable workflow instead of copying it — the whole
-caller is [`examples/upstream-watch.yml`](../examples/upstream-watch.yml):
+For a standalone setup, copy [`examples/issue-fix.yml`](../examples/issue-fix.yml)
+into the repository. For the watcher, use the reusable workflow instead of
+copying it — the whole caller is
+[`examples/upstream-watch.yml`](../examples/upstream-watch.yml):
 
 ```yaml
 name: opencode upstream watch
@@ -141,7 +148,7 @@ network, so the recommended shape is:
 1. **Consumers stay in `propose`.** They have no cross-repository credential, so
    `upstream file` records the proposal in the tracking comment and labels the
    source issue `upstream:proposal`. Nothing leaves the repository.
-2. **The control repository runs `upstream sweep`** (`upstream-sweep.yml`, every
+2. **The control repository runs `upstream sweep`** (`opencode-defaults.yml` sweep job, every
    30 minutes). It holds the single App key, searches `owner:` for
    `upstream:proposal`, and files each proposal with the same writes `file`
    performs. The link moves to `pending` and the source label flips to
@@ -154,7 +161,8 @@ reports the counts it would write and touches nothing.
 
 Onboarding a repository for the loop is therefore: install the App on the
 owner, use the `propose` mode, carry the `upstream:proposal` and
-`upstream:pending` labels, add the reusable watcher. See
+`upstream:pending` labels, and enable the watcher through the defaults caller
+(or add the reusable watcher standalone). See
 [`new-repository.md`](new-repository.md).
 
 ### 5. Create labels

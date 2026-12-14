@@ -16,6 +16,9 @@ internal/
   runner/                 opencode process execution, artifacts, NDJSON parsing
   prompt/                 frontmatter + text/template, built-ins, scaffold, lint rules
   github/                 GITHUB_OUTPUT, step summary, annotations, masks
+  upstream/               cross-repository proposal validation, filing, tracking
+  failures/               failed-run digest, issue dedupe, loop-safe filing
+  network/                multi-repository fan-out, checks, and pull requests
   logx/                   structured, redacting logger
   version/                build identity
 prompts -> internal/prompt/builtin
@@ -26,6 +29,36 @@ flake.nix                 package, devShell, checks, overlay
 
 Each package has one reason to exist and depends only on the packages to its
 right in this list. There are no cycles.
+
+## Workflow layer
+
+The GitHub Actions side is layered so a consuming repository declares its events
+once and inherits every action:
+
+```
+.github/workflows/
+  opencode-defaults.yml   one-call router: events + cron -> per-action jobs
+  opencode-issue.yml      reusable: issue triage/fix, upstream filing
+  opencode-pr-review.yml  reusable: PR review/fix/merge
+  opencode-feature.yml    reusable: implement / feature PR
+  opencode-harden.yml     reusable: harden -> verify PR
+  opencode-docs.yml       reusable: docs drift PR
+  opencode-failures.yml   reusable: failed-run sweep + ci-review
+  opencode-manual.yml     reusable: dispatch-only triage/review/fix-ci
+  opencode-gate.yml       reusable: budget gate only
+  upstream-watch.yml      reusable: upstream issue poller
+  opencode-ci.yml         this repository's caller (control settings)
+  network.yml             manual multi-repo fan-out (no schedule)
+```
+
+`opencode-defaults.yml` has a small `plan` job that maps the trigger
+(`issues`, `pull_request`, `push`, `schedule` slot, or `workflow_dispatch` task)
+and the `enable-*` inputs onto per-action jobs, so a caller only supplies event
+triggers, cron slots, and repo-specific inputs (`setup`, `checks`, `add-paths`,
+OIDC ids, template names). `examples/repo-defaults.yml` is the canonical caller;
+[`defaults.md`](defaults.md) documents every input and the spread-schedule
+table. The per-action workflows are thin wrappers over the composite action and
+the built-in templates; they contain no Go logic of their own.
 
 ## Data flow
 
@@ -50,6 +83,14 @@ config.Load ──▶ cli.run
                   ├─ redactArtifacts(runDir, credential)
                   │
                   └─ post-run snapshot ──▶ deltas ──▶ ledger + runDelta guard
+```
+
+A second, model-free path handles scheduled CI drift:
+
+```
+github.ListWorkflowRuns ──▶ failures.Collect ──▶ failures.Digest ──▶ ci-review prompt (opt-in)
+                                      │
+                                      └─▶ failures.File ──▶ Create/Update/Comment/Close issue
 ```
 
 `gate` and `run` share the evaluation path. `run` additionally resolves a model
@@ -107,6 +148,15 @@ how to read `opencode-go` credentials. `run` merges one entry atomically and
 preserves everything else, so it behaves the same as a developer's machine. In
 CI the file is written under an ephemeral `XDG_DATA_HOME` and deleted with the
 run step, so it cannot leak into artifacts or later steps.
+
+**The failure sweep cannot feed itself.** A scheduled workflow that files issues
+about CI failures risks observing its own output: the filing step breaks, the
+run fails, the next sweep files an issue about the sweep. The sweep is therefore
+read-plus-issue-writes only. It never dispatches or re-runs a workflow, it always
+excludes the workflow it runs inside (`GITHUB_WORKFLOW_REF`), it caps comments
+per issue and labels `needs-human`, collapses a mass failure to one digest issue,
+and never closes an issue from a truncated run listing. The same reasoning is why
+`ci-review` reports a self-referential failure instead of editing the sweep.
 
 **Artifacts are first-class.** The prompt, raw events, stderr, response, gate
 decision and usage snapshots are written per run. Debugging an autonomous run
@@ -173,5 +223,8 @@ a test run.
   `chain.entryEligible`.
 - New command: add a file in `internal/cli`, dispatch in `cli.Run`, document it
   in the README command table.
+- New failure guard: add a field to `failures.FileOptions`, enforce it in
+  `failures.File`, add a table test in `issue_test.go`, and surface it in the
+  config schema. Do not add a guard that writes to a workflow trigger.
 - New prompt rule: add it to `prompt.Lint` and to the table in
   `docs/efficiency.md`.

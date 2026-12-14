@@ -76,11 +76,24 @@
     "sensitive": "propose",
     "fixUpstream": false,
     "poll": {
-      "workflow": "opencode-issue.yml",
+      "workflow": "opencode-ci.yml",
       "ref": "",
       "mode": "fix",
       "maxLinks": 50
     }
+  },
+  "failures": {
+    "since": "24h",
+    "label": "ci-failure",
+    "needsHumanLabel": "needs-human",
+    "maxRuns": 300,
+    "maxIssues": 5,
+    "maxComments": 5,
+    "maxWorkflows": 10,
+    "maxRunDetails": 10,
+    "events": ["push", "schedule", "workflow_dispatch", "workflow_run", "repository_dispatch", "release"],
+    "excludeWorkflows": [],
+    "closeResolved": true
   },
   "artifactsDir": ".opencode-ci"
 }

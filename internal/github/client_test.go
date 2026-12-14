@@ -148,3 +148,94 @@ func TestInstallationReposPaginates(t *testing.T) {
 		t.Fatalf("pages requested = %v", pages)
 	}
 }
+
+func TestListWorkflowRunsSendsCreatedFilterAndFlagsTruncation(t *testing.T) {
+	var gotCreated, gotPath, gotStatus string
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotCreated = r.URL.Query().Get("created")
+		gotPath = r.URL.Path
+		gotStatus = r.URL.Query().Get("status")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"total_count": 500,
+			"workflow_runs": []map[string]any{
+				{"id": 1, "name": "ci", "conclusion": "failure", "created_at": "2026-12-14T04:00:00Z"},
+			},
+		})
+	})
+	since := time.Date(2026, 12, 13, 5, 0, 0, 0, time.UTC)
+	runs, truncated, err := c.ListWorkflowRuns(context.Background(), "o/r", since, "failure", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/repos/o/r/actions/runs" {
+		t.Fatalf("path = %q", gotPath)
+	}
+	if gotCreated != ">="+since.Format(time.RFC3339) {
+		t.Fatalf("created filter = %q", gotCreated)
+	}
+	if gotStatus != "failure" {
+		t.Fatalf("status filter = %q", gotStatus)
+	}
+	if len(runs) != 1 || !truncated {
+		t.Fatalf("runs=%v truncated=%v", runs, truncated)
+	}
+}
+
+// Regression: a short page with total_count still larger means runs were not
+// returned, so a caller must not conclude that a workflow recovered.
+func TestListWorkflowRunsShortPageIsTruncated(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"total_count": 137,
+			"workflow_runs": []map[string]any{
+				{"id": 1, "name": "ci", "conclusion": "failure", "created_at": "2026-12-14T04:00:00Z"},
+			},
+		})
+	})
+	_, truncated, err := c.ListWorkflowRuns(context.Background(), "o/r", time.Now().Add(-time.Hour), "failure", 300)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !truncated {
+		t.Fatal("short page with a larger total_count must flag truncation")
+	}
+}
+
+func TestListRunJobs(t *testing.T) {
+	var gotPath string
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"total_count": 1,
+			"jobs": []map[string]any{
+				{"id": 2, "name": "test", "conclusion": "failure", "steps": []map[string]any{
+					{"name": "go test", "conclusion": "failure"},
+				}},
+			},
+		})
+	})
+	jobs, err := c.ListRunJobs(context.Background(), "o/r", 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/repos/o/r/actions/runs/42/jobs" {
+		t.Fatalf("path = %q", gotPath)
+	}
+	if len(jobs) != 1 || jobs[0].Name != "test" || len(jobs[0].Steps) != 1 || jobs[0].Steps[0].Name != "go test" {
+		t.Fatalf("jobs = %+v", jobs)
+	}
+}
+
+func TestCloseIssueSendsState(t *testing.T) {
+	var got map[string]any
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_ = json.NewEncoder(w).Encode(map[string]any{"number": 3, "state": "closed"})
+	})
+	if _, err := c.CloseIssue(context.Background(), "o/r", 3, "completed"); err != nil {
+		t.Fatal(err)
+	}
+	if got["state"] != "closed" || got["state_reason"] != "completed" {
+		t.Fatalf("payload = %v", got)
+	}
+}

@@ -23,7 +23,7 @@ on:
       template:
         description: "Built-in template to discharge instead of the inline prompt"
         type: choice
-        options: [none, implement, review, pr-review-fix, issue-fix, fix-ci, triage, docs, harden, verify]
+        options: [none, implement, review, pr-review-fix, issue-fix, fix-ci, ci-review, triage, docs, harden, verify]
         default: none
       scope:
         description: "Template variable: scope"

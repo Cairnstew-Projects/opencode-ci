@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeFile(t *testing.T, dir, name, body string) string {
@@ -306,5 +309,65 @@ func TestRunWarnsOnUnreadableSlice(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "slice snapshot unreadable") {
 		t.Fatalf("missing slice warning: %s", stderr)
+	}
+}
+
+func failuresServer(t *testing.T, name, path string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/actions/runs") {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"workflow_runs": []map[string]any{{
+					"id": 10, "name": name, "path": path, "event": "push",
+					"head_branch": "main", "conclusion": "failure",
+					"html_url": "https://x/10", "run_number": 10,
+					"created_at": time.Now().UTC().Add(-time.Hour).Format(time.RFC3339),
+				}},
+			})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestFailuresListJSON(t *testing.T) {
+	srv := failuresServer(t, "ci", ".github/workflows/ci.yml")
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+	t.Setenv("GH_TOKEN", "test-token")
+	t.Setenv("GITHUB_WORKFLOW_REF", "")
+
+	code, out, stderr := runCLI(t, "failures", "list", "--repo", "o/r", "--since", "24h", "--jobs=false", "--json")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	if !strings.Contains(out, `"found": 1`) || !strings.Contains(out, `"workflow": "ci"`) {
+		t.Fatalf("unexpected output: %s", out)
+	}
+}
+
+func TestFailuresListSkipsItsOwnWorkflow(t *testing.T) {
+	srv := failuresServer(t, "sweep", ".github/workflows/sweep.yml")
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+	t.Setenv("GH_TOKEN", "test-token")
+	t.Setenv("GITHUB_WORKFLOW_REF", "o/r/.github/workflows/sweep.yml@refs/heads/main")
+
+	code, out, stderr := runCLI(t, "failures", "list", "--repo", "o/r", "--jobs=false", "--json")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	if !strings.Contains(out, `"found": 0`) {
+		t.Fatalf("the sweep must not report on itself: %s", out)
+	}
+}
+
+func TestFailuresFileRequiresToken(t *testing.T) {
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+	code, _, stderr := runCLI(t, "failures", "file", "--repo", "o/r")
+	if code != 3 {
+		t.Fatalf("want exit 3 without a token, got %d (%s)", code, stderr)
 	}
 }

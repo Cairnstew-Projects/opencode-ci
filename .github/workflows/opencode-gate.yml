@@ -1,0 +1,33 @@
+name: opencode gate (reusable)
+
+# Cheap budget check: reads the usage endpoint and writes the decision to the
+# step summary. No agent run, no model spend.
+
+on:
+  workflow_call:
+    inputs:
+      oidc-client-id:
+        type: string
+        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  gate:
+    name: usage gate
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: Cairnstew/opencode-ci@main
+        with:
+          command: gate
+          oidc: true
+          oidc-client-id: ${{ inputs.oidc-client-id }}
+          exit-on: never

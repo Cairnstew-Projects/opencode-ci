@@ -9,6 +9,7 @@ your problem.
 | **A. Gate only** | You already run an agent some other way and only want the budget check. | One action step. |
 | **B. Action directly** | You need a diff, custom context, a PR comment, or a commit. | The action plus ordinary workflow steps around it. |
 | **C. Reusable workflow** | You want the least YAML and no extra steps. | One `uses:` job. |
+| **C+. Default builtins** | You want every opencode-ci builtin and watcher, customised through inputs. | One `uses:` call to `opencode-defaults.yml` in `opencode-ci.yml`. See [`defaults.md`](defaults.md). |
 | **D. Central network** | You maintain several repositories and want no per-repository workflow, secret, or variable at all. | One entry in the control repository's `network.targets`. |
 
 > **Scope:** the gate reads the **OpenCode Go** usage endpoint
@@ -35,7 +36,7 @@ your problem.
 
 ## 2. Gate only (cheapest)
 
-Add this to `.github/workflows/opencode-gate.yml`:
+Add this to `.github/workflows/opencode-budget.yml`:
 
 ```yaml
 name: opencode gate
@@ -284,7 +285,14 @@ See [`action.yml`](../action.yml). The most useful ones:
 
 ## 4. Reusable workflow (least YAML)
 
-Use this when you do **not** need extra steps (no diff generation, no comment).
+For the complete built-in set — issue triage/fix, PR review, implement, harden,
+docs, failure sweep, watchers, gate — call
+`Cairnstew/opencode-ci/.github/workflows/opencode-defaults.yml@<tag>` once. It is
+what every repository in this setup uses; see [`defaults.md`](defaults.md) and
+[`examples/repo-defaults.yml`](../examples/repo-defaults.yml).
+
+Use the single-purpose `opencode.yml` reusable below when you do **not** need
+extra steps (no diff generation, no comment) and only want one ad-hoc run.
 
 ```yaml
 name: opencode
@@ -498,7 +506,8 @@ Treat this as best-effort; the static caps and pace cap remain authoritative.
 ## 7. Prompt templates
 
 Built-in templates work without adding files: `implement`, `review`,
-`pr-review-fix`, `issue-fix`, `fix-ci`, `triage`, `docs`, `harden`, `verify`.
+`pr-review-fix`, `issue-fix`, `fix-ci`, `ci-review`, `triage`, `docs`, `harden`,
+`verify`.
 
 ```yaml
 with:
@@ -530,9 +539,11 @@ from the response artifact and runs the project's checkers.
     context: ${{ steps.harden.outputs.response_file }}
 ```
 
-Use them from a manual `workflow_dispatch` with a spend confirmation, not a
-scheduled job. See [`examples/harden-project.yml`](../examples/harden-project.yml)
-and [`harden.md`](harden.md).
+The default builtins workflow runs `harden` on an anchored every-other-day
+schedule and passes its response to `verify`, opening a PR for review; manual
+dispatch still defaults to `plan`. See
+[`examples/harden-project.yml`](../examples/harden-project.yml) and
+[`harden.md`](harden.md).
 
 To customise, commit `prompts/<name>.md` in the target project and set
 `prompt-dir` (default `prompts`). The action's `prompt-template` prefers a local
@@ -627,6 +638,10 @@ Action outputs include `decision`, `should_run`, `exit_code`, `model`,
 `session_id`, `monthly_percent`, `monthly_delta`, `run_dir`, and
 `response_file`. Use `response_file` for PR comments; use `run_dir` for custom
 artifact steps.
+
+The `failures` command adds `found`, `truncated`, `created`, `updated`,
+`escalated`, `closed`, and `skipped`, so a caller can branch on
+`steps.collect.outputs.found != '0'` before spending on triage.
 
 ---
 

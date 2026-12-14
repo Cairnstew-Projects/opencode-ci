@@ -69,6 +69,9 @@ declare the matching `environment:`; otherwise the exchange returns
 | `gate` | object | see below | Gate policy. |
 | `chains` | object | see below | Named model chains. |
 | `run` | object | see below | Headless run defaults. |
+| `upstream` | object | see below | Cross-repository issue reporting. |
+| `failures` | object | see below | Scheduled failed-run sweep. |
+| `network` | object | see below | Central multi-repository fan-out. |
 
 ### `gate`
 
@@ -153,7 +156,7 @@ as a proposal on the source issue.
 | `maxRestarts` | int | `3` | Restart dispatches allowed for one source issue. |
 | `sensitive` | `propose` | `propose` | Vulnerability/credential findings are never filed automatically. |
 | `fixUpstream` | bool | `false` | Reserved; `true` is rejected until upstream fix PRs exist. |
-| `poll.workflow` | string | `opencode-issue.yml` | Workflow dispatched when an upstream issue resolves. |
+| `poll.workflow` | string | `opencode-ci.yml` | Workflow dispatched when an upstream issue resolves. |
 | `poll.ref` | string | `""` | Ref for the dispatch (empty = default branch). |
 | `poll.mode` | `review`\|`fix` | `fix` | Mode passed to the restarted run. |
 | `poll.maxLinks` | int | `50` | Links checked per watcher run. |
@@ -163,6 +166,29 @@ Labels on the source repository: `upstream:pending`, `upstream:resolved`,
 `opencode-ci upstream init`.
 
 See [`docs/upstream.md`](upstream.md) for setup and operation.
+
+### `failures`
+
+The scheduled sweep over failed Actions runs. It reads runs and jobs and writes
+issues only; it never dispatches a workflow. See
+[`docs/failures.md`](failures.md) for the loop-safety model.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `since` | duration | `24h` | Rolling window. A daily schedule may overlap; the issue marker makes it idempotent. |
+| `label` | string | `ci-failure` | Marks sweep-owned issues and is how the next pass finds them. |
+| `needsHumanLabel` | string | `needs-human` | Added at the comment cap and by the circuit breaker. |
+| `maxRuns` | int | `300` | Runs fetched per failure conclusion (maximum 2000). |
+| `maxIssues` | int | `5` | Creates/updates per pass. |
+| `maxComments` | int | `5` | Comments on one issue before `needs-human`. |
+| `maxWorkflows` | int | `10` | Failing groups above which one digest issue replaces per-workflow issues. |
+| `maxRunDetails` | int | `10` | Runs whose failed jobs are fetched (one API call each). |
+| `events` | string[] | `push`, `schedule`, `workflow_dispatch`, `workflow_run`, `repository_dispatch`, `release` | Trigger events to include. `pull_request` is opt-in. `["*"]` means all. |
+| `excludeWorkflows` | string[] | `[]` | Names, paths, or basenames to ignore. The sweep's own workflow is always ignored. |
+| `closeResolved` | bool | `true` | Close an issue when its workflow passes again. |
+
+Labels on the repository: `ci-failure`, `needs-human`. The first `file` run
+creates both when absent (idempotent), so no init step is required.
 
 ### `network`
 

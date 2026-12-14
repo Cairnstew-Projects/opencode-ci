@@ -33,6 +33,7 @@ Built-ins ship inside the binary, so `--prompt-template review` works without a
 |---|---|---|
 | `implement` | build | Scoped change from a request/issue. |
 | `fix-ci` | build | Diagnose a failing run from logs. |
+| `ci-review` | build | Review a digest of recent failed runs; classify, then fix only the safe ones. |
 | `review` | plan | Read-only diff review (built-in `plan` agent). |
 | `pr-review-fix` | build | Review a PR diff and fix blockers in place; reviews a clean diff without editing. |
 | `issue-fix` | build | Triage a GitHub issue; implement the smallest fix when the verdict is `actionable`. |
