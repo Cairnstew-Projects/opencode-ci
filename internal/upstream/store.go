@@ -63,10 +63,28 @@ type Tracking struct {
 // with MarkerLinks but without a parseable block is an error: guessing would
 // risk duplicate filings.
 func ParseTracking(comments []github.Comment) (Tracking, *github.Comment, error) {
+	return parseTracking(comments, false)
+}
+
+// ParseTrackingTrusted is ParseTracking restricted to machine-written comments.
+//
+// Anybody can comment on a public issue, so a human (or a compromised account)
+// can paste the tracking marker with a forged link list. That is harmless while
+// the comment is only read back by the repository's own action, but the sweep
+// and the poller act on it with a cross-repository token. They must only trust a
+// comment a bot wrote, which a human cannot impersonate.
+func ParseTrackingTrusted(comments []github.Comment) (Tracking, *github.Comment, error) {
+	return parseTracking(comments, true)
+}
+
+func parseTracking(comments []github.Comment, botsOnly bool) (Tracking, *github.Comment, error) {
 	// Prefer the newest tracking comment: an older one may be stale if a human
 	// copied it while debugging.
 	for i := len(comments) - 1; i >= 0; i-- {
 		c := comments[i]
+		if botsOnly && !c.User.IsBot() {
+			continue
+		}
 		if !strings.Contains(c.Body, MarkerLinks) {
 			continue
 		}

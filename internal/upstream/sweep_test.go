@@ -30,7 +30,7 @@ func seedProposal(t *testing.T, f *fakeAPI, repo string, number int, sensitive b
 		Sensitive: sensitive,
 	}}}
 	body := RenderTracking(tr, Source{Repo: repo, Issue: number}, "")
-	f.comments[issueKey(repo, number)] = []github.Comment{{ID: 1, Body: body}}
+	f.comments[issueKey(repo, number)] = []github.Comment{{ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: body}}
 	return github.Issue{
 		Number: number, State: "open",
 		RepositoryURL: "https://api.github.com/repos/" + repo,
@@ -191,7 +191,7 @@ func TestSweepReconcilesStaleLabel(t *testing.T) {
 		Fingerprint: link.Fingerprint(), Title: link.Title,
 	}}}
 	base.comments[issueKey("Cairnstew/ticker-ml", 7)] = []github.Comment{{
-		ID: 1, Body: RenderTracking(tr, Source{Repo: "Cairnstew/ticker-ml", Issue: 7}, ""),
+		ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: RenderTracking(tr, Source{Repo: "Cairnstew/ticker-ml", Issue: 7}, ""),
 	}}
 	base.labels[LabelProposal] = true
 
@@ -207,5 +207,34 @@ func TestSweepReconcilesStaleLabel(t *testing.T) {
 	}
 	if !base.labels[LabelPending] {
 		t.Fatal("pending label was not applied")
+	}
+}
+
+// The sweep writes to other repositories, so only a bot-written tracking
+// comment may drive it. A human who pastes the marker into a labelled issue
+// must not be able to file on the App's behalf.
+func TestSweepIgnoresHumanTrackingComment(t *testing.T) {
+	base := newFake()
+	link := validLink()
+	tr := Tracking{Version: 1, MaxRestarts: 3, Links: []TrackedLink{{
+		Repo: link.Repo, Key: link.Key, State: StateProposed,
+		Fingerprint: link.Fingerprint(), Title: link.Title, Kind: link.Kind,
+		Severity: link.Severity, Summary: link.Summary, Evidence: link.Evidence,
+	}}}
+	base.comments[issueKey("Cairnstew/ticker-ml", 7)] = []github.Comment{{
+		ID: 1, Body: RenderTracking(tr, Source{Repo: "Cairnstew/ticker-ml", Issue: 7}, ""),
+		User: github.User{Login: "attacker", Type: "User"},
+	}}
+	f := &sweepFake{fakeAPI: base, results: []github.Issue{{
+		Number: 7, State: "open",
+		RepositoryURL: "https://api.github.com/repos/Cairnstew/ticker-ml",
+	}}}
+
+	res, err := Sweep(context.Background(), sweepOpts(f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if base.created != 0 || res.Filed != 0 {
+		t.Fatalf("forged comment caused a filing: %+v", res)
 	}
 }

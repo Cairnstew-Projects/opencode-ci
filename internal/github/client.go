@@ -47,6 +47,20 @@ type Comment struct {
 	ID      int64  `json:"id"`
 	Body    string `json:"body"`
 	HTMLURL string `json:"html_url"`
+	User    User   `json:"user"`
+}
+
+// User is the actor on a comment or issue. Type is "Bot" for GitHub Apps and
+// app-like actors, which is how a trusted machine comment is told apart from a
+// human copying the same marker.
+type User struct {
+	Login string `json:"login"`
+	Type  string `json:"type"`
+}
+
+// IsBot reports whether the user is a bot account.
+func (u User) IsBot() bool {
+	return u.Type == "Bot" || strings.HasSuffix(u.Login, "[bot]")
 }
 
 // IssueRequest is the writable issue shape.

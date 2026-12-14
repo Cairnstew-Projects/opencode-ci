@@ -166,7 +166,7 @@ func TestUpstreamSweepHonoursMaxLinksPerIssue(t *testing.T) {
 				}},
 			})
 		case strings.HasSuffix(r.URL.Path, "/comments"):
-			_ = json.NewEncoder(w).Encode([]github.Comment{{ID: 1, Body: body}})
+			_ = json.NewEncoder(w).Encode([]github.Comment{{ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: body}})
 		case strings.HasSuffix(r.URL.Path, "/issues"):
 			_ = json.NewEncoder(w).Encode([]github.Issue{})
 		default:

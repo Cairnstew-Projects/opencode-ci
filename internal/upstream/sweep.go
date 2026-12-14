@@ -97,7 +97,7 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s#%d comments: %v", repo, issue.Number, cerr))
 			continue
 		}
-		tr, _, perr := ParseTracking(comments)
+		tr, _, perr := ParseTrackingTrusted(comments)
 		if perr != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s#%d: %v", repo, issue.Number, perr))
 			continue
