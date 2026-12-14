@@ -4,7 +4,8 @@ name: opencode upstream watch (reusable)
 # when one resolves. There is no webhook: this is a poll over open issues that
 # carry the `upstream:pending` label.
 #
-# Call it from the repository that owns the issues:
+# This repository runs it on a schedule for its own issues. Other repositories
+# call it (the caller supplies the schedule):
 #
 #   name: opencode upstream watch
 #   on:
@@ -30,6 +31,10 @@ name: opencode upstream watch (reusable)
 #     link that is no longer pending, so a re-run is idempotent.
 
 on:
+  # The control repository watches its own upstream links on this schedule;
+  # consumer repositories call the reusable workflow on theirs.
+  schedule:
+    - cron: "*/30 * * * *"
   workflow_call:
     inputs:
       config:
