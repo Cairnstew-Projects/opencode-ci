@@ -145,7 +145,7 @@ func TestPlanTargetsUsesAbsolutePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs, err := planTargets(c, nil, "runid")
+	jobs, err := planTargets(c, nil, nil, "runid")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,15 +167,65 @@ func TestPlanTargetsCapVersusExplicitTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if jobs, err := planTargets(c, nil, "r"); err != nil || len(jobs) != 1 || jobs[0].Repo != "acme/one" {
+	if jobs, err := planTargets(c, nil, nil, "r"); err != nil || len(jobs) != 1 || jobs[0].Repo != "acme/one" {
 		t.Fatalf("cap not applied: %v %v", jobs, err)
 	}
-	jobs, err := planTargets(c, []string{"acme/two"}, "r")
+	jobs, err := planTargets(c, []string{"acme/two"}, nil, "r")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(jobs) != 1 || jobs[0].Repo != "acme/two" {
 		t.Fatalf("explicit target did not resolve past the cap: %v", jobs)
+	}
+}
+
+// A template filter selects one schedule's slice. maxTargets is applied to
+// that slice, so a daily implement entry is never cut off by the harden
+// entries ahead of it in the same config.
+func TestPlanTargetsTemplateFilter(t *testing.T) {
+	cfg := networkConfig(t, `{
+	  "network": {
+	    "enabled": true,
+	    "maxTargets": 1,
+	    "targets": [
+	      {"repo": "acme/one"},
+	      {"repo": "acme/two"},
+	      {"repo": "acme/two", "template": "implement"}
+	    ]
+	  }
+	}`)
+	c, err := loadConfigForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	jobs, err := planTargets(c, nil, []string{"implement"}, "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 || jobs[0].Repo != "acme/two" || jobs[0].Template != "implement" {
+		t.Fatalf("template slice = %+v", jobs)
+	}
+	if jobs[0].Branch != "opencode/implement-r" {
+		t.Fatalf("branch = %q", jobs[0].Branch)
+	}
+
+	if _, err := planTargets(c, nil, []string{"docs"}, "r"); err == nil {
+		t.Fatal("a template with no targets should fail loudly, not silently run nothing")
+	}
+}
+
+func TestPlanTargetsRejectsUnknownTargetEvenWhenFiltered(t *testing.T) {
+	cfg := networkConfig(t, `{"network": {"enabled": true, "targets": [{"repo": "acme/one"}]}}`)
+	c, err := loadConfigForTest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// acme/one exists but does not run `implement`: report the target as the
+	// problem, not the template, because the operator named the target.
+	_, err = planTargets(c, []string{"acme/one"}, []string{"implement"}, "r")
+	if err == nil {
+		t.Fatal("expected an error for a target that does not run the template")
 	}
 }
 

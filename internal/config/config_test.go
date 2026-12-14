@@ -205,6 +205,42 @@ func TestNetworkDefaultsAndValidation(t *testing.T) {
 	}
 }
 
+// A repository may appear once per template: two schedules (weekly harden,
+// daily implement) are two entries, not a duplicate.
+func TestNetworkAllowsOneEntryPerTemplate(t *testing.T) {
+	path := writeConfig(t, `{
+	  "network": {
+	    "enabled": true,
+	    "targets": [
+	      {"repo": "Cairnstew/ticker-ml"},
+	      {"repo": "Cairnstew/ticker-ml", "template": "implement"},
+	      {"repo": "Cairnstew/TICKER-ML", "template": "HARDEN"}
+	    ]
+	  }
+	}`)
+	if _, err := Load(path); err == nil {
+		t.Fatal("the same repo+template pair must still be rejected")
+	}
+
+	path = writeConfig(t, `{
+	  "network": {
+	    "enabled": true,
+	    "targets": [
+	      {"repo": "Cairnstew/ticker-ml"},
+	      {"repo": "Cairnstew/ticker-ml", "template": "implement"}
+	    ]
+	  }
+	}`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("repo listed once per template: %v", err)
+	}
+	targets := cfg.Network.NetworkTargets()
+	if len(targets) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(targets))
+	}
+}
+
 func TestNetworkRejectsWildcardsAndDuplicates(t *testing.T) {
 	cases := map[string]string{
 		"wildcard":      `{"network": {"targets": [{"repo": "Cairnstew/*"}]}}`,

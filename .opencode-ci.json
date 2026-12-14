@@ -8,6 +8,10 @@
       },
       {
         "repo": "Cairnstew/ticker-ml"
+      },
+      {
+        "repo": "Cairnstew/ticker-ml",
+        "template": "implement"
       }
     ]
   },
