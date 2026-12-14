@@ -4,6 +4,9 @@
     "enabled": true,
     "targets": [
       {
+        "repo": "Cairnstew/opencode-ci"
+      },
+      {
         "repo": "Cairnstew/tickerkit"
       },
       {
