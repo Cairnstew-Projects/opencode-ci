@@ -62,6 +62,18 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 	if opts.MaxIssues <= 0 {
 		opts.MaxIssues = 50
 	}
+	// maxPerRun bounds the writes of the whole sweep, not each source issue:
+	// one pass can visit many issues, and the config documents the cap per
+	// filing pass. File applies the per-issue remainder.
+	budget := opts.MaxPerRun
+	if budget <= 0 {
+		budget = 3
+	}
+	// Match the spec validator: an unset per-issue cap still means five, not
+	// unlimited. The tracking comment can accumulate proposals across runs.
+	if opts.Policy.MaxLinks <= 0 {
+		opts.Policy.MaxLinks = 5
+	}
 	if opts.Search == nil || opts.API == nil {
 		return res, fmt.Errorf("upstream: sweep requires a search client and an API client")
 	}
@@ -140,12 +152,18 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 		if max := opts.Policy.MaxLinks; max > 0 && len(links) > max {
 			links = links[:max]
 		}
+		if budget <= 0 {
+			// The pass already spent its write budget. Leave the remaining
+			// proposals labelled for the next sweep instead of exceeding it.
+			res.Skipped += len(links)
+			continue
+		}
 
 		fr, ferr := File(ctx, Spec{Version: 1, Links: links}, FileOptions{
 			Source:          Source{Repo: repo, Issue: issue.Number},
 			Mode:            "file",
 			Policy:          opts.Policy,
-			MaxPerRun:       opts.MaxPerRun,
+			MaxPerRun:       budget,
 			MaxPerDay:       opts.MaxPerDay,
 			MaxRestarts:     opts.MaxRestarts,
 			DryRun:          opts.DryRun,
@@ -162,12 +180,11 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 		if ferr != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s#%d: %v", repo, issue.Number, ferr))
 		}
+		budget -= fr.Filed + fr.Updated
 		// The per-run/day caps can leave filable proposals in the tracking
-		// comment. File's label sync would then replace `upstream:proposal`
-		// with the higher-priority pending label, and the next sweep would
-		// never see the rest. Keep the proposal label until every filable
-		// proposal has been filed; sensitive and out-of-policy links are
-		// intentionally never filed, so they must not keep the label alive.
+		// comment. File keeps the proposal marker for them, but add it back
+		// defensively so a partial label sync cannot hide the rest from the
+		// next sweep.
 		if ferr == nil && !opts.DryRun && hasFilableProposal(fr.Tracking.Links, opts.Policy) {
 			if lerr := opts.API.AddLabels(ctx, repo, issue.Number, []string{LabelProposal}); lerr != nil {
 				res.Errors = append(res.Errors, fmt.Sprintf("%s#%d labels: %v", repo, issue.Number, lerr))

@@ -337,12 +337,17 @@ func stateFromClosed(reason string) string {
 	return StateResolved
 }
 
-// SyncLabels keeps exactly one lifecycle label on the source issue.
-// Priority: needs-human > pending > resolved > wontfix > proposal.
+// SyncLabels keeps the highest-priority lifecycle label on the source issue
+// and, independently, the proposal marker while any link is still unfiled.
+//
+// Proposal is not a terminal state: an issue can carry a resolved or pending
+// link and a new proposal at the same time. The central sweep finds work by the
+// proposal label, so it must not be replaced by the higher-priority label.
 func SyncLabels(ctx context.Context, api API, source Source, t Tracking) error {
-	rank := map[string]int{LabelNeedsHuman: 4, LabelPending: 3, LabelResolved: 2, LabelWontfix: 1, LabelProposal: 0}
+	rank := map[string]int{LabelNeedsHuman: 4, LabelPending: 3, LabelResolved: 2, LabelWontfix: 1}
 	want := ""
 	best := -1
+	hasProposal := false
 	for _, l := range t.Links {
 		name := ""
 		switch l.State {
@@ -355,30 +360,42 @@ func SyncLabels(ctx context.Context, api API, source Source, t Tracking) error {
 		case StateWontfix:
 			name = LabelWontfix
 		case StateProposed:
-			name = LabelProposal
+			hasProposal = true
 		}
 		if name != "" && rank[name] > best {
 			want, best = name, rank[name]
 		}
 	}
-	if want == "" {
+	keep := map[string]bool{}
+	if want != "" {
+		keep[want] = true
+	}
+	if hasProposal {
+		keep[LabelProposal] = true
+	}
+	if len(keep) == 0 {
 		return nil
 	}
 	for _, def := range StateLabels {
-		if def.Name == want {
+		if keep[def.Name] {
 			if err := api.CreateLabel(ctx, source.Repo, def.Name, def.Color, def.Description); err != nil {
 				return err
 			}
-			break
 		}
 	}
 	for _, def := range StateLabels {
-		if def.Name == want {
+		if keep[def.Name] {
 			continue
 		}
 		if err := api.RemoveLabel(ctx, source.Repo, source.Issue, def.Name); err != nil {
 			return err
 		}
 	}
-	return api.AddLabels(ctx, source.Repo, source.Issue, []string{want})
+	labels := make([]string, 0, len(keep))
+	for _, def := range StateLabels {
+		if keep[def.Name] {
+			labels = append(labels, def.Name)
+		}
+	}
+	return api.AddLabels(ctx, source.Repo, source.Issue, labels)
 }

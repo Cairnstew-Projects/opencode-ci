@@ -198,6 +198,41 @@ func TestFileProposesOutOfPolicyAndSensitive(t *testing.T) {
 	}
 }
 
+// A proposal on an issue that still has a resolved link must keep the proposal
+// label: the central sweep discovers unfiled work by that label, and
+// SyncLabels used to replace it with the higher-priority lifecycle label.
+func TestFileProposeKeepsProposalLabelAlongsideLifecycle(t *testing.T) {
+	f := newFake()
+	src := Source{Repo: "o/src", Issue: 1}
+	resolved := validLink()
+	resolved.Key = "old-bug"
+	proposed := validLink()
+	proposed.Key = "new-bug"
+	tr := Tracking{Version: 1, MaxRestarts: 3, Links: []TrackedLink{
+		{
+			Repo: resolved.Repo, Number: 42, Key: resolved.Key, State: StateResolved,
+			Fingerprint: resolved.Fingerprint(), Title: resolved.Title,
+		},
+		{
+			Repo: proposed.Repo, Key: proposed.Key, State: StateProposed,
+			Fingerprint: proposed.Fingerprint(), Title: proposed.Title,
+		},
+	}}
+	f.comments[issueKey(src.Repo, src.Issue)] = []github.Comment{{
+		ID: 1, Body: RenderTracking(tr, src, ""),
+	}}
+
+	if _, err := File(context.Background(), Spec{Version: 1, Links: []Link{proposed}}, fileOpts(f, "propose")); err != nil {
+		t.Fatal(err)
+	}
+	if !f.labels[LabelProposal] {
+		t.Fatal("proposal hidden behind the resolved label")
+	}
+	if !f.labels[LabelResolved] {
+		t.Fatal("lifecycle label was dropped")
+	}
+}
+
 func TestFileAdoptsExistingMarker(t *testing.T) {
 	f := newFake()
 	l := validLink()

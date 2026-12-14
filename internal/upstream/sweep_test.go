@@ -24,8 +24,15 @@ func (f *sweepFake) SearchIssues(_ context.Context, query string, _ int) ([]gith
 // seedProposal writes a tracking comment carrying a proposed link and returns
 // the search result that points at it.
 func seedProposal(t *testing.T, f *fakeAPI, repo string, number int, sensitive bool) github.Issue {
+	return seedProposalKey(t, f, repo, number, validLink().Key, sensitive)
+}
+
+// seedProposalKey is seedProposal with an explicit key, so a test can seed two
+// issues whose proposals must not deduplicate against each other.
+func seedProposalKey(t *testing.T, f *fakeAPI, repo string, number int, key string, sensitive bool) github.Issue {
 	t.Helper()
 	link := validLink()
+	link.Key = key
 	tr := Tracking{Version: 1, MaxRestarts: 3, Links: []TrackedLink{{
 		Repo: link.Repo, Key: link.Key, State: StateProposed,
 		Fingerprint: link.Fingerprint(), Title: link.Title, Kind: link.Kind,
@@ -33,7 +40,9 @@ func seedProposal(t *testing.T, f *fakeAPI, repo string, number int, sensitive b
 		Sensitive: sensitive,
 	}}}
 	body := RenderTracking(tr, Source{Repo: repo, Issue: number}, "")
-	f.comments[issueKey(repo, number)] = []github.Comment{{ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: body}}
+	// Issue number is unique per repository, so it doubles as a comment id and
+	// keeps two seeded proposals distinguishable to UpdateComment.
+	f.comments[issueKey(repo, number)] = []github.Comment{{ID: int64(number), User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: body}}
 	return github.Issue{
 		Number: number, State: "open",
 		RepositoryURL: "https://api.github.com/repos/" + repo,
@@ -205,6 +214,69 @@ func TestSweepKeepsProposalLabelUntilAllFiled(t *testing.T) {
 	}
 	if base.labels[LabelProposal] {
 		t.Fatal("proposal label survived after every proposal was filed")
+	}
+}
+
+// An unset maxLinksPerIssue must keep the spec validator's default of five;
+// otherwise a tracking comment that accumulated proposals would file all of
+// them in one pass.
+func TestSweepDefaultsMaxLinksPerIssue(t *testing.T) {
+	base := newFake()
+	const src = "Cairnstew/ticker-ml"
+	keys := []string{"one-bug", "two-bug", "three-bug", "four-bug", "five-bug", "six-bug"}
+	tracked := make([]TrackedLink, 0, len(keys))
+	for _, key := range keys {
+		l := validLink()
+		l.Key = key
+		tracked = append(tracked, TrackedLink{
+			Repo: l.Repo, Key: l.Key, State: StateProposed,
+			Fingerprint: l.Fingerprint(), Title: l.Title, Kind: l.Kind,
+			Severity: l.Severity, Summary: l.Summary, Evidence: l.Evidence,
+		})
+	}
+	body := RenderTracking(Tracking{Version: 1, MaxRestarts: 3, Links: tracked}, Source{Repo: src, Issue: 7}, "")
+	base.comments[issueKey(src, 7)] = []github.Comment{{
+		ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: body,
+	}}
+	f := &sweepFake{fakeAPI: base, results: []github.Issue{{
+		Number: 7, State: "open",
+		RepositoryURL: "https://api.github.com/repos/" + src,
+	}}}
+	opts := sweepOpts(f)
+	opts.MaxPerRun = 10
+	opts.DryRun = true
+
+	res, err := Sweep(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Filed != 5 {
+		t.Fatalf("default maxLinksPerIssue not applied: %+v", res)
+	}
+}
+
+// maxPerRun bounds the whole sweep, not each source issue: one pass must not
+// file maxPerRun for every issue it visits.
+func TestSweepHonoursMaxPerRunAcrossIssues(t *testing.T) {
+	base := newFake()
+	first := seedProposalKey(t, base, "Cairnstew/ticker-ml", 7, "first-bug", false)
+	second := seedProposalKey(t, base, "Cairnstew/ticker-ml", 8, "second-bug", false)
+	f := &sweepFake{fakeAPI: base, results: []github.Issue{first, second}}
+	opts := sweepOpts(f)
+	opts.MaxPerRun = 1
+
+	if _, err := Sweep(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if base.created != 1 {
+		t.Fatalf("maxPerRun not applied across issues: created=%d", base.created)
+	}
+
+	if _, err := Sweep(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if base.created != 2 {
+		t.Fatalf("second sweep did not finish the remaining proposal: created=%d", base.created)
 	}
 }
 
