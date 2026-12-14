@@ -264,18 +264,21 @@ jobs:
             echo "merged=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          merged=false
+          # Queue auto-merge: required checks may still be running, and
+          # `main` refuses a merge until they pass. Retry briefly because
+          # mergeability is computed asynchronously after a push.
+          queued=false
           for _ in 1 2 3 4 5; do
-            if gh pr merge "$PR" --squash; then
-              merged=true
+            if gh pr merge "$PR" --squash --auto; then
+              queued=true
               break
             fi
             sleep 5
           done
-          if [ "$merged" != "true" ]; then
-            echo "::warning title=opencode PR merge failed::#${PR} is approved but could not be merged (checks or protected branch)"
+          if [ "$queued" != "true" ]; then
+            echo "::warning title=opencode PR auto-merge unavailable::#${PR} is approved but auto-merge could not be enabled (repository setting or branch rules)."
           fi
-          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+          echo "merged=$queued" >> "$GITHUB_OUTPUT"
 
       - name: Save usage ledger
         if: always() && hashFiles('.opencode-ci/ledger.jsonl') != ''

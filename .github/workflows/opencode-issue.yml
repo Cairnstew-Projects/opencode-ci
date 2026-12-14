@@ -349,22 +349,23 @@ jobs:
             exit 0
           fi
 
-          # Mergeability is computed asynchronously after `gh pr create`, so
-          # retry briefly instead of failing on a transient rejection.
-          merged=false
+          # `main` requires checks, so a direct merge right after
+          # `gh pr create` is rejected — the checks have not run yet. Queue
+          # auto-merge instead: GitHub merges when they pass, and `Fixes`
+          # closes the issue at that point. Retry briefly because mergeability
+          # is computed asynchronously.
+          queued=false
           for _ in 1 2 3 4 5; do
-            if gh pr merge "$pr_url" --squash; then
-              merged=true
-              gh api --method DELETE \
-                "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}" >/dev/null 2>&1 || true
+            if gh pr merge "$pr_url" --squash --auto; then
+              queued=true
               break
             fi
             sleep 5
           done
-          if [ "$merged" != "true" ]; then
-            echo "::warning title=opencode issue merge failed::${pr_url} is open and needs a merge (protected branch or auto-merge disabled)"
+          if [ "$queued" != "true" ]; then
+            echo "::warning title=opencode issue auto-merge unavailable::${pr_url} is open and needs a merge once checks pass (auto-merge is disabled on the repository, or the branch cannot merge)."
           fi
-          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+          echo "merged=$queued" >> "$GITHUB_OUTPUT"
 
       - name: Post issue comment
         if: steps.run.outputs.response_file != ''
