@@ -1,11 +1,21 @@
 package failures
 
 import (
+	"os"
 	"testing"
 	"time"
 
 	"github.com/Cairnstew/opencode-ci/internal/github"
 )
+
+// TestMain clears the workflow identity GitHub Actions exports. Without it,
+// tests that use a workflow named "ci" are excluding the workflow the test
+// process is running inside rather than the fixture.
+func TestMain(m *testing.M) {
+	os.Unsetenv("GITHUB_WORKFLOW_REF")
+	os.Unsetenv("GITHUB_WORKFLOW")
+	os.Exit(m.Run())
+}
 
 func run(id int64, name, event, branch, conclusion string, at time.Time) github.WorkflowRun {
 	return github.WorkflowRun{

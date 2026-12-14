@@ -13,6 +13,19 @@ import (
 	"time"
 )
 
+// TestMain isolates the CLI tests from the GitHub Actions environment they may
+// run under: GITHUB_ACTIONS enables ::add-mask:: output, and GITHUB_WORKFLOW_REF
+// tells the failures sweep to exclude its own workflow.
+func TestMain(m *testing.M) {
+	for _, key := range []string{
+		"GITHUB_ACTIONS", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY",
+		"GITHUB_WORKFLOW_REF", "GITHUB_WORKFLOW", "GITHUB_REPOSITORY",
+	} {
+		os.Unsetenv(key)
+	}
+	os.Exit(m.Run())
+}
+
 func writeFile(t *testing.T, dir, name, body string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
