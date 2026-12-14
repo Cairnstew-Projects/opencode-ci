@@ -119,10 +119,23 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 			})
 		}
 		if len(links) == 0 {
-			// The label is stale: nothing proposed, nothing to do.
+			// The label is stale: nothing to file. Reconcile it with the
+			// tracking state so the next search does not return this issue
+			// forever — for example when a previous pass filed the issue but
+			// died before relabelling it.
+			if tr.Version > 0 {
+				if serr := SyncLabels(ctx, opts.API, Source{Repo: repo, Issue: issue.Number}, tr); serr != nil {
+					res.Errors = append(res.Errors, fmt.Sprintf("%s#%d labels: %v", repo, issue.Number, serr))
+				}
+			}
 			continue
 		}
 		sort.Slice(links, func(i, j int) bool { return links[i].Key < links[j].Key })
+		// One source issue can accumulate proposals across runs. Honour the
+		// same per-issue cap the spec validator applies.
+		if max := opts.Policy.MaxLinks; max > 0 && len(links) > max {
+			links = links[:max]
+		}
 
 		fr, ferr := File(ctx, Spec{Version: 1, Links: links}, FileOptions{
 			Source:      Source{Repo: repo, Issue: issue.Number},

@@ -176,3 +176,36 @@ func trackedIn(t *testing.T, f *fakeAPI, key string) Tracking {
 	}
 	return tr
 }
+
+// A proposal that was filed but never relabelled must not be rescanned forever:
+// the next pass reconciles the label from the tracking state.
+func TestSweepReconcilesStaleLabel(t *testing.T) {
+	base := newFake()
+	issue := github.Issue{
+		Number: 7, State: "open",
+		RepositoryURL: "https://api.github.com/repos/Cairnstew/ticker-ml",
+	}
+	link := validLink()
+	tr := Tracking{Version: 1, MaxRestarts: 3, Links: []TrackedLink{{
+		Repo: link.Repo, Number: 42, Key: link.Key, State: StatePending,
+		Fingerprint: link.Fingerprint(), Title: link.Title,
+	}}}
+	base.comments[issueKey("Cairnstew/ticker-ml", 7)] = []github.Comment{{
+		ID: 1, Body: RenderTracking(tr, Source{Repo: "Cairnstew/ticker-ml", Issue: 7}, ""),
+	}}
+	base.labels[LabelProposal] = true
+
+	f := &sweepFake{fakeAPI: base, results: []github.Issue{issue}}
+	if _, err := Sweep(context.Background(), sweepOpts(f)); err != nil {
+		t.Fatal(err)
+	}
+	if base.created != 0 {
+		t.Fatal("stale label filed a duplicate")
+	}
+	if base.labels[LabelProposal] {
+		t.Fatal("proposal label was not removed")
+	}
+	if !base.labels[LabelPending] {
+		t.Fatal("pending label was not applied")
+	}
+}
