@@ -136,6 +136,14 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 					res.Skipped++
 					continue
 				}
+				if opts.Upstream == nil {
+					// A propose-only actor (a consumer with no cross-repository
+					// token) cannot read the upstream issue. The link was filed
+					// centrally; leave it pending for the watcher, which has the
+					// credential, instead of dereferencing a nil client.
+					res.Skipped++
+					continue
+				}
 				if opts.DryRun {
 					res.Updated++
 					continue
