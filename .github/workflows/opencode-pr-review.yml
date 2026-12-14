@@ -47,10 +47,13 @@ jobs:
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    # The PR path runs on branches, which the `production` environment's
-    # branch policy rejects. `pr-review` has no protection rules, so a pull
-    # request can use the same Console credential.
-    environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || 'pr-review' }}
+    # One Console credential, linked to `production`. OIDC checks the
+    # environment claim, so a different environment name is rejected outright
+    # (invalid_grant) — the PR path must use the same one. The environment
+    # holds no secrets and now allows deployments from any branch, which is
+    # what lets a pull-request run reach it; the job's own guard still limits
+    # runs to same-repository PRs from owners, members, and collaborators.
+    environment: production
     permissions:
       contents: write
       pull-requests: write
