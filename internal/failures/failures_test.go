@@ -12,8 +12,8 @@ import (
 // tests that use a workflow named "ci" are excluding the workflow the test
 // process is running inside rather than the fixture.
 func TestMain(m *testing.M) {
-	os.Unsetenv("GITHUB_WORKFLOW_REF")
-	os.Unsetenv("GITHUB_WORKFLOW")
+	_ = os.Unsetenv("GITHUB_WORKFLOW_REF")
+	_ = os.Unsetenv("GITHUB_WORKFLOW")
 	os.Exit(m.Run())
 }
 

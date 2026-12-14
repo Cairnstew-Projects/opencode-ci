@@ -21,7 +21,7 @@ func TestMain(m *testing.M) {
 		"GITHUB_ACTIONS", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY",
 		"GITHUB_WORKFLOW_REF", "GITHUB_WORKFLOW", "GITHUB_REPOSITORY",
 	} {
-		os.Unsetenv(key)
+		_ = os.Unsetenv(key)
 	}
 	os.Exit(m.Run())
 }
