@@ -13,6 +13,9 @@ Copy this into the onboarding PR description and tick it off.
 - [ ] `network run --dry-run --target <repo>` resolves one target
 - [ ] First real run: PR opened by `opencode-ci[bot]`, CI running on it
 - [ ] No workflow, secret, or variable was copied into the target
+- [ ] Upstream labels exist (`opencode-ci upstream init --repo owner/name`)
+- [ ] `upstream-watch.yml` caller added (`uses: Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@<tag>`)
+- [ ] Upstream mode left at `propose`; filing happens centrally
 ```
 
 ## 1. App installation
@@ -25,8 +28,10 @@ Switch to *Only select repositories* only if you deliberately want to exclude
 one.
 
 Permissions: `Contents: Read and write`, `Pull requests: Read and write`,
-`Metadata: Read`. Add `Issues: Read and write` only when the repository files
-upstream issues (`upstream.mode: file`).
+`Issues: Read and write`, `Metadata: Read`. `Issues` is what makes the upstream
+loop work: the control repository files proposals on behalf of consumers and
+labels their source issues (`upstream sweep`). It is granted once on the App —
+a consumer never needs its own credential.
 
 > Raising a permission on the App's settings page is not enough: the
 > installation keeps the old set until the account accepts the review.
@@ -88,6 +93,28 @@ PR arrives with no checks and nothing gates the merge.
 
 Branch protection is optional. If `main` is protected with required checks, the
 bot PR simply cannot merge until they pass — which is the intended shape.
+
+## 4a. The upstream loop
+
+The point of the network: a repository that hits a bug in a dependency files an
+issue in the dependency's repository, then **pauses its own issue/PR work** until
+the dependency fixes it. A consumer enables this with three lines of config and
+two labels — never a credential.
+
+1. `.opencode-ci.json` keeps `"upstream": {"enabled": true, "mode": "propose"}`.
+   `propose` is deliberate: the consumer records the finding and labels its
+   source issue `upstream:proposal`.
+2. `upstream-sweep.yml` in the control repository (every 30 min) turns those
+   proposals into filed upstream issues, using the single App key, and relabels
+   the source issue `upstream:pending`.
+3. The reusable watcher (`upstream-watch.yml`) polls the filed upstream issues.
+   While one is open the consumer's issue workflow skips its paid run; when the
+   upstream issue closes, the watcher dispatches `opencode-issue.yml` with
+   `upstream=<state>`, which restarts the fix loop and opens the PR.
+
+The App therefore needs `Issues: Read and write` (granted once, on the
+installation), and the consumer needs no secret. A consumer that *does* hold an
+App key can set `mode: file` and skip the sweep — it then files directly.
 
 ## 5. Verify
 

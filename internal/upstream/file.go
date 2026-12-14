@@ -187,7 +187,8 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 				Repo: l.Repo, Key: l.Key, State: StateProposed,
 				Fingerprint: l.Fingerprint(), Title: l.Title, Kind: l.Kind,
 				Severity: l.Severity, Summary: l.Summary, Evidence: l.Evidence,
-				Checked: opts.Now.Format(time.RFC3339),
+				Sensitive: l.Sensitive,
+				Checked:   opts.Now.Format(time.RFC3339),
 			}
 			if ok {
 				tr.Links[idx] = tl

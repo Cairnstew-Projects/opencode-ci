@@ -57,6 +57,7 @@ Go is not installed globally on the author's machine; use `nix shell nixpkgs#go`
 | Prompt templates/rules | `internal/prompt/builtin/*.md`, `internal/prompt/prompt.go`, `docs/prompts.md`, `docs/efficiency.md` |
 | GitHub outputs | `internal/github/github.go`, `internal/cli/*_cmd.go`, `action.yml` |
 | Network fan-out | `internal/network/*.go`, `internal/cli/network_cmd.go`, `.github/workflows/network.yml`, `docs/network.md`, `docs/new-repository.md` |
+| Cross-repo upstream filing | `internal/upstream/{file,sweep}.go`, `internal/cli/upstream_cmd.go`, `.github/workflows/upstream-sweep.yml`, `docs/upstream.md` |
 | Packaging | `flake.nix`, `.goreleaser.yaml` |
 
 ## Testing expectations

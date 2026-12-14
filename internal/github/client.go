@@ -464,6 +464,40 @@ func (c *Client) DispatchWorkflow(ctx context.Context, repo, workflow, ref strin
 	return decode(resp, nil)
 }
 
+// SearchIssues runs an issue search and returns up to max results. It is how
+// the sweep finds proposals across repositories in one query.
+func (c *Client) SearchIssues(ctx context.Context, query string, max int) ([]Issue, error) {
+	if max <= 0 {
+		max = 50
+	}
+	var out []Issue
+	for page := 1; len(out) < max && page <= 5; page++ {
+		values := url.Values{}
+		values.Set("q", query)
+		values.Set("per_page", "100")
+		values.Set("page", strconv.Itoa(page))
+		resp, err := c.send(ctx, http.MethodGet, "/search/issues?"+values.Encode(), nil, "")
+		if err != nil {
+			return nil, err
+		}
+		var body struct {
+			TotalCount int     `json:"total_count"`
+			Items      []Issue `json:"items"`
+		}
+		if err := decode(resp, &body); err != nil {
+			return nil, err
+		}
+		out = append(out, body.Items...)
+		if len(body.Items) < 100 {
+			break
+		}
+	}
+	if len(out) > max {
+		out = out[:max]
+	}
+	return out, nil
+}
+
 // InstallationRepo lists one repository visible to an installation token.
 type InstallationRepo struct {
 	FullName string `json:"full_name"`

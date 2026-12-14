@@ -45,7 +45,10 @@ type TrackedLink struct {
 	Severity string   `json:"severity,omitempty"`
 	Summary  string   `json:"summary,omitempty"`
 	Evidence []string `json:"evidence,omitempty"`
-	FiledAt  string   `json:"filedAt,omitempty"`
+	// Sensitive proposals are never filed, by any actor. The flag is persisted
+	// so a later sweep can honour it after the run artifacts are gone.
+	Sensitive bool   `json:"sensitive,omitempty"`
+	FiledAt   string `json:"filedAt,omitempty"`
 }
 
 // Tracking is the machine-readable state stored in the source issue comment.
