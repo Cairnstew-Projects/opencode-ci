@@ -245,8 +245,17 @@ jobs:
             echo "::warning title=Protected files reverted::The issue fix changed protected paths; restoring them from HEAD:"
             printf '%s\n' "$changed"
           fi
-          git restore --source=HEAD --staged --worktree -- "${protected[@]}"
-          git clean -fdq -- .github prompts opencode.json
+          # A protected path may not exist at HEAD (opencode.json does not in
+          # this repository). Restoring the list in one call fails on the first
+          # missing path, which used to abort the whole fix path.
+          for p in "${protected[@]}"; do
+            if git cat-file -e "HEAD:$p" 2>/dev/null; then
+              git restore --source=HEAD --staged --worktree -- "$p"
+            else
+              rm -rf -- "$p"
+            fi
+          done
+          git clean -fdq -- .github prompts
 
           if [ -n "$(git status --porcelain)" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -365,7 +374,15 @@ jobs:
           if [ "$queued" != "true" ]; then
             echo "::warning title=opencode issue auto-merge unavailable::${pr_url} is open and needs a merge once checks pass (auto-merge is disabled on the repository, or the branch cannot merge)."
           fi
-          echo "merged=$queued" >> "$GITHUB_OUTPUT"
+          # `--auto` only queues. Report the state, not the intent: the issue
+          # must not be closed as fixed while the pull request is still open.
+          merged=false
+          if [ "$queued" = "true" ] &&
+             [ "$(gh pr view "$pr_url" --json state --jq '.state')" = "MERGED" ]; then
+            merged=true
+          fi
+          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+          echo "queued=$queued" >> "$GITHUB_OUTPUT"
 
       - name: Post issue comment
         if: steps.run.outputs.response_file != ''
@@ -376,6 +393,7 @@ jobs:
           VERDICT: ${{ steps.verdict.outputs.verdict }}
           CHANGED: ${{ steps.changes.outputs.changed }}
           MERGED: ${{ steps.pr.outputs.merged }}
+          QUEUED: ${{ steps.pr.outputs.queued }}
           PR_URL: ${{ steps.pr.outputs.pr_url }}
           BASE: ${{ github.event.repository.default_branch }}
           DELTA: ${{ steps.run.outputs.monthly_delta }}
@@ -396,6 +414,8 @@ jobs:
               echo "Leaving this open: the section above lists what is still needed."
             elif [ "$CHANGED" = "true" ] && [ "$MERGED" = "true" ]; then
               echo "Fix merged to \`${BASE}\` as ${PR_URL}; closing as \`completed\`."
+            elif [ "$CHANGED" = "true" ] && [ "$QUEUED" = "true" ]; then
+              echo "Fix pushed to ${PR_URL}; auto-merge is queued and lands when the required checks pass."
             elif [ "$CHANGED" = "true" ]; then
               echo "Fix pushed to \`opencode/issue-${ISSUE}\`: ${PR_URL} (open; merge it to close the issue)."
             else

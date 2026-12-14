@@ -278,7 +278,14 @@ jobs:
           if [ "$queued" != "true" ]; then
             echo "::warning title=opencode PR auto-merge unavailable::#${PR} is approved but auto-merge could not be enabled (repository setting or branch rules)."
           fi
-          echo "merged=$queued" >> "$GITHUB_OUTPUT"
+          # Queued is not merged: say what actually happened.
+          merged=false
+          if [ "$queued" = "true" ] &&
+             [ "$(gh pr view "$PR" --json state --jq '.state')" = "MERGED" ]; then
+            merged=true
+          fi
+          echo "merged=$merged" >> "$GITHUB_OUTPUT"
+          echo "queued=$queued" >> "$GITHUB_OUTPUT"
 
       - name: Save usage ledger
         if: always() && hashFiles('.opencode-ci/ledger.jsonl') != ''
@@ -316,6 +323,8 @@ jobs:
             fi
             if [ "${{ steps.merge.outputs.merged }}" = "true" ]; then
               echo "Merged to \`${BASE}\`."
+            elif [ "${{ steps.merge.outputs.queued }}" = "true" ]; then
+              echo "Auto-merge queued; it lands when the required checks pass."
             fi
             echo "Monthly usage consumed: \`${{ steps.review.outputs.monthly_delta }}pp\`."
           } > "$body"
