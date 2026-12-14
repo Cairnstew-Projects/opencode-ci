@@ -31,10 +31,6 @@ name: opencode upstream watch (reusable)
 #     link that is no longer pending, so a re-run is idempotent.
 
 on:
-  # The control repository watches its own upstream links on this schedule;
-  # consumer repositories call the reusable workflow on theirs.
-  schedule:
-    - cron: "*/30 * * * *"
   # Manual runs in the repository that owns it, and the trigger consumers give
   # their caller. A restart dispatch carries `upstream`, which the job guard
   # excludes, so this cannot loop.

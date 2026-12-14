@@ -1,0 +1,117 @@
+name: opencode failures (reusable)
+
+# Deterministic CI failure sweep plus an optional read-only ci-review pass.
+# Reads runs/jobs and writes issues only; never dispatches a workflow.
+
+on:
+  workflow_call:
+    inputs:
+      since:
+        type: string
+        default: 24h
+      label:
+        type: string
+        default: ci-failure
+      needs-human-label:
+        type: string
+        default: needs-human
+      dry-run:
+        type: boolean
+        default: false
+      triage:
+        type: boolean
+        default: true
+      template:
+        type: string
+        default: ci-review
+      prompt-dir:
+        type: string
+        default: prompts
+      agent:
+        type: string
+        default: plan
+      oidc-client-id:
+        type: string
+        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+  id-token: write
+
+jobs:
+  failures:
+    name: collect and file
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Collect failed runs
+        id: collect
+        uses: Cairnstew/opencode-ci@main
+        with:
+          command: failures
+          extra-args: >-
+            list --since ${{ inputs.since }}
+            --out ${{ runner.temp }}/failures.md
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: File or update issues
+        if: ${{ !inputs.dry-run }}
+        uses: Cairnstew/opencode-ci@main
+        with:
+          command: failures
+          extra-args: >-
+            file --since ${{ inputs.since }}
+            --label ${{ inputs.label }}
+            --needs-human-label ${{ inputs.needs-human-label }}
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check usage budget
+        id: gate
+        if: ${{ inputs.triage && steps.collect.outputs.found != '0' }}
+        continue-on-error: true
+        uses: Cairnstew/opencode-ci@main
+        with:
+          command: gate
+          oidc: true
+          oidc-client-id: ${{ inputs.oidc-client-id }}
+          exit-on: never
+
+      - name: Review the digest
+        id: review
+        if: ${{ inputs.triage && steps.gate.outputs.should_run == 'true' }}
+        uses: Cairnstew/opencode-ci@main
+        with:
+          command: run
+          prompt-template: ${{ inputs.template }}
+          prompt-dir: ${{ inputs.prompt-dir }}
+          agent: ${{ inputs.agent }}
+          context: ${{ runner.temp }}/failures.md
+          artifacts-dir: .opencode-ci/ci-review
+          timeout: 30m
+          oidc: true
+          oidc-client-id: ${{ inputs.oidc-client-id }}
+          upload-artifacts: false
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opencode-failures-${{ github.run_id }}
+          path: .opencode-ci
+          if-no-files-found: ignore
+          retention-days: 14

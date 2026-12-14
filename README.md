@@ -288,16 +288,27 @@ with the skipped rungs and whether a static or pace cap bound them.
 The project treats prompts as code:
 
 - **Built-in templates**: `implement`, `review`, `pr-review-fix`, `issue-fix`,
-  `fix-ci`, `triage`, `docs`, `harden`, `verify`.
+  `fix-ci`, `ci-review`, `triage`, `docs`, `harden`, `verify`.
 - **Upstream issue reporting**: an `issue-fix` run can file a validated report in
   an owner-controlled repository, track it from a single comment, and restart the
   source issue when it resolves. Owner-only writes, no webhooks. See
   [`docs/upstream.md`](docs/upstream.md).
+- **CI failure sweep**: `failures list` collects a rolling window of failed
+  Actions runs into a digest; `failures file` maintains one deduplicated issue
+  per failing workflow, escalates after a comment cap, and closes on recovery.
+  It never dispatches a workflow, so it cannot feed itself. See
+  [`docs/failures.md`](docs/failures.md).
+- **Default builtins setup**: a repository enables every builtin and watcher
+  with one `uses:` call to `opencode-defaults.yml`, declares its events and
+  spread cron slots, and overrides a single action through inputs or a local
+  prompt. See [`docs/defaults.md`](docs/defaults.md).
 - **Scaffold a new one** with `opencode-ci prompt new <name>`; it writes a
   lint-clean skeleton. See [`docs/prompts.md`](docs/prompts.md).
 - **A hardening runner**: `harden` surveys a project, hardens and modularizes
   it in verified phases, and hands off to `verify`, which runs the project's own
-  checkers. Both are manual-dispatch only; see [`docs/harden.md`](docs/harden.md).
+  checkers. Manual dispatch defaults to plan; the defaults workflow runs the
+  pair on its anchored every-other-day schedule. See
+  [`docs/harden.md`](docs/harden.md).
 - **A CI preamble** that forbids questions, unrelated edits and gratuitous
   refactors, and requires verification commands.
 - **`opencode-ci prompt lint`** flags missing task/output/constraint sections,
@@ -321,6 +332,8 @@ See [`docs/efficiency.md`](docs/efficiency.md).
 | `opencode-ci run` | Gate → select model → run opencode → record artifacts. |
 | `opencode-ci report` | Summarise an NDJSON event stream. |
 | `opencode-ci prompt list/new/render/lint` | List, scaffold, render, or lint prompt templates. |
+| `opencode-ci upstream file/init/status/poll/sweep/doctor` | Validate, file, and track cross-repository issue reports. |
+| `opencode-ci failures list/file` | Digest recent failed Actions runs; file deduplicated issues. |
 | `opencode-ci network list/check/run` | Maintain several repositories from one schedule and credential. |
 | `opencode-ci config` | Print the effective configuration. |
 
@@ -407,6 +420,8 @@ Configuration reference: [`docs/configuration.md`](docs/configuration.md).
 Authoring prompts and actions: [`docs/prompts.md`](docs/prompts.md).
 Maintaining many repositories from one place: [`docs/network.md`](docs/network.md),
 with the onboarding checklist in [`docs/new-repository.md`](docs/new-repository.md).
+Watching scheduled CI drift: [`docs/failures.md`](docs/failures.md).
+Enabling everything in one call: [`docs/defaults.md`](docs/defaults.md).
 
 ## License
 

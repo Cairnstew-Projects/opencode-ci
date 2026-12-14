@@ -16,21 +16,61 @@ name: opencode PR review + fix
 #     path skips both bot actors); human PRs use the event. The bot workflows
 #     open their PRs with the App token so `ci.yml` does run on them.
 #   * `.github/` and `.opencode-ci.json` are restored before any commit.
-#   * `go build`, `go vet`, and `go test` run before fixes are committed or
-#     the PR is merged.
+#   * ruff + offline pytest run before fixes are committed or the PR is merged.
 #   * Set OPENCODE_PR_AUTOMERGE=false to stop at the review comment.
 #   * The fix push uses GITHUB_TOKEN, so it does not re-trigger this workflow.
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      pr:
-        description: "PR number to review (used by bot workflows)"
-        required: true
+      template:
         type: string
-
+        default: "pr-review-fix"
+      verify-template:
+        type: string
+        default: verify
+      prompt-dir:
+        type: string
+        default: prompts
+      pr-environment:
+        type: string
+        default: pr-review
+      oidc-client-id:
+        type: string
+        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+      pr-oidc-client-id:
+        type: string
+        default: ""
+      setup-python:
+        type: string
+        default: ""
+      setup-uv:
+        type: boolean
+        default: false
+      setup:
+        type: string
+        default: ""
+      checks:
+        type: string
+        default: ""
+      mode:
+        type: string
+        default: ""
+      scope:
+        type: string
+        default: ""
+      issue:
+        type: string
+        default: ""
+      pr:
+        type: string
+        default: ""
+      upstream:
+        type: string
+        default: ""
+      harden-anchor:
+        type: string
+        default: "2026-12-11"
 permissions:
   contents: read
 
@@ -48,18 +88,7 @@ jobs:
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    # One Console credential, linked to `production`. OIDC checks the
-    # environment claim, so any other environment name is rejected outright
-    # (invalid_grant) — the PR path must use the same one.
-    #
-    # `production` therefore has no protection rules: a pull_request run
-    # deploys from `refs/pull/<n>/merge`, which a branch-name policy cannot
-    # express (it rejects the deployment before the job starts). The
-    # environment holds no secrets; its only value is the Console credential
-    # link, and the job's own guard still limits runs to same-repository PRs
-    # from owners, members, and collaborators. If a second credential is ever
-    # linked for PR review, restore the split and re-add the branch policy.
-    environment: production
+    environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || inputs.pr-environment }}
     permissions:
       contents: write
       pull-requests: write
@@ -132,19 +161,31 @@ jobs:
 
       - name: Check usage budget
         id: gate
-        uses: ./
+        uses: Cairnstew/opencode-ci@main
         with:
           command: gate
           oidc: true
+          oidc-client-id: ${{ github.event_name == 'pull_request' && inputs.pr-oidc-client-id || inputs.oidc-client-id }}
           opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
           exit-on: never
 
-      - name: Set up Go
-        if: steps.gate.outputs.should_run == 'true'
-        uses: actions/setup-go@v7
+      - name: Set up Python
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup-python != ''
+        uses: actions/setup-python@v5
         with:
-          go-version: "1.23"
-          cache: false
+          python-version: ${{ inputs.setup-python }}
+          cache: pip
+
+      - name: Set up uv
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup-uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Prepare project
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup != ''
+        run: ${{ inputs.setup }}
 
       - name: Build diff
         id: diff
@@ -166,10 +207,10 @@ jobs:
       - name: Review and fix
         id: review
         if: steps.gate.outputs.should_run == 'true'
-        uses: ./
+        uses: Cairnstew/opencode-ci@main
         with:
           command: run
-          prompt-template: pr-review-fix
+          prompt-template: ${{ inputs.template }}
           vars: |
             mode=fix
             request=${{ env.TITLE }}
@@ -179,6 +220,7 @@ jobs:
           # timeout below the job timeout so artifact upload and validation run.
           timeout: 45m
           oidc: true
+          oidc-client-id: ${{ github.event_name == 'pull_request' && inputs.pr-oidc-client-id || inputs.oidc-client-id }}
           opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
           upload-artifacts: false
 
@@ -226,33 +268,14 @@ jobs:
           fi
 
       - name: Validate the PR
-        if: steps.review.outputs.exit_code == '0' && steps.changes.outputs.changed == 'true'
-        run: |
-          set -euo pipefail
-          # Same checks the PR faces, run before any fix is committed.
-          go build ./...
-          go vet ./...
-          go test ./... -count=1
-
-      - name: Mint push token
-        id: app_push
-        # A push made with GITHUB_TOKEN does not trigger workflows, so the
-        # fixes would land without the PR's checks ever running (and required
-        # checks would stay stale, blocking auto-merge). Use the App token for
-        # the push, scoped to this repository.
-        continue-on-error: true
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
-          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
+        if: steps.review.outputs.exit_code == '0' && inputs.checks != ''
+        run: ${{ inputs.checks }}
 
       - name: Commit and push fixes
         id: commit
         if: steps.changes.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app_push.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name "opencode-ci[bot]"
@@ -278,28 +301,18 @@ jobs:
             echo "merged=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Queue auto-merge: required checks may still be running, and
-          # `main` refuses a merge until they pass. Retry briefly because
-          # mergeability is computed asynchronously after a push.
-          queued=false
+          merged=false
           for _ in 1 2 3 4 5; do
-            if gh pr merge "$PR" --squash --auto; then
-              queued=true
+            if gh pr merge "$PR" --squash; then
+              merged=true
               break
             fi
             sleep 5
           done
-          if [ "$queued" != "true" ]; then
-            echo "::warning title=opencode PR auto-merge unavailable::#${PR} is approved but auto-merge could not be enabled (repository setting or branch rules)."
-          fi
-          # Queued is not merged: say what actually happened.
-          merged=false
-          if [ "$queued" = "true" ] &&
-             [ "$(gh pr view "$PR" --json state --jq '.state')" = "MERGED" ]; then
-            merged=true
+          if [ "$merged" != "true" ]; then
+            echo "::warning title=opencode PR merge failed::#${PR} is approved but could not be merged (checks or protected branch)"
           fi
           echo "merged=$merged" >> "$GITHUB_OUTPUT"
-          echo "queued=$queued" >> "$GITHUB_OUTPUT"
 
       - name: Save usage ledger
         if: always() && hashFiles('.opencode-ci/ledger.jsonl') != ''
@@ -337,8 +350,6 @@ jobs:
             fi
             if [ "${{ steps.merge.outputs.merged }}" = "true" ]; then
               echo "Merged to \`${BASE}\`."
-            elif [ "${{ steps.merge.outputs.queued }}" = "true" ]; then
-              echo "Auto-merge queued; it lands when the required checks pass."
             fi
             echo "Monthly usage consumed: \`${{ steps.review.outputs.monthly_delta }}pp\`."
           } > "$body"

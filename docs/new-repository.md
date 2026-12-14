@@ -1,20 +1,24 @@
-# Adding a repository to the network
+# Adding a repository
 
-A new repository needs **one line in the control repository** and an App
-installation. It does not need a workflow, a secret, or a variable.
+A new repository adopts the one-call default caller
+([`opencode-ci.yml`](defaults.md)) and an App installation. It does not need a
+per-action workflow, a secret, or a variable. The central network remains a
+manual fallback for repositories that have not adopted the caller.
 
 Copy this into the onboarding PR description and tick it off.
 
 ```markdown
 - [ ] App installation covers the repository (`network check` → `app: covered`)
-- [ ] `network.targets` entry added to the control repository's `.opencode-ci.json`
-- [ ] Target has a CI workflow on `pull_request` so the generated PR gets checks
-- [ ] Toolchain for the detected checks is on the runner (or `checks` is set)
+- [ ] `.github/workflows/opencode-ci.yml` added from `examples/repo-defaults.yml`
+- [ ] Daily/watch crons (and docs day) set to a slot spread from the other repos
+- [ ] OIDC client ids, `setup`, `checks`, `add-paths`, and `enable-*` flags set
+- [ ] Target has a CI workflow on `pull_request` so generated PRs get checks
+- [ ] `network.targets` entry added if the manual fan-out should include it
 - [ ] `network run --dry-run --target <repo>` resolves one target
 - [ ] First real run: PR opened by `opencode-ci[bot]`, CI running on it
-- [ ] No workflow, secret, or variable was copied into the target
+- [ ] No per-action workflow, secret, or variable was copied into the target
 - [ ] Upstream labels exist (`opencode-ci upstream init --repo owner/name`)
-- [ ] `upstream-watch.yml` caller added (`uses: Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@<tag>`)
+- [ ] Upstream watcher enabled through the defaults caller (`enable-watch: true`)
 - [ ] Upstream mode left at `propose`; filing happens centrally
 ```
 
@@ -104,13 +108,14 @@ two labels — never a credential.
 1. `.opencode-ci.json` keeps `"upstream": {"enabled": true, "mode": "propose"}`.
    `propose` is deliberate: the consumer records the finding and labels its
    source issue `upstream:proposal`.
-2. `upstream-sweep.yml` in the control repository (every 30 min) turns those
+2. The `upstream sweep` job in the control repository's `opencode-defaults.yml` (every 30 min) turns those
    proposals into filed upstream issues, using the single App key, and relabels
    the source issue `upstream:pending`.
-3. The reusable watcher (`upstream-watch.yml`) polls the filed upstream issues.
-   While one is open the consumer's issue workflow skips its paid run; when the
-   upstream issue closes, the watcher dispatches `opencode-issue.yml` with
-   `upstream=<state>`, which restarts the fix loop and opens the PR.
+3. The reusable watcher (`upstream-watch.yml`, called by the defaults workflow)
+   polls the filed upstream issues. While one is open the consumer's issue
+   workflow skips its paid run; when the upstream issue closes, the watcher
+   dispatches `opencode-ci.yml` with `task=issue-fix` and `upstream=<state>`,
+   which restarts the fix loop and opens the PR.
 
 The App therefore needs `Issues: Read and write` (granted once, on the
 installation), and the consumer needs no secret. A consumer that *does* hold an
@@ -140,20 +145,23 @@ The first real run should produce:
 `network run` prints one JSON object per target with `status` (`pushed`,
 `unchanged`, `skipped`, `failed`), `checks`, `pullUrl`, and `model`.
 
-## 6. Do not
+## 6. The one-call default setup
 
-- **Do not copy `opencode-feature.yml`, `opencode-harden.yml`, or the PR-review
-  workflow** into the new repository. That is the arrangement this replaces, and
-  those copies open PRs with `GITHUB_TOKEN` — GitHub holds their runs for
-  approval, so CI never runs on them.
-- **Do not add `OPENCODE_CI_APP_PRIVATE_KEY`** or any per-repository secret.
-- **Do not set `OPENCODE_CI_PR_TOKEN`** "just in case". It exists only as a
-  fallback for repositories that cannot use the network.
+Copy [`examples/repo-defaults.yml`](../examples/repo-defaults.yml) to
+`.github/workflows/opencode-ci.yml`, set the repository's cron slots (daily and
+watcher; `sweep-cron` only in the control repository), OIDC client ids,
+`setup`/`checks`, and enable flags. That single `uses:` call applies issue
+triage/fix, PR review, implement/feature, harden/verify, docs, the failure
+sweep + `ci-review`, the upstream watcher, and the optional sweep. See
+[`defaults.md`](defaults.md) for every input and the spread-schedule table.
 
-Per-repository workflows remain correct for two things: issue triage
-(`opencode-issue.yml`) and PR review (`opencode-pr-review.yml`), until the
-runner covers them. The upstream watcher is a single `uses:` line — see
-[`upstream.md`](upstream.md).
+Do not copy the per-action workflows into the repository. Override a template
+with `*-template` or `prompts/<name>.md`, or disable one `enable-*` flag and add
+a local workflow for just that action.
+
+The central network fan-out remains available as a manual dispatch tool for
+repositories that have not adopted the caller; it is no longer scheduled in the
+control repository, so it cannot overlap the per-repository defaults.
 
 ## Troubleshooting
 

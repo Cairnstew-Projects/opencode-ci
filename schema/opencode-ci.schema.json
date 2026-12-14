@@ -39,6 +39,7 @@
     },
     "run": { "$ref": "#/$defs/run" },
     "upstream": { "$ref": "#/$defs/upstream" },
+    "failures": { "$ref": "#/$defs/failures" },
     "network": { "$ref": "#/$defs/network" }
   },
   "additionalProperties": false,
@@ -196,6 +197,37 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9_.-]+(?:/(?:[A-Za-z0-9_.-]+|\\*))?$"
       }
+    },
+    "failures": {
+      "type": "object",
+      "description": "Scheduled sweep over failed Actions runs. Reads runs and writes issues only; never dispatches a workflow.",
+      "properties": {
+        "since": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+          "description": "Rolling window, e.g. 24h. A daily schedule may overlap; the per-workflow marker makes it idempotent."
+        },
+        "label": { "type": "string", "minLength": 1 },
+        "needsHumanLabel": { "type": "string", "minLength": 1 },
+        "maxRuns": { "type": "integer", "minimum": 1, "maximum": 2000 },
+        "maxIssues": { "type": "integer", "minimum": 1 },
+        "maxComments": { "type": "integer", "minimum": 1 },
+        "maxWorkflows": { "type": "integer", "minimum": 1 },
+        "maxRunDetails": { "type": "integer", "minimum": 1 },
+        "events": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Trigger events to include. Defaults to repository-health events; pull_request is opt-in. Use [\"*\"] for every event."
+        },
+        "excludeWorkflows": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Workflow names, paths, or basenames to ignore. The sweep's own workflow is always ignored."
+        },
+        "closeResolved": { "type": "boolean" }
+      },
+      "additionalProperties": false
     },
     "networkTarget": {
       "type": "object",

@@ -578,10 +578,13 @@ func (a *app) cmdUpstreamPoll(args []string) int {
 
 	sourceClient := github.NewClient(sourceToken)
 	dispatch := func(ctx context.Context, source upstream.Source, link upstream.TrackedLink, state string) error {
+		// The default workflow is opencode-ci.yml (the one-call defaults
+		// workflow); its dispatch inputs are task/issue-number/mode/upstream.
 		return sourceClient.DispatchWorkflow(ctx, source.Repo, workflow, ref, map[string]string{
-			"issue":    strconv.Itoa(source.Issue),
-			"mode":     mode,
-			"upstream": state + ":" + link.Repository(),
+			"task":         "issue-fix",
+			"issue-number": strconv.Itoa(source.Issue),
+			"mode":         mode,
+			"upstream":     state + ":" + link.Repository(),
 		})
 	}
 	res, err := upstream.Poll(context.Background(), upstream.PollOptions{
@@ -758,7 +761,7 @@ func (a *app) cmdUpstreamDoctor(args []string) int {
 		}
 		wf := cfg.Upstream.Poll.Workflow
 		if wf == "" {
-			wf = "opencode-issue.yml"
+			wf = "opencode-ci.yml"
 		}
 		if _, werr := client.GetWorkflow(context.Background(), sourceRepo, wf); werr != nil {
 			add("dispatch workflow", "fail", wf+": "+werr.Error())

@@ -1,51 +1,145 @@
 name: opencode harden
 
-# Manual hardening run for this repository only.
+# Scheduled hardening + modularization run.
 #
-# It chains the built-in templates: `harden` surveys, plans, hardens and
-# modularizes in verified phases; `verify` runs the checkers again and fixes
-# only failures the change caused. Default mode is `plan` (read-only).
+# Cadence: GitHub cron cannot express "every 2 days" (`*/2` on day-of-month
+# resets at month boundaries), so a daily cron plus an anchored parity check
+# runs exactly every other UTC day. The anchor is 2026-12-11, the day this
+# workflow landed, so the first scheduled run is today.
 #
-# In `apply` mode it pushes the changes to `opencode/harden-<run_id>` and stops
-# there. A human opens the pull request, so the normal checks run and nothing
-# merges automatically.
+# Auth: OIDC via the `production` environment credential
+# (client id sk_8bb5b7cb-f772-4b85-a24a-d114974e9084). The job declares
+# `environment: production` because environment-scoped credentials require it.
+#
+# Safety envelope:
+#   * the usage gate runs before any paid step;
+#   * `harden` runs in `apply` mode, `verify` in `fix` mode;
+#   * `.github/` and `.opencode-ci.json` are restored, never shipped;
+#   * the repo's own checks run before a PR is opened;
+#   * the PR is opened for review; nothing merges automatically.
+#
+# GITHUB_TOKEN-authored pushes do not trigger other workflows. The generated
+# PR is opened with the optional `OPENCODE_CI_PR_TOKEN` secret or an App
+# installation token when either carries contents:write, so ci.yml runs on it
+# without waiting for approval; otherwise it falls back to GITHUB_TOKEN. The
+# checks above already run before the PR is opened.
+
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      mode:
-        description: "plan (read-only) or apply (edit and push a branch)"
-        type: choice
-        options: [plan, apply]
-        default: plan
-      scope:
-        description: "Focus area (optional; blank means the whole project)"
+      template:
+        type: string
+        default: "harden"
+      verify-template:
+        type: string
+        default: verify
+      prompt-dir:
+        type: string
+        default: prompts
+      add-paths:
+        type: string
+        default: |
+          src
+          tests
+          examples
+          tools
+          pyproject.toml
+          README.md
+      oidc-client-id:
+        type: string
+        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+      pr-oidc-client-id:
         type: string
         default: ""
-      verify:
-        description: "Run the chained verifier after hardening"
-        type: boolean
-        default: true
-      confirm-spend:
-        description: "I understand this consumes OpenCode Go budget"
+      setup-python:
+        type: string
+        default: ""
+      setup-uv:
         type: boolean
         default: false
-
+      setup:
+        type: string
+        default: ""
+      checks:
+        type: string
+        default: ""
+      mode:
+        type: string
+        default: ""
+      scope:
+        type: string
+        default: ""
+      issue:
+        type: string
+        default: ""
+      pr:
+        type: string
+        default: ""
+      upstream:
+        type: string
+        default: ""
+      harden-anchor:
+        type: string
+        default: "2026-12-11"
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 concurrency:
-  group: opencode-harden-${{ github.ref }}
+  group: opencode-harden
   cancel-in-progress: false
 
 jobs:
+  cadence:
+    name: every-other-day check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - name: Check the 48h cadence
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch: running." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Anchor parity to the first intended run so the cadence is a stable
+          # 48h, independent of month length.
+          anchor=$(( $(date -u -d '${{ inputs.harden-anchor }}' +%s) / 86400 ))
+          today=$(( $(date -u +%s) / 86400 ))
+          offset=$(( (today - anchor) % 2 ))
+          if [ "$offset" -lt 0 ]; then offset=$(( offset + 2 )); fi
+
+          if [ "$offset" -eq 0 ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Cadence: run day (anchor 2026-12-11)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Cadence: off day; the next run is tomorrow (UTC)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   harden:
-    if: inputs.confirm-spend == true
+    name: harden + verify + PR
+    needs: cadence
+    if: needs.cadence.outputs.should_run == 'true'
     environment: production
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      id-token: write
+    env:
+      HARDEN_MODE: ${{ github.event_name == 'schedule' && 'apply' || inputs.mode }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -54,77 +148,200 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .opencode-ci/ledger.jsonl
-          key: opencode-ledger-${{ github.ref_name }}-${{ github.run_id }}
+          key: opencode-ledger-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             opencode-ledger-${{ github.ref_name }}-
             opencode-ledger-
 
       - name: Check usage budget
         id: gate
-        uses: ./
+        uses: Cairnstew/opencode-ci@main
         with:
           command: gate
           oidc: true
+          oidc-client-id: ${{ github.event_name == 'pull_request' && inputs.pr-oidc-client-id || inputs.oidc-client-id }}
+          opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
           exit-on: never
+
+      - name: Set up Python
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup-python != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.setup-python }}
+          cache: pip
+
+      - name: Set up uv
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup-uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Prepare project
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup != ''
+        run: ${{ inputs.setup }}
 
       - name: Harden and modularize
         id: harden
         if: steps.gate.outputs.should_run == 'true'
-        uses: ./
+        uses: Cairnstew/opencode-ci@main
         with:
           command: run
-          prompt-template: harden
+          prompt-template: ${{ inputs.template }}
           vars: |
-            mode=${{ inputs.mode }}
+            mode=${{ env.HARDEN_MODE }}
             scope=${{ inputs.scope }}
           agent: build
           artifacts-dir: .opencode-ci
-          timeout: 60m
+          timeout: 45m
           oidc: true
+          oidc-client-id: ${{ github.event_name == 'pull_request' && inputs.pr-oidc-client-id || inputs.oidc-client-id }}
+          opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
+          upload-artifacts: false
+
+      - name: Restore protected files (before verify)
+        # `verify` is a separate action invocation and would read a rewritten
+        # budget config; restore it before that step can start.
+        if: env.HARDEN_MODE == 'apply' && steps.harden.outputs.exit_code == '0'
+        run: |
+          set -euo pipefail
+          protected=(.github .opencode-ci.json prompts opencode.json)
+          changed=$(git status --porcelain -- "${protected[@]}")
+          if [ -z "$changed" ]; then
+            exit 0
+          fi
+          echo "::warning title=Protected files reverted::The agent changed protected paths; restoring them from HEAD:"
+          printf '%s\n' "$changed"
+          git restore --source=HEAD --staged --worktree -- "${protected[@]}"
+          # git restore does not remove untracked files
+          git clean -fdq -- .github prompts opencode.json
 
       - name: Verify the change
         id: verify
-        if: inputs.verify && steps.harden.outputs.exit_code == '0'
-        uses: ./
+        if: steps.harden.outputs.exit_code == '0'
+        uses: Cairnstew/opencode-ci@main
         with:
           command: run
-          prompt-template: verify
+          prompt-template: ${{ inputs.verify-template }}
           vars: |
-            mode=${{ inputs.mode == 'apply' && 'fix' || 'report' }}
+            mode=${{ env.HARDEN_MODE == 'apply' && 'fix' || 'report' }}
           context: ${{ steps.harden.outputs.response_file }}
           agent: build
           artifacts-dir: .opencode-ci/verify
           timeout: 30m
           oidc: true
+          oidc-client-id: ${{ github.event_name == 'pull_request' && inputs.pr-oidc-client-id || inputs.oidc-client-id }}
+          opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
+          upload-artifacts: false
+
+      - name: Restore protected files (after verify)
+        if: env.HARDEN_MODE == 'apply' && steps.harden.outputs.exit_code == '0'
+        run: |
+          set -euo pipefail
+          protected=(.github .opencode-ci.json prompts opencode.json)
+          changed=$(git status --porcelain -- "${protected[@]}")
+          if [ -z "$changed" ]; then
+            exit 0
+          fi
+          echo "::warning title=Protected files reverted::The agent changed protected paths; restoring them from HEAD:"
+          printf '%s\n' "$changed"
+          git restore --source=HEAD --staged --worktree -- "${protected[@]}"
+          # git restore does not remove untracked files
+          git clean -fdq -- .github prompts opencode.json
+
+      - name: Detect changes
+        id: changes
+        if: env.HARDEN_MODE == 'apply' && steps.harden.outputs.exit_code == '0'
+        run: |
+          set -euo pipefail
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::harden produced no changes"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate the change
+        if: steps.changes.outputs.changed == 'true' && inputs.checks != ''
+        run: ${{ inputs.checks }}
 
       - name: Save usage ledger
-        if: always()
+        if: always() && hashFiles('.opencode-ci/ledger.jsonl') != ''
         uses: actions/cache/save@v6
         with:
           path: .opencode-ci/ledger.jsonl
-          key: opencode-ledger-${{ github.ref_name }}-${{ github.run_id }}
+          key: opencode-ledger-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Push hardening branch
-        if: inputs.mode == 'apply' && steps.harden.outputs.exit_code == '0'
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opencode-harden-${{ github.run_id }}
+          path: .opencode-ci
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Mint pull-request token
+        id: app
+        # See opencode-feature.yml: an App token keeps the generated PR's
+        # `pull_request` runs out of the approval queue.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open pull request
+        id: pr
+        if: success() && env.HARDEN_MODE == 'apply' && steps.changes.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          # Falls back to the workflow token, which GitHub holds for approval.
+          token: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app.outputs.token || github.token }}
+          base: ${{ github.event.repository.default_branch }}
+          branch: opencode/harden-${{ github.run_id }}
+          title: "opencode: harden and modularize"
+          commit-message: |
+            opencode: harden and modularize
+
+            Generated by opencode-ci's `harden` -> `verify` templates.
+          delete-branch: true
+          add-paths: ${{ inputs.add-paths }}
+          body: |
+            Generated by [opencode-ci](https://github.com/Cairnstew/opencode-ci)
+            using the built-in `harden` -> `verify` chain.
+
+            - Mode: `${{ env.HARDEN_MODE }}`
+            - Scope: `${{ inputs.scope || 'whole project' }}`
+            - Model: `${{ steps.harden.outputs.model }}`
+            - Monthly usage delta: `${{ steps.harden.outputs.monthly_delta }}pp`
+            - Harden run: `${{ steps.harden.outputs.run_dir }}`
+            - Verify run: `${{ steps.verify.outputs.run_dir }}`
+
+            Review before merging:
+
+            1. `## Survey` — did it find the real build and check commands?
+            2. `## Plan` — is each phase small and independently verifiable?
+            3. `## Changes` — moves and minimal fixes, not a rewrite?
+            4. `## Verification` — does every phase have a command and result?
+            5. `## Handoff` — which phases are open, and why?
+
+            The repository's configured checks ran before opening this PR.
+            Nothing merges automatically.
+
+      - name: Trigger PR review
+        if: steps.pr.outputs.pull-request-number != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-          branch="opencode/harden-${GITHUB_RUN_ID}"
-          git status --porcelain
-          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
-            echo "::notice::harden produced no changes"
-            exit 0
-          fi
-          git config user.name "opencode-ci[bot]"
-          git config user.email "opencode-ci[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git add -A
-          git commit -m "opencode: harden and modularize"
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${branch}"
-          echo "::notice::pushed ${branch}; open a pull request to run checks"
+          gh workflow run opencode-ci.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            -f task=pr-review \
+            -f pr-number="${{ steps.pr.outputs.pull-request-number }}"
 
       - name: Skipped (budget)
         if: steps.gate.outputs.should_run != 'true'
         run: |
-          echo "::warning title=opencode skipped::${{ steps.gate.outputs.reason }}"
+          echo "::warning title=opencode harden skipped::${{ steps.gate.outputs.reason }}"

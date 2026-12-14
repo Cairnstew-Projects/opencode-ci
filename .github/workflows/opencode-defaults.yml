@@ -1,0 +1,479 @@
+name: opencode defaults
+
+# One entry point for every opencode-ci builtin and watcher.
+#
+# A repository calls this workflow once and declares its events and cron slots;
+# every action lives here (or in the per-action reusables it calls). Pass the
+# enable-* inputs and template names to customise, or disable one action and
+# add a local workflow that overrides it.
+
+on:
+  workflow_call:
+    inputs:
+      daily-cron:
+        type: string
+        default: ""
+      watch-cron:
+        type: string
+        default: ""
+      sweep-cron:
+        type: string
+        default: ""
+      # Feature switches. Everything is on except the centrally-owned sweep
+      # and the push gate.
+      enable-issue:
+        type: boolean
+        default: true
+      enable-pr-review:
+        type: boolean
+        default: true
+      enable-implement:
+        type: boolean
+        default: true
+      enable-harden:
+        type: boolean
+        default: true
+      enable-docs:
+        type: boolean
+        default: true
+      enable-failures:
+        type: boolean
+        default: true
+      enable-watch:
+        type: boolean
+        default: true
+      enable-sweep:
+        type: boolean
+        default: false
+      enable-gate-on-push:
+        type: boolean
+        default: false
+      # Templates (override a builtin by name, or point at a local prompt).
+      implement-template:
+        type: string
+        default: implement
+      harden-template:
+        type: string
+        default: harden
+      verify-template:
+        type: string
+        default: verify
+      docs-template:
+        type: string
+        default: docs
+      issue-template:
+        type: string
+        default: issue-fix
+      triage-template:
+        type: string
+        default: triage
+      pr-template:
+        type: string
+        default: pr-review-fix
+      review-template:
+        type: string
+        default: review
+      fix-ci-template:
+        type: string
+        default: fix-ci
+      ci-review-template:
+        type: string
+        default: ci-review
+      prompt-dir:
+        type: string
+        default: prompts
+      add-paths:
+        type: string
+        default: |
+          src
+          tests
+          examples
+          tools
+          pyproject.toml
+          README.md
+      # Repo preparation and validation, run around every model job.
+      oidc-client-id:
+        type: string
+        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+      pr-oidc-client-id:
+        type: string
+        default: ""
+      pr-environment:
+        type: string
+        default: pr-review
+      setup-python:
+        type: string
+        default: ""
+      setup-uv:
+        type: boolean
+        default: false
+      setup:
+        type: string
+        default: ""
+      checks:
+        type: string
+        default: ""
+      context:
+        type: string
+        default: "README.md\nAGENTS.md"
+      # Cadence.
+      harden-anchor:
+        type: string
+        default: "2026-12-11"
+      docs-cadence:
+        type: string
+        default: weekly
+      docs-day:
+        type: string
+        default: Monday
+      # Dispatch-only task and arguments.
+      task:
+        type: string
+        default: ""
+      mode:
+        type: string
+        default: ""
+      scope:
+        type: string
+        default: ""
+      issue-number:
+        type: string
+        default: ""
+      pr-number:
+        type: string
+        default: ""
+      pr-base:
+        type: string
+        default: main
+      run-id:
+        type: string
+        default: ""
+      upstream:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_issue: ${{ steps.p.outputs.run_issue }}
+      run_pr: ${{ steps.p.outputs.run_pr }}
+      run_implement: ${{ steps.p.outputs.run_implement }}
+      run_harden: ${{ steps.p.outputs.run_harden }}
+      run_docs: ${{ steps.p.outputs.run_docs }}
+      run_failures: ${{ steps.p.outputs.run_failures }}
+      run_manual: ${{ steps.p.outputs.run_manual }}
+      run_watch: ${{ steps.p.outputs.run_watch }}
+      run_sweep: ${{ steps.p.outputs.run_sweep }}
+      run_gate: ${{ steps.p.outputs.run_gate }}
+      manual_task: ${{ steps.p.outputs.manual_task }}
+      issue_template: ${{ steps.p.outputs.issue_template }}
+    steps:
+      - id: p
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          TASK: ${{ inputs.task }}
+          DAILY_CRON: ${{ inputs.daily-cron }}
+          WATCH_CRON: ${{ inputs.watch-cron }}
+          SWEEP_CRON: ${{ inputs.sweep-cron }}
+          ENABLE_ISSUE: ${{ inputs.enable-issue }}
+          ENABLE_PR: ${{ inputs.enable-pr-review }}
+          ENABLE_IMPLEMENT: ${{ inputs.enable-implement }}
+          ENABLE_HARDEN: ${{ inputs.enable-harden }}
+          ENABLE_DOCS: ${{ inputs.enable-docs }}
+          ENABLE_FAILURES: ${{ inputs.enable-failures }}
+          ENABLE_WATCH: ${{ inputs.enable-watch }}
+          ENABLE_SWEEP: ${{ inputs.enable-sweep }}
+          ENABLE_GATE: ${{ inputs.enable-gate-on-push }}
+          DOCS_CADENCE: ${{ inputs.docs-cadence }}
+          DOCS_DAY: ${{ inputs.docs-day }}
+        run: |
+          set -euo pipefail
+          emit() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+
+          daily=false; watch=false
+          if [ "$EVENT" = "schedule" ]; then
+            if [ -n "$DAILY_CRON" ] && [ "$SCHEDULE" = "$DAILY_CRON" ]; then daily=true; fi
+            if [ -n "$WATCH_CRON" ] && [ "$SCHEDULE" = "$WATCH_CRON" ]; then watch=true; fi
+          fi
+
+          run_issue=false
+          if [ "$EVENT" = "issues" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && { [ "$TASK" = "issue-fix" ] || [ "$TASK" = "triage" ]; } && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
+
+          run_pr=false
+          if [ "$EVENT" = "pull_request" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "pr-review" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
+
+          run_implement=false
+          if [ "$daily" = "true" ] && [ "$ENABLE_IMPLEMENT" = "true" ]; then run_implement=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "implement" ] && [ "$ENABLE_IMPLEMENT" = "true" ]; then run_implement=true; fi
+
+          run_harden=false
+          if [ "$daily" = "true" ] && [ "$ENABLE_HARDEN" = "true" ]; then run_harden=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "harden" ] && [ "$ENABLE_HARDEN" = "true" ]; then run_harden=true; fi
+
+          docs_due=false
+          if [ "$daily" = "true" ] && [ "$ENABLE_DOCS" = "true" ]; then
+            case "$DOCS_CADENCE" in
+              daily) docs_due=true ;;
+              weekly)
+                if [ "$(date -u +%A)" = "$DOCS_DAY" ]; then docs_due=true; fi
+                ;;
+            esac
+          fi
+          run_docs=false
+          if [ "$docs_due" = "true" ]; then run_docs=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "docs" ] && [ "$ENABLE_DOCS" = "true" ]; then run_docs=true; fi
+
+          run_failures=false
+          if [ "$daily" = "true" ] && [ "$ENABLE_FAILURES" = "true" ]; then run_failures=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && { [ "$TASK" = "failures" ] || [ "$TASK" = "ci-review" ]; } && [ "$ENABLE_FAILURES" = "true" ]; then run_failures=true; fi
+
+          run_manual=false
+          manual_task=""
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            case "$TASK" in
+              triage|review|fix-ci) run_manual=true; manual_task="$TASK" ;;
+            esac
+          fi
+
+          run_watch=false
+          if [ "$watch" = "true" ] && [ "$ENABLE_WATCH" = "true" ]; then run_watch=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-watch" ] && [ "$ENABLE_WATCH" = "true" ]; then run_watch=true; fi
+
+          sweep=false
+          if [ "$EVENT" = "schedule" ] && [ -n "$SWEEP_CRON" ] && [ "$SCHEDULE" = "$SWEEP_CRON" ]; then sweep=true; fi
+          run_sweep=false
+          if [ "$sweep" = "true" ] && [ "$ENABLE_SWEEP" = "true" ]; then run_sweep=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-sweep" ] && [ "$ENABLE_SWEEP" = "true" ]; then run_sweep=true; fi
+
+          run_gate=false
+          if [ "$EVENT" = "push" ] && [ "$ENABLE_GATE" = "true" ]; then run_gate=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "gate" ]; then run_gate=true; fi
+
+          issue_template="${{ inputs.issue-template }}"
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "triage" ]; then issue_template="${{ inputs.triage-template }}"; fi
+
+          emit run_issue "$run_issue"
+          emit run_pr "$run_pr"
+          emit run_implement "$run_implement"
+          emit run_harden "$run_harden"
+          emit run_docs "$run_docs"
+          emit run_failures "$run_failures"
+          emit run_manual "$run_manual"
+          emit manual_task "$manual_task"
+          emit run_watch "$run_watch"
+          emit run_sweep "$run_sweep"
+          emit run_gate "$run_gate"
+          emit issue_template "$issue_template"
+
+  issue:
+    needs: plan
+    if: needs.plan.outputs.run_issue == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+      id-token: write
+    uses: Cairnstew/opencode-ci/.github/workflows/opencode-issue.yml@main
+    secrets: inherit
+    with:
+      template: ${{ needs.plan.outputs.issue_template }}
+      prompt-dir: ${{ inputs.prompt-dir }}
+      oidc-client-id: ${{ inputs.oidc-client-id }}
+      pr-oidc-client-id: ${{ inputs.pr-oidc-client-id }}
+      setup-python: ${{ inputs.setup-python }}
+      setup-uv: ${{ inputs.setup-uv }}
+      setup: ${{ inputs.setup }}
+      checks: ${{ inputs.checks }}
+      issue: ${{ inputs.issue-number }}
+      mode: ${{ inputs.task == 'triage' && 'review' || (inputs.task == 'issue-fix' && (inputs.mode == 'review' && 'review' || 'fix') || '') }}
+      upstream: ${{ inputs.upstream }}
+
+  pr-review:
+    needs: plan
+    if: needs.plan.outputs.run_pr == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: Cairnstew/opencode-ci/.github/workflows/opencode-pr-review.yml@main
+    secrets: inherit
+    with:
+      template: ${{ inputs.pr-template }}
+      prompt-dir: ${{ inputs.prompt-dir }}
+      oidc-client-id: ${{ inputs.oidc-client-id }}
+      pr-oidc-client-id: ${{ inputs.pr-oidc-client-id }}
+      setup-python: ${{ inputs.setup-python }}
+      setup-uv: ${{ inputs.setup-uv }}
+      setup: ${{ inputs.setup }}
+      checks: ${{ inputs.checks }}
+      pr-environment: ${{ inputs.pr-environment }}
+      pr: ${{ inputs.pr-number }}
+
+  implement:
+    needs: plan
+    if: needs.plan.outputs.run_implement == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      id-token: write
+    uses: Cairnstew/opencode-ci/.github/workflows/opencode-feature.yml@main
+    secrets: inherit
+    with:
+      template: ${{ inputs.implement-template }}
+      prompt-dir: ${{ inputs.prompt-dir }}
+      add-paths: ${{ inputs.add-paths }}
+      oidc-client-id: ${{ inputs.oidc-client-id }}
+      setup-python: ${{ inputs.setup-python }}
+      setup-uv: ${{ inputs.setup-uv }}
+      setup: ${{ inputs.setup }}
+      checks: ${{ inputs.checks }}
+      mode: ${{ inputs.mode == 'apply' && 'apply' || 'plan' }}
+      scope: ${{ inputs.scope }}
+
+  harden:
+    needs: plan
+    if: needs.plan.outputs.run_harden == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      id-token: write
+    uses: Cairnstew/opencode-ci/.github/workflows/opencode-harden.yml@main
+    secrets: inherit
+    with:
+      template: ${{ inputs.harden-template }}
+      verify-template: ${{ inputs.verify-template }}
+      prompt-dir: ${{ inputs.prompt-dir }}
+      add-paths: ${{ inputs.add-paths }}
+      oidc-client-id: ${{ inputs.oidc-client-id }}
+      setup-python: ${{ inputs.setup-python }}
+      setup-uv: ${{ inputs.setup-uv }}
+      setup: ${{ inputs.setup }}
+      checks: ${{ inputs.checks }}
+      mode: ${{ inputs.mode == 'apply' && 'apply' || 'plan' }}
+      scope: ${{ inputs.scope }}
+      harden-anchor: ${{ inputs.harden-anchor }}
+
+  docs:
+    needs: plan
+    if: needs.plan.outputs.run_docs == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    uses: Cairnstew/opencode-ci/.github/workflows/opencode-docs.yml@main
+    secrets: inherit
+    with:
+      template: ${{ inputs.docs-template }}
+      prompt-dir: ${{ inputs.prompt-dir }}
+      oidc-client-id: ${{ inputs.oidc-client-id }}
+      setup-python: ${{ inputs.setup-python }}
+      setup-uv: ${{ inputs.setup-uv }}
+      setup: ${{ inputs.setup }}
+      checks: ${{ inputs.checks }}
+      context: ${{ inputs.context }}
+
+  failures:
+    needs: plan
+    if: needs.plan.outputs.run_failures == 'true'
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      id-token: write
+    uses: Cairnstew/opencode-ci/.github/workflows/opencode-failures.yml@main
+    secrets: inherit
+    with:
+      triage: ${{ github.event_name == 'workflow_dispatch' && inputs.task != 'failures' || github.event_name != 'workflow_dispatch' }}
+      template: ${{ inputs.ci-review-template }}
+      prompt-dir: ${{ inputs.prompt-dir }}
+      oidc-client-id: ${{ inputs.oidc-client-id }}
+
+  manual:
+    needs: plan
+    if: needs.plan.outputs.run_manual == 'true'
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+      id-token: write
+    uses: Cairnstew/opencode-ci/.github/workflows/opencode-manual.yml@main
+    secrets: inherit
+    with:
+      task: ${{ needs.plan.outputs.manual_task }}
+      template: ${{ inputs.task == 'triage' && inputs.triage-template || inputs.task == 'fix-ci' && inputs.fix-ci-template || inputs.review-template }}
+      prompt-dir: ${{ inputs.prompt-dir }}
+      agent: ${{ inputs.task == 'fix-ci' && 'build' || 'plan' }}
+      oidc-client-id: ${{ inputs.oidc-client-id }}
+      issue: ${{ inputs.issue-number }}
+      pr-base: ${{ inputs.pr-base }}
+      run-id: ${{ inputs.run-id }}
+      scope: ${{ inputs.scope }}
+      mode: ${{ inputs.mode }}
+      checks: ${{ inputs.checks }}
+      setup-python: ${{ inputs.setup-python }}
+      setup-uv: ${{ inputs.setup-uv }}
+      setup: ${{ inputs.setup }}
+
+  watch:
+    needs: plan
+    if: needs.plan.outputs.run_watch == 'true'
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    uses: Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@main
+    secrets: inherit
+
+  sweep:
+    needs: plan
+    if: needs.plan.outputs.run_sweep == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Mint App token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
+      - name: Sweep proposals
+        uses: Cairnstew/opencode-ci@main
+        with:
+          command: upstream
+          extra-args: sweep --owner ${{ github.repository_owner }} --json
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}
+
+  gate:
+    needs: plan
+    if: needs.plan.outputs.run_gate == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: Cairnstew/opencode-ci/.github/workflows/opencode-gate.yml@main
+    with:
+      oidc-client-id: ${{ inputs.oidc-client-id }}

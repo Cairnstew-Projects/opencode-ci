@@ -1,0 +1,106 @@
+# Daily failed-run sweep.
+#
+# Stage 1 reads the last 24 hours of Actions runs and writes a digest.
+# Stage 2 creates or updates one deduplicated issue per failing workflow group.
+# Stage 3 is opt-in: hand the digest to the `ci-review` prompt.
+#
+# Why this shape: the sweep must not be able to feed itself. It never
+# dispatches or re-runs a workflow, it always ignores the workflow it is running
+# inside, and it stops commenting on an issue that keeps failing.
+#
+# The sweep creates the ci-failure and needs-human labels on its first filing
+# pass, so no setup step is required.
+#
+# Do not attach a workflow to `ci-failure` unless that workflow also excludes
+# this sweep and caps its own restarts. See docs/failures.md.
+name: opencode ci failures
+
+on:
+  schedule:
+    - cron: "41 5 * * *" # daily, offset from the other opencode schedules
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report what would be filed; write nothing"
+        type: boolean
+        default: true
+      triage:
+        description: "Run the ci-review prompt over the digest (uses budget)"
+        type: boolean
+        default: false
+
+permissions:
+  actions: read # list runs and jobs
+  issues: write # create, update, and close sweep-owned issues
+  contents: read
+  id-token: write # opt-in triage: exchange a GitHub OIDC token for OpenCode
+
+concurrency:
+  group: opencode-ci-failures
+  cancel-in-progress: true
+
+jobs:
+  sweep:
+    name: collect and file
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Only needed for the opt-in OIDC triage step. The environment's deployment
+    # branch policy keeps the credential on the default branch.
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Collect the last 24h
+        id: collect
+        uses: Cairnstew/opencode-ci@v0.4.0
+        with:
+          command: failures
+          extra-args: >-
+            list --since 24h --out ${{ runner.temp }}/failures.md
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: File or update issues
+        if: ${{ !inputs.dry_run }}
+        uses: Cairnstew/opencode-ci@v0.4.0
+        with:
+          command: failures
+          extra-args: >-
+            file --since 24h
+            --label ci-failure
+            --needs-human-label needs-human
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check usage budget
+        id: gate
+        if: ${{ inputs.triage && steps.collect.outcome == 'success' && steps.collect.outputs.found != '0' }}
+        uses: Cairnstew/opencode-ci@v0.4.0
+        with:
+          command: gate
+          oidc: true
+          exit-on: never
+
+      - name: Triage the digest
+        id: triage
+        if: ${{ inputs.triage && steps.gate.outputs.should_run == 'true' }}
+        uses: Cairnstew/opencode-ci@v0.4.0
+        with:
+          command: run
+          prompt-template: ci-review
+          # Read-only triage by default. Drop this to let the prompt fix
+          # application/test failures; it still refuses to edit the sweep.
+          agent: plan
+          context: ${{ runner.temp }}/failures.md
+          artifacts-dir: .opencode-ci/ci-review
+          timeout: 30m
+          oidc: true
+          upload-artifacts: true

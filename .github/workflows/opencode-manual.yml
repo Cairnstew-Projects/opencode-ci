@@ -1,0 +1,178 @@
+name: opencode manual task (reusable)
+
+# Dispatch-only builtins that do not need a scheduled runner: read-only issue
+# triage, read-only PR review, and fix-ci from a failed run's logs.
+
+on:
+  workflow_call:
+    inputs:
+      task:
+        type: string
+        required: true
+      template:
+        type: string
+        default: ""
+      prompt-dir:
+        type: string
+        default: prompts
+      agent:
+        type: string
+        default: plan
+      oidc-client-id:
+        type: string
+        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+      issue:
+        type: string
+        default: ""
+      pr-base:
+        type: string
+        default: main
+      run-id:
+        type: string
+        default: ""
+      scope:
+        type: string
+        default: ""
+      mode:
+        type: string
+        default: ""
+      checks:
+        type: string
+        default: ""
+      setup-python:
+        type: string
+        default: ""
+      setup-uv:
+        type: boolean
+        default: false
+      setup:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+  actions: read
+  id-token: write
+
+jobs:
+  manual:
+    name: ${{ inputs.task }}
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Resolve the task template
+        id: tpl
+        run: |
+          set -euo pipefail
+          case "${{ inputs.task }}" in
+            triage)  t="${{ inputs.template || 'triage' }}";  agent=plan ;;
+            review)  t="${{ inputs.template || 'review' }}";  agent=plan ;;
+            fix-ci)  t="${{ inputs.template || 'fix-ci' }}";  agent=build ;;
+            *) echo "unsupported manual task: ${{ inputs.task }}" >&2; exit 2 ;;
+          esac
+          echo "template=$t" >> "$GITHUB_OUTPUT"
+          echo "agent=${agent}" >> "$GITHUB_OUTPUT"
+
+      - name: Capture issue context
+        if: inputs.task == 'triage'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh issue view "${{ inputs.issue }}" --repo "$GITHUB_REPOSITORY" \
+            --json title,body --jq '"# \(.title)\n\n\(.body)"' > "$RUNNER_TEMP/issue.md"
+
+      - name: Build diff
+        if: inputs.task == 'review'
+        run: |
+          set -euo pipefail
+          git fetch origin "${{ inputs.pr-base }}" --depth=1 || true
+          git diff --no-color "origin/${{ inputs.pr-base }}...HEAD" > "$RUNNER_TEMP/review.diff"
+          wc -l "$RUNNER_TEMP/review.diff"
+
+      - name: Fetch failed run logs
+        if: inputs.task == 'fix-ci'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh run view "${{ inputs.run-id }}" --repo "$GITHUB_REPOSITORY" \
+            --log-failed > "$RUNNER_TEMP/ci.log"
+          wc -l "$RUNNER_TEMP/ci.log"
+
+      - name: Check usage budget
+        id: gate
+        continue-on-error: true
+        uses: Cairnstew/opencode-ci@main
+        with:
+          command: gate
+          oidc: true
+          oidc-client-id: ${{ inputs.oidc-client-id }}
+          exit-on: never
+
+      - name: Set up Python
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup-python != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.setup-python }}
+          cache: pip
+
+      - name: Set up uv
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup-uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Prepare project
+        if: steps.gate.outputs.should_run == 'true' && inputs.setup != ''
+        run: ${{ inputs.setup }}
+
+      - name: Run task
+        id: run
+        if: steps.gate.outputs.should_run == 'true'
+        uses: Cairnstew/opencode-ci@main
+        with:
+          command: run
+          prompt-template: ${{ steps.tpl.outputs.template }}
+          prompt-dir: ${{ inputs.prompt-dir }}
+          agent: ${{ inputs.agent }}
+          context: ${{ inputs.task == 'triage' && format('{0}/issue.md', runner.temp) || (inputs.task == 'fix-ci' && format('{0}/ci.log', runner.temp) || '') }}
+          diff: ${{ inputs.task == 'review' && format('{0}/review.diff', runner.temp) || '' }}
+          vars: |
+            scope=${{ inputs.scope }}
+            mode=${{ inputs.mode }}
+          artifacts-dir: .opencode-ci/manual
+          timeout: 45m
+          oidc: true
+          oidc-client-id: ${{ inputs.oidc-client-id }}
+          upload-artifacts: false
+
+      - name: Comment the triage on the issue
+        if: inputs.task == 'triage' && steps.run.outputs.response_file != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh issue comment "${{ inputs.issue }}" --repo "$GITHUB_REPOSITORY" \
+            --body-file "${{ steps.run.outputs.response_file }}"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: opencode-manual-${{ github.run_id }}
+          path: .opencode-ci
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Skipped (budget)
+        if: steps.gate.outputs.should_run != 'true'
+        run: echo "::warning title=opencode manual task skipped::${{ steps.gate.outputs.reason }}"

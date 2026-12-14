@@ -70,6 +70,39 @@ type Upstream struct {
 	Poll             UpstreamPoll `json:"poll,omitempty"`
 }
 
+// Failures controls the scheduled sweep over failed Actions runs. The sweep
+// only reads runs and writes issues; it never dispatches a workflow.
+type Failures struct {
+	// Since is the rolling window, e.g. "24h". A daily schedule with a 24h
+	// window overlaps slightly; the per-workflow marker makes that idempotent.
+	Since string `json:"since,omitempty"`
+	// Label marks issues the sweep owns and finds on the next pass.
+	Label string `json:"label,omitempty"`
+	// NeedsHumanLabel is added when an issue reaches the comment cap.
+	NeedsHumanLabel string `json:"needsHumanLabel,omitempty"`
+	// MaxRuns caps the listing per failure conclusion. It is per conclusion
+	// so success volume never consumes the failure budget.
+	MaxRuns int `json:"maxRuns,omitempty"`
+	// MaxIssues caps creates/updates per pass (anti-flood).
+	MaxIssues int `json:"maxIssues,omitempty"`
+	// MaxComments caps comments on one issue before escalation.
+	MaxComments int `json:"maxComments,omitempty"`
+	// MaxWorkflows is the circuit breaker: above it, one digest issue replaces
+	// one issue per workflow.
+	MaxWorkflows int `json:"maxWorkflows,omitempty"`
+	// MaxRunDetails caps how many runs get failed-job details fetched.
+	MaxRunDetails int `json:"maxRunDetails,omitempty"`
+	// Events is the trigger-event allowlist. Defaults to repository-health
+	// events; pull request runs are opt-in because they file an issue per
+	// head branch. Use ["*"] for every event.
+	Events []string `json:"events,omitempty"`
+	// ExcludeWorkflows lists names, paths, or basenames to ignore. The
+	// workflow running the sweep is always ignored.
+	ExcludeWorkflows []string `json:"excludeWorkflows,omitempty"`
+	// CloseResolved closes an issue when its workflow passes again.
+	CloseResolved *bool `json:"closeResolved,omitempty"`
+}
+
 // NetworkTarget is one repository a central `network run` maintains. The
 // target repository needs no workflow, secret, or variable of its own: the
 // runner clones it, runs a template, and pushes a branch plus a pull request
@@ -114,6 +147,7 @@ type Config struct {
 	Chains       map[string][]chain.Entry `json:"chains,omitempty"`
 	Run          Run                      `json:"run,omitempty"`
 	Upstream     Upstream                 `json:"upstream,omitempty"`
+	Failures     Failures                 `json:"failures,omitempty"`
 	Network      Network                  `json:"network,omitempty"`
 	ArtifactsDir string                   `json:"artifactsDir,omitempty"`
 	Source       string                   `json:"-"`
@@ -176,10 +210,30 @@ func Default() Config {
 			MaxRestarts:      3,
 			Sensitive:        "propose",
 			Poll: UpstreamPoll{
-				Workflow: "opencode-issue.yml",
+				Workflow: "opencode-ci.yml",
 				Mode:     "fix",
 				MaxLinks: 50,
 			},
+		},
+		Failures: Failures{
+			Since:           "24h",
+			Label:           "ci-failure",
+			NeedsHumanLabel: "needs-human",
+			MaxRuns:         300,
+			MaxIssues:       5,
+			MaxComments:     5,
+			MaxWorkflows:    10,
+			MaxRunDetails:   10,
+			CloseResolved:   boolPtr(true),
+			Events: []string{
+				"push",
+				"schedule",
+				"workflow_dispatch",
+				"workflow_run",
+				"repository_dispatch",
+				"release",
+			},
+			ExcludeWorkflows: nil,
 		},
 		ArtifactsDir: ".opencode-ci",
 	}
@@ -295,10 +349,77 @@ func (c *Config) Validate() error {
 	if err := c.Upstream.validate(); err != nil {
 		return err
 	}
+	if err := c.Failures.validate(); err != nil {
+		return err
+	}
 	if err := c.Network.validate(); err != nil {
 		return err
 	}
 	return nil
+}
+
+func (f Failures) validate() error {
+	d, err := time.ParseDuration(f.Since)
+	if err != nil || d <= 0 {
+		return fmt.Errorf("config: failures.since must be a positive duration, got %q", f.Since)
+	}
+	if strings.TrimSpace(f.Label) == "" {
+		return errors.New("config: failures.label must not be empty")
+	}
+	if strings.TrimSpace(f.NeedsHumanLabel) == "" {
+		return errors.New("config: failures.needsHumanLabel must not be empty")
+	}
+	if strings.EqualFold(f.Label, f.NeedsHumanLabel) {
+		return errors.New("config: failures.label and needsHumanLabel must differ")
+	}
+	for _, c := range []struct {
+		name string
+		v    int
+	}{
+		{"maxRuns", f.MaxRuns},
+		{"maxIssues", f.MaxIssues},
+		{"maxComments", f.MaxComments},
+		{"maxWorkflows", f.MaxWorkflows},
+		{"maxRunDetails", f.MaxRunDetails},
+	} {
+		if c.v <= 0 {
+			return fmt.Errorf("config: failures.%s must be > 0", c.name)
+		}
+	}
+	if f.MaxRuns > 2000 {
+		return errors.New("config: failures.maxRuns must be <= 2000 (the API and the run's timeout are finite)")
+	}
+	for _, w := range f.ExcludeWorkflows {
+		if strings.TrimSpace(w) == "" {
+			return errors.New("config: failures.excludeWorkflows entries must not be empty")
+		}
+	}
+	if len(f.Events) == 0 {
+		return errors.New("config: failures.events must list at least one event (use [\"*\"] for all)")
+	}
+	for _, e := range f.Events {
+		if strings.TrimSpace(e) == "" {
+			return errors.New("config: failures.events entries must not be empty")
+		}
+	}
+	return nil
+}
+
+// Window returns the parsed rolling window.
+func (f Failures) Window() time.Duration {
+	d, err := time.ParseDuration(f.Since)
+	if err != nil || d <= 0 {
+		return 24 * time.Hour
+	}
+	return d
+}
+
+// CloseWhenResolved reports whether recovered issues are closed.
+func (f Failures) CloseWhenResolved() bool {
+	if f.CloseResolved == nil {
+		return true
+	}
+	return *f.CloseResolved
 }
 
 func (n Network) validate() error {

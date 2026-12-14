@@ -24,6 +24,10 @@ For each target the runner:
 
 Nothing merges automatically. The pull request is the deliverable.
 
+> **Scheduled use retired.** Repositories now import
+> [`opencode-defaults.yml`](defaults.md) directly, so the control repository no
+> longer schedules `network.yml`; it remains available as a manual fan-out tool.
+
 ## Why a central runner
 
 Two problems disappear.
@@ -102,15 +106,16 @@ same App private key. With central orchestration the key exists once.
 6. **Add one workflow** ([`.github/workflows/network.yml`](../.github/workflows/network.yml))
    that mints the App token and calls the action with `command: network`.
 
-A repository may appear **once per template**: two entries mean two scheduled
-slices for the same repository (weekly `harden`, daily `implement`), while the
-same `repo` + `template` pair is still rejected as a duplicate. `--template`
-selects a slice at run time.
+A repository may appear **once per template**: two entries mean two fan-out
+slices for the same repository (a `harden` slice and an `implement` slice),
+while the same `repo` + `template` pair is still rejected as a duplicate.
+`--template` selects a slice at run time.
 
-Adding a repository is one line in `network.targets` plus the App installation.
-There is no per-repository workflow to copy and no version to bump. The
-step-by-step checklist, including the toolchain table and the failure modes, is
-[`new-repository.md`](new-repository.md).
+The normal per-repository path is now the one-call defaults caller; the network
+is kept for manual fan-out across repositories that have not adopted it. Adding
+a repository to the network is one line in `network.targets` plus the App
+installation. The step-by-step checklist, including the toolchain table and the
+failure modes, is [`new-repository.md`](new-repository.md).
 
 ## Commands
 
@@ -120,7 +125,7 @@ opencode-ci network check                 # can the token reach every target?
 opencode-ci network run                   # clone, run, check, push, open PRs
 opencode-ci network run --dry-run         # plan only; no clone, no spend
 opencode-ci network run --target owner/name
-opencode-ci network run --template implement   # one scheduled slice
+opencode-ci network run --template implement   # one fan-out slice
 opencode-ci network run --continue-on-error
 ```
 
@@ -175,7 +180,7 @@ fan-out can never overspend silently — and the ledger is central, which matche
 the usage API's billing unit (the workspace, not the repository).
 
 `network.maxTargets` caps how many targets one run touches. Use it when the
-number of targets grows past what one schedule should pay for.
+number of targets grows past what one manual run should pay for.
 
 Each target is a separate child process (`opencode-ci run`) with its own
 artifact directory, so one crash cannot take the fan-out down and every run is

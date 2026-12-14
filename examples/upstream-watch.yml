@@ -34,7 +34,7 @@ jobs:
     # with:
     #   config: .opencode-ci.json
     #   label: upstream:pending
-    #   dispatch-workflow: opencode-issue.yml   # default: config upstream.poll.workflow
+    #   dispatch-workflow: opencode-ci.yml       # default: config upstream.poll.workflow
     #   dispatch-mode: fix                      # default: config upstream.poll.mode
     #   max: 50
     #   dry-run: false

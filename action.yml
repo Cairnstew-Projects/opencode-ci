@@ -7,7 +7,7 @@ branding:
 
 inputs:
   command:
-    description: "Command to run: run, gate, usage, network, or upstream."
+    description: "Command to run: run, gate, usage, network, upstream, or failures."
     required: false
     default: run
   prompt:
@@ -154,6 +154,27 @@ outputs:
   response_file:
     description: "Path to the captured assistant response (Markdown)."
     value: ${{ steps.run.outputs.response_file }}
+  found:
+    description: "failures: number of failing workflow groups in the window."
+    value: ${{ steps.run.outputs.found }}
+  truncated:
+    description: "failures: the run listing hit its fetch cap, so nothing was closed."
+    value: ${{ steps.run.outputs.truncated }}
+  created:
+    description: "failures file: issues created."
+    value: ${{ steps.run.outputs.created }}
+  updated:
+    description: "failures file: issues updated."
+    value: ${{ steps.run.outputs.updated }}
+  escalated:
+    description: "failures file: issues labelled needs-human after the comment cap."
+    value: ${{ steps.run.outputs.escalated }}
+  closed:
+    description: "failures file: recovered issues closed."
+    value: ${{ steps.run.outputs.closed }}
+  skipped:
+    description: "failures file: groups skipped this pass."
+    value: ${{ steps.run.outputs.skipped }}
 
 runs:
   using: composite
@@ -340,8 +361,12 @@ runs:
             # `upstream <sub-command>`: the sub-command arrives through
             # extra-args (sweep, poll, status, doctor). No model spend.
             ;;
+          failures)
+            # `failures list|file`: the sub-command and flags arrive through
+            # extra-args. No model spend; set install-opencode: false.
+            ;;
           *)
-            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|network|upstream)" >&2
+            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|network|upstream|failures)" >&2
             exit 2
             ;;
         esac

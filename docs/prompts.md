@@ -170,6 +170,11 @@ in an owner-controlled repository. See [`upstream.md`](upstream.md).
 
 `harden` → `verify` is the built-in example; see [`harden.md`](harden.md).
 
+`failures list --out digest.md` plus `ci-review` is a third pair: the sweep
+writes a deterministic digest and the prompt classifies each failure, fixing
+only the safe ones. It is opt-in because a broken workflow should not be
+auto-edited by a run the workflow triggered; see [`failures.md`](failures.md).
+
 ## Adding an action or workflow
 
 The composite action is the product surface; a new workflow is usually a thin

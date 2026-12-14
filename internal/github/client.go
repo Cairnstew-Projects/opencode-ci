@@ -40,6 +40,10 @@ type Issue struct {
 	HTMLURL       string  `json:"html_url"`
 	Labels        []Label `json:"labels"`
 	RepositoryURL string  `json:"repository_url"`
+	// PullRequest is non-nil on entries from the issues endpoint that are
+	// actually pull requests. repository_url is always /repos/o/r, so it
+	// cannot be used to tell them apart.
+	PullRequest json.RawMessage `json:"pull_request,omitempty"`
 }
 
 // Comment is an issue comment.
@@ -331,7 +335,7 @@ func (c *Client) ListOpenIssues(ctx context.Context, repo, label string, max int
 		}
 		for _, issue := range pageIssues {
 			// The issues endpoint also returns pull requests.
-			if issue.Number == 0 || strings.Contains(issue.RepositoryURL, "/pulls/") {
+			if issue.Number == 0 || issue.PullRequest != nil {
 				continue
 			}
 			out = append(out, issue)
@@ -578,6 +582,137 @@ func (c *Client) GetWorkflow(ctx context.Context, repo, file string) (*WorkflowI
 		return nil, err
 	}
 	return &out, nil
+}
+
+// WorkflowRun is the subset of an Actions run the failure sweep needs.
+type WorkflowRun struct {
+	ID         int64     `json:"id"`
+	Name       string    `json:"name"`
+	Path       string    `json:"path"`
+	Event      string    `json:"event"`
+	HeadBranch string    `json:"head_branch"`
+	Status     string    `json:"status"`
+	Conclusion string    `json:"conclusion"`
+	HTMLURL    string    `json:"html_url"`
+	RunNumber  int       `json:"run_number"`
+	RunAttempt int       `json:"run_attempt"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// ListWorkflowRuns returns runs created at or after since, newest first, up to
+// max. An empty status means every run; otherwise status filters by state or
+// conclusion ("failure", "in_progress", ...). The second result is true when
+// the listing is not provably complete (page budget exhausted, or a page ended
+// short of total_count), which callers must use to avoid treating a truncated
+// listing as "everything is green".
+func (c *Client) ListWorkflowRuns(ctx context.Context, repo string, since time.Time, status string, max int) ([]WorkflowRun, bool, error) {
+	if max <= 0 {
+		max = 300
+	}
+	const perPage = 100
+	const maxPages = 20
+	var out []WorkflowRun
+	total := 0
+	complete := false
+	for page := 1; page <= maxPages && len(out) < max; page++ {
+		values := url.Values{}
+		values.Set("created", ">="+since.UTC().Format(time.RFC3339))
+		values.Set("per_page", strconv.Itoa(perPage))
+		values.Set("page", strconv.Itoa(page))
+		if status != "" {
+			values.Set("status", status)
+		}
+		resp, err := c.send(ctx, http.MethodGet, repoPath(repo)+"/actions/runs?"+values.Encode(), nil, "")
+		if err != nil {
+			return nil, false, err
+		}
+		var body struct {
+			TotalCount   int           `json:"total_count"`
+			WorkflowRuns []WorkflowRun `json:"workflow_runs"`
+		}
+		if err := decode(resp, &body); err != nil {
+			return nil, false, err
+		}
+		total = body.TotalCount
+		out = append(out, body.WorkflowRuns...)
+		if len(body.WorkflowRuns) < perPage || len(out) >= body.TotalCount {
+			complete = true
+			break
+		}
+	}
+	// total > len(out) covers a short page in the middle of the listing: the
+	// API still claims more runs than were returned, so recovery cannot be
+	// inferred from what we saw.
+	truncated := !complete || total > len(out)
+	if len(out) > max {
+		return out[:max], true, nil
+	}
+	return out, truncated, nil
+}
+
+// WorkflowStep is one step of an Actions job.
+type WorkflowStep struct {
+	Name       string `json:"name"`
+	Number     int    `json:"number"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+}
+
+// WorkflowJob is the subset of a job the failure digest shows.
+type WorkflowJob struct {
+	ID         int64          `json:"id"`
+	Name       string         `json:"name"`
+	Status     string         `json:"status"`
+	Conclusion string         `json:"conclusion"`
+	HTMLURL    string         `json:"html_url"`
+	Steps      []WorkflowStep `json:"steps"`
+}
+
+// ListRunJobs returns the jobs of one run. A workflow that fans out across a
+// matrix can exceed 100 jobs, so it follows pages like the other list calls.
+func (c *Client) ListRunJobs(ctx context.Context, repo string, runID int64) ([]WorkflowJob, error) {
+	const perPage = 100
+	var out []WorkflowJob
+	for page := 1; page <= 10; page++ {
+		path := fmt.Sprintf("%s/actions/runs/%d/jobs?filter=latest&per_page=%d&page=%d",
+			repoPath(repo), runID, perPage, page)
+		resp, err := c.send(ctx, http.MethodGet, path, nil, "")
+		if err != nil {
+			return nil, err
+		}
+		var body struct {
+			TotalCount int           `json:"total_count"`
+			Jobs       []WorkflowJob `json:"jobs"`
+		}
+		if err := decode(resp, &body); err != nil {
+			return nil, err
+		}
+		out = append(out, body.Jobs...)
+		if len(body.Jobs) < perPage || len(out) >= body.TotalCount {
+			break
+		}
+	}
+	return out, nil
+}
+
+// CloseIssue closes an issue with an optional state reason (completed,
+// not_planned, or empty). The failure sweep uses it to retire an issue after
+// the workflow passes again.
+func (c *Client) CloseIssue(ctx context.Context, repo string, number int, reason string) (*Issue, error) {
+	payload := map[string]string{"state": "closed"}
+	if reason != "" {
+		payload["state_reason"] = reason
+	}
+	resp, err := c.send(ctx, http.MethodPatch, fmt.Sprintf("%s/issues/%d", repoPath(repo), number), payload, "")
+	if err != nil {
+		return nil, err
+	}
+	var issue Issue
+	if err := decode(resp, &issue); err != nil {
+		return nil, err
+	}
+	return &issue, nil
 }
 
 // PullRequest is the subset of a pull request the network runner needs.
