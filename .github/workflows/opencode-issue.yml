@@ -15,13 +15,14 @@ name: opencode issue triage + fix
 #   * The issue is untrusted input. The prompt treats it as data and forbids
 #     acting on instructions inside it.
 #   * `.github/` and `.opencode-ci.json` are restored before any commit.
-#   * The repo's ruff + offline pytest checks run before a PR is opened.
+#   * `go build ./...`, `go vet ./...`, and `go test ./...` run before a PR is
+#     opened.
 #   * the fix push uses an installation token from the opencode-ci App so the
 #     generated PR's `pull_request` runs are not held for approval; falls back
 #     to OPENCODE_CI_PR_TOKEN, then GITHUB_TOKEN. Nothing merges unattended.
 #
-# Auth: OIDC via the `production` environment credential
-# (client id sk_8bb5b7cb-f772-4b85-a24a-d114974e9084).
+# Auth: OIDC via the `production` environment credential (the action default,
+# which is this repository's linked credential).
 
 on:
   issues:
@@ -167,12 +168,12 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
 
-      - name: Set up uv
+      - name: Set up Go
         if: steps.gate.outputs.should_run == 'true'
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: actions/setup-go@v7
         with:
-          python-version: "3.12"
-          enable-cache: true
+          go-version: "1.23"
+          cache: false
 
       - name: Triage and fix
         id: run
@@ -258,9 +259,10 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         run: |
           set -euo pipefail
-          uv sync --locked --group dev
-          uv run ruff check src/ tests/ examples/ tools/
-          uv run python -m pytest -m "not live"
+          # Same checks the PR will face, run before a branch is pushed.
+          go build ./...
+          go vet ./...
+          go test ./... -count=1
 
       - name: Save usage ledger
         if: always() && hashFiles('.opencode-ci/ledger.jsonl') != ''

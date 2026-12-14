@@ -16,7 +16,8 @@ name: opencode PR review + fix
 #     path skips both bot actors); human PRs use the event. The bot workflows
 #     open their PRs with the App token so `ci.yml` does run on them.
 #   * `.github/` and `.opencode-ci.json` are restored before any commit.
-#   * ruff + offline pytest run before fixes are committed or the PR is merged.
+#   * `go build`, `go vet`, and `go test` run before fixes are committed or
+#     the PR is merged.
 #   * Set OPENCODE_PR_AUTOMERGE=false to stop at the review comment.
 #   * The fix push uses GITHUB_TOKEN, so it does not re-trigger this workflow.
 
@@ -48,11 +49,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     # One Console credential, linked to `production`. OIDC checks the
-    # environment claim, so a different environment name is rejected outright
-    # (invalid_grant) — the PR path must use the same one. The environment
-    # holds no secrets and now allows deployments from any branch, which is
-    # what lets a pull-request run reach it; the job's own guard still limits
-    # runs to same-repository PRs from owners, members, and collaborators.
+    # environment claim, so any other environment name is rejected outright
+    # (invalid_grant) — the PR path must use the same one.
+    #
+    # `production` therefore has no protection rules: a pull_request run
+    # deploys from `refs/pull/<n>/merge`, which a branch-name policy cannot
+    # express (it rejects the deployment before the job starts). The
+    # environment holds no secrets; its only value is the Console credential
+    # link, and the job's own guard still limits runs to same-repository PRs
+    # from owners, members, and collaborators. If a second credential is ever
+    # linked for PR review, restore the split and re-add the branch policy.
     environment: production
     permissions:
       contents: write
@@ -133,12 +139,12 @@ jobs:
           opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
           exit-on: never
 
-      - name: Set up uv
+      - name: Set up Go
         if: steps.gate.outputs.should_run == 'true'
-        uses: astral-sh/setup-uv@v10.4.2
+        uses: actions/setup-go@v7
         with:
-          python-version: "3.12"
-          enable-cache: true
+          go-version: "1.23"
+          cache: false
 
       - name: Build diff
         id: diff
@@ -220,12 +226,13 @@ jobs:
           fi
 
       - name: Validate the PR
-        if: steps.review.outputs.exit_code == '0'
+        if: steps.review.outputs.exit_code == '0' && steps.changes.outputs.changed == 'true'
         run: |
           set -euo pipefail
-          uv sync --locked --group dev
-          uv run ruff check src/ tests/ examples/ tools/
-          uv run python -m pytest -m "not live"
+          # Same checks the PR faces, run before any fix is committed.
+          go build ./...
+          go vet ./...
+          go test ./... -count=1
 
       - name: Commit and push fixes
         id: commit
