@@ -77,7 +77,7 @@ on:
 permissions: {contents: read, issues: write, actions: write}
 jobs:
   watch:
-    uses: Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@v0.7.0
+    uses: Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@v0.7.2
     secrets: inherit
 ```
 
