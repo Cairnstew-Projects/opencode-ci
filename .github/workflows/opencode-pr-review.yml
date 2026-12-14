@@ -234,11 +234,25 @@ jobs:
           go vet ./...
           go test ./... -count=1
 
+      - name: Mint push token
+        id: app_push
+        # A push made with GITHUB_TOKEN does not trigger workflows, so the
+        # fixes would land without the PR's checks ever running (and required
+        # checks would stay stale, blocking auto-merge). Use the App token for
+        # the push, scoped to this repository.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Commit and push fixes
         id: commit
         if: steps.changes.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app_push.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name "opencode-ci[bot]"
