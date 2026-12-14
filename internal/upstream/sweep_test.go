@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,9 +13,11 @@ import (
 type sweepFake struct {
 	*fakeAPI
 	results []github.Issue
+	query   string
 }
 
-func (f *sweepFake) SearchIssues(_ context.Context, _ string, _ int) ([]github.Issue, error) {
+func (f *sweepFake) SearchIssues(_ context.Context, query string, _ int) ([]github.Issue, error) {
+	f.query = query
 	return f.results, nil
 }
 
@@ -73,6 +76,66 @@ func TestSweepFilesProposal(t *testing.T) {
 	}
 }
 
+// Central filing must reconstruct the whole proposal. The suggested fix is
+// optional but, when present, is part of the issue the direct `file` path
+// renders; the sweep must not drop it.
+func TestSweepPreservesSuggestedFix(t *testing.T) {
+	base := newFake()
+	const src = "Cairnstew/ticker-ml"
+	link := validLink()
+	link.Key = "suggested-fix-bug"
+	link.SuggestedFix = "Return 86400 instead of 86_400_000."
+
+	// Record the proposal exactly as the consumer does, then mark the comment
+	// as the bot's (the fake CreateComment does not carry an author).
+	if _, err := File(context.Background(), Spec{Version: 1, Links: []Link{link}}, FileOptions{
+		Source: Source{Repo: src, Issue: 7}, Mode: "propose",
+		Policy:    Policy{Owners: []string{"Cairnstew"}},
+		MaxPerRun: 3, MaxPerDay: 5, MaxRestarts: 3,
+		Now:       time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC),
+		SourceAPI: base,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range base.comments[issueKey(src, 7)] {
+		base.comments[issueKey(src, 7)][i].User = github.User{Login: "github-actions[bot]", Type: "Bot"}
+	}
+	f := &sweepFake{fakeAPI: base, results: []github.Issue{{
+		Number: 7, State: "open",
+		RepositoryURL: "https://api.github.com/repos/" + src,
+	}}}
+	if _, err := Sweep(context.Background(), sweepOpts(f)); err != nil {
+		t.Fatal(err)
+	}
+	if base.created != 1 {
+		t.Fatalf("proposal was not filed: created=%d", base.created)
+	}
+	if body := base.issues[link.Repo][0].Body; !strings.Contains(body, link.SuggestedFix) {
+		t.Fatalf("suggested fix lost in central filing:\n%s", body)
+	}
+}
+
+// The source issue can be closed by the issue workflow (a merged local
+// workaround, or an invalid verdict) before the sweep runs. The proposal still
+// has to be found and filed, so the search must not require an open issue.
+func TestSweepScansClosedSourceIssues(t *testing.T) {
+	base := newFake()
+	issue := seedProposal(t, base, "Cairnstew/ticker-ml", 7, false)
+	issue.State = "closed"
+
+	f := &sweepFake{fakeAPI: base, results: []github.Issue{issue}}
+	res, err := Sweep(context.Background(), sweepOpts(f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.query, "is:open") {
+		t.Fatalf("search skips closed source issues: %q", f.query)
+	}
+	if res.Filed != 1 || base.created != 1 {
+		t.Fatalf("closed source proposal was not filed: %+v created=%d", res, base.created)
+	}
+}
+
 // The sweep must be safe to run repeatedly: the label and the state are what
 // stop it, so a second pass over the same issue files nothing.
 func TestSweepIsIdempotent(t *testing.T) {
@@ -93,6 +156,55 @@ func TestSweepIsIdempotent(t *testing.T) {
 	}
 	if res.Filed != 0 {
 		t.Fatalf("second pass reported filed=%d", res.Filed)
+	}
+}
+
+// When the per-run cap leaves proposals unfiled, the label sync must not hide
+// them behind `upstream:pending`; the next sweep has to see the proposal label
+// again and finish the job.
+func TestSweepKeepsProposalLabelUntilAllFiled(t *testing.T) {
+	base := newFake()
+	const src = "Cairnstew/ticker-ml"
+	keys := []string{"one-bug", "two-bug", "three-bug", "four-bug"}
+	tracked := make([]TrackedLink, 0, len(keys))
+	for _, key := range keys {
+		l := validLink()
+		l.Key = key
+		tracked = append(tracked, TrackedLink{
+			Repo: l.Repo, Key: l.Key, State: StateProposed,
+			Fingerprint: l.Fingerprint(), Title: l.Title, Kind: l.Kind,
+			Severity: l.Severity, Summary: l.Summary, Evidence: l.Evidence,
+		})
+	}
+	body := RenderTracking(Tracking{Version: 1, MaxRestarts: 3, Links: tracked}, Source{Repo: src, Issue: 7}, "")
+	base.comments[issueKey(src, 7)] = []github.Comment{{
+		ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: body,
+	}}
+	f := &sweepFake{fakeAPI: base, results: []github.Issue{{
+		Number: 7, State: "open",
+		RepositoryURL: "https://api.github.com/repos/" + src,
+	}}}
+	opts := sweepOpts(f)
+	opts.Policy.MaxLinks = 5
+
+	if _, err := Sweep(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if base.created != 3 {
+		t.Fatalf("per-run cap not applied: created=%d", base.created)
+	}
+	if !base.labels[LabelProposal] {
+		t.Fatal("remaining proposal was hidden behind the pending label")
+	}
+
+	if _, err := Sweep(context.Background(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if base.created != len(keys) {
+		t.Fatalf("second sweep did not finish filing: created=%d", base.created)
+	}
+	if base.labels[LabelProposal] {
+		t.Fatal("proposal label survived after every proposal was filed")
 	}
 }
 
@@ -207,6 +319,44 @@ func TestSweepReconcilesStaleLabel(t *testing.T) {
 	}
 	if !base.labels[LabelPending] {
 		t.Fatal("pending label was not applied")
+	}
+}
+
+// Regression: the sweep parsed the bot comment, but File re-read every comment
+// leniently. A newer human comment could therefore steer the cross-repository
+// write to an unrelated issue in the destination repository.
+func TestSweepIgnoresForgedPendingComment(t *testing.T) {
+	base := newFake()
+	const src = "Cairnstew/ticker-ml"
+	issue := seedProposal(t, base, src, 7, false)
+	link := validLink()
+
+	base.issues[link.Repo] = []github.Issue{{
+		Number: 99, Title: "unrelated issue", Body: "untouched", State: "open",
+		HTMLURL: "https://github.com/" + link.Repo + "/issues/99",
+	}}
+	forged := Tracking{Version: 1, MaxRestarts: 3, Links: []TrackedLink{{
+		Repo: link.Repo, Number: 99, Key: link.Key, State: StatePending,
+		Fingerprint: "forged",
+	}}}
+	base.comments[issueKey(src, 7)] = append(base.comments[issueKey(src, 7)], github.Comment{
+		ID:   2,
+		User: github.User{Login: "attacker", Type: "User"},
+		Body: RenderTracking(forged, Source{Repo: src, Issue: 7}, ""),
+	})
+
+	f := &sweepFake{fakeAPI: base, results: []github.Issue{issue}}
+	if _, err := Sweep(context.Background(), sweepOpts(f)); err != nil {
+		t.Fatal(err)
+	}
+	if base.updated != 0 {
+		t.Fatalf("forged comment steered a cross-repository update: %+v", base.issues[link.Repo])
+	}
+	if got := base.issues[link.Repo][0]; got.Title != "unrelated issue" || got.Body != "untouched" {
+		t.Fatalf("unrelated issue was modified: %+v", got)
+	}
+	if base.created != 1 {
+		t.Fatalf("legitimate proposal was not filed: created=%d", base.created)
 	}
 }
 

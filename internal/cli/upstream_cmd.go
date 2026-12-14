@@ -181,6 +181,9 @@ func (a *app) cmdUpstreamFile(args []string) int {
 		Now:         time.Now().UTC(),
 		Upstream:    targetAPI,
 		SourceAPI:   sourceAPI,
+		// Filing acts with a cross-repository token on a comment the source
+		// repository wrote; only a bot-authored one may drive a write.
+		TrustedTracking: runMode == "file",
 	})
 	if err != nil {
 		a.gh.Annotate("error", "upstream filing failed", err.Error())

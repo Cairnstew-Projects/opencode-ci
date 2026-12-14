@@ -40,11 +40,12 @@ type TrackedLink struct {
 	Checked     string `json:"checked,omitempty"`
 	// Proposal payload, kept so the tracking comment can be re-rendered after
 	// the run artifacts are gone.
-	Title    string   `json:"title,omitempty"`
-	Kind     string   `json:"kind,omitempty"`
-	Severity string   `json:"severity,omitempty"`
-	Summary  string   `json:"summary,omitempty"`
-	Evidence []string `json:"evidence,omitempty"`
+	Title        string   `json:"title,omitempty"`
+	Kind         string   `json:"kind,omitempty"`
+	Severity     string   `json:"severity,omitempty"`
+	Summary      string   `json:"summary,omitempty"`
+	SuggestedFix string   `json:"suggestedFix,omitempty"`
+	Evidence     []string `json:"evidence,omitempty"`
 	// Sensitive proposals are never filed, by any actor. The flag is persisted
 	// so a later sweep can honour it after the run artifacts are gone.
 	Sensitive bool   `json:"sensitive,omitempty"`

@@ -70,7 +70,10 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 		return res, fmt.Errorf("upstream: sweep requires an owner")
 	}
 
-	query := fmt.Sprintf(`is:issue is:open label:"%s" owner:%s`, opts.Label, owner)
+	// Do not restrict to open issues: the issue workflow can close the source
+	// issue (a local workaround or an invalid verdict) while it still carries
+	// proposals. Those must still be filed centrally.
+	query := fmt.Sprintf(`is:issue label:"%s" owner:%s`, opts.Label, owner)
 	if len(opts.Repos) > 0 {
 		parts := make([]string, 0, len(opts.Repos))
 		for _, r := range opts.Repos {
@@ -115,7 +118,8 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 			}
 			links = append(links, Link{
 				Key: tl.Key, Repo: tl.Repo, Kind: tl.Kind, Severity: tl.Severity,
-				Title: tl.Title, Summary: tl.Summary, Evidence: tl.Evidence,
+				Title: tl.Title, Summary: tl.Summary, SuggestedFix: tl.SuggestedFix,
+				Evidence: tl.Evidence,
 			})
 		}
 		if len(links) == 0 {
@@ -138,16 +142,17 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 		}
 
 		fr, ferr := File(ctx, Spec{Version: 1, Links: links}, FileOptions{
-			Source:      Source{Repo: repo, Issue: issue.Number},
-			Mode:        "file",
-			Policy:      opts.Policy,
-			MaxPerRun:   opts.MaxPerRun,
-			MaxPerDay:   opts.MaxPerDay,
-			MaxRestarts: opts.MaxRestarts,
-			DryRun:      opts.DryRun,
-			Now:         opts.Now,
-			SourceAPI:   opts.API,
-			Upstream:    opts.API,
+			Source:          Source{Repo: repo, Issue: issue.Number},
+			Mode:            "file",
+			Policy:          opts.Policy,
+			MaxPerRun:       opts.MaxPerRun,
+			MaxPerDay:       opts.MaxPerDay,
+			MaxRestarts:     opts.MaxRestarts,
+			DryRun:          opts.DryRun,
+			Now:             opts.Now,
+			SourceAPI:       opts.API,
+			Upstream:        opts.API,
+			TrustedTracking: true,
 		})
 		res.Filed += fr.Filed
 		res.Updated += fr.Updated
@@ -157,8 +162,28 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 		if ferr != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s#%d: %v", repo, issue.Number, ferr))
 		}
+		// The per-run/day caps can leave filable proposals in the tracking
+		// comment. File's label sync would then replace `upstream:proposal`
+		// with the higher-priority pending label, and the next sweep would
+		// never see the rest. Keep the proposal label until every filable
+		// proposal has been filed; sensitive and out-of-policy links are
+		// intentionally never filed, so they must not keep the label alive.
+		if ferr == nil && !opts.DryRun && hasFilableProposal(fr.Tracking.Links, opts.Policy) {
+			if lerr := opts.API.AddLabels(ctx, repo, issue.Number, []string{LabelProposal}); lerr != nil {
+				res.Errors = append(res.Errors, fmt.Sprintf("%s#%d labels: %v", repo, issue.Number, lerr))
+			}
+		}
 	}
 	return res, nil
+}
+
+func hasFilableProposal(links []TrackedLink, policy Policy) bool {
+	for _, l := range links {
+		if l.State == StateProposed && !l.Sensitive && policy.Allows(l.Repo) {
+			return true
+		}
+	}
+	return false
 }
 
 // repoFromURL turns https://api.github.com/repos/o/r into o/r.
