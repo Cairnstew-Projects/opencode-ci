@@ -475,9 +475,10 @@ func (a *app) cmdUpstreamSweep(args []string) int {
 		Search:      client,
 		API:         client,
 		Policy: upstream.Policy{
-			Owners: cfg.Upstream.Owners,
-			Repos:  cfg.Upstream.Repos,
-			Deny:   cfg.Upstream.Deny,
+			Owners:   cfg.Upstream.Owners,
+			Repos:    cfg.Upstream.Repos,
+			Deny:     cfg.Upstream.Deny,
+			MaxLinks: cfg.Upstream.MaxLinksPerIssue,
 		},
 	})
 	if err != nil {
