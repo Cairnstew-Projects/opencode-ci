@@ -10,10 +10,17 @@ name: opencode network
 # on that PR instead of waiting for approval.
 #
 # Nothing merges automatically: review and merge the pull requests.
+#
+# Two cadences, one config: each `network.targets` entry names a template, and
+# a repository may appear once per template. The daily run drives `implement`
+# (feature work); the weekly run drives `harden`. `--template` selects the
+# slice, so the two schedules never do each other's work.
 
 on:
   schedule:
-    # Mondays 03:17 UTC.
+    # Daily 22:17 UTC: implement a small feature per `implement` target.
+    - cron: "17 22 * * *"
+    # Mondays 03:17 UTC: harden every `harden` target.
     - cron: "17 3 * * 1"
   workflow_dispatch:
     inputs:
@@ -23,6 +30,10 @@ on:
         default: true
       target:
         description: "Restrict to one owner/name (blank = every enabled target)"
+        type: string
+        default: ""
+      template:
+        description: "Restrict to one template (blank = every enabled target)"
         type: string
         default: ""
       continue_on_error:
@@ -107,6 +118,8 @@ jobs:
           extra-args: >-
             ${{ inputs.dry_run && '--dry-run' || '' }}
             ${{ inputs.target && format('--target {0}', inputs.target) || '' }}
+            ${{ inputs.template && format('--template {0}', inputs.template) ||
+                (github.event.schedule == '17 22 * * *' && '--template implement' || '') }}
             ${{ inputs.continue_on_error && '--continue-on-error' || '' }}
         env:
           # The only repository credential in the job. Children never see it.

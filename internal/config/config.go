@@ -316,9 +316,12 @@ func (n Network) validate() error {
 		if !validRepoName(t.Repo) {
 			return fmt.Errorf("config: network.targets[%d].repo %q must be owner/name (no wildcards)", i, t.Repo)
 		}
-		key := strings.ToLower(t.Repo)
+		// A repository appears at most once per template: two schedules can
+		// drive different work (weekly harden, daily implement) without one
+		// entry shadowing the other.
+		key := strings.ToLower(t.Repo) + "|" + strings.ToLower(t.TargetTemplate())
 		if _, dup := seen[key]; dup {
-			return fmt.Errorf("config: network.targets: %s listed twice", t.Repo)
+			return fmt.Errorf("config: network.targets: %s listed twice for template %q", t.Repo, t.TargetTemplate())
 		}
 		seen[key] = struct{}{}
 	}

@@ -132,6 +132,31 @@ gh variable set OPENCODE_UPSTREAM_MODE --body file
 gh variable set OPENCODE_UPSTREAM_ALLOW --body "your-owner"
 ```
 
+### 4a. Central filing (no per-repository token)
+
+`mode: file` needs an App installation token in the repository that runs
+`issue-fix`. Giving every repository a copy of the key defeats the point of the
+network, so the recommended shape is:
+
+1. **Consumers stay in `propose`.** They have no cross-repository credential, so
+   `upstream file` records the proposal in the tracking comment and labels the
+   source issue `upstream:proposal`. Nothing leaves the repository.
+2. **The control repository runs `upstream sweep`** (`upstream-sweep.yml`, every
+   30 minutes). It holds the single App key, searches `owner:` for
+   `upstream:proposal`, and files each proposal with the same writes `file`
+   performs. The link moves to `pending` and the source label flips to
+   `upstream:pending`, which the watcher already understands.
+
+The guarantees carry over unchanged: the write allowlist is applied per link,
+filing is idempotent (state + label stop a second pass), and a `sensitive` link
+is never filed by any actor, even centrally. Run with `--dry-run` first; it
+reports the counts it would write and touches nothing.
+
+Onboarding a repository for the loop is therefore: install the App on the
+owner, use the `propose` mode, carry the `upstream:proposal` and
+`upstream:pending` labels, add the reusable watcher. See
+[`new-repository.md`](new-repository.md).
+
 ### 5. Create labels
 
 ```bash
@@ -156,6 +181,7 @@ Expected time: under ten minutes, with no source edits.
 
 ```
 opencode-ci upstream file    --spec PATH --issue N [--mode propose|file]
+opencode-ci upstream sweep   [--owner O] [--repo OWNER/NAME]... [--dry-run] [--json]
 opencode-ci upstream poll    [--label upstream:pending] [--dry-run]
 opencode-ci upstream status  --issue N [--json]
 opencode-ci upstream init    [--repo OWNER/NAME] [--dry-run]

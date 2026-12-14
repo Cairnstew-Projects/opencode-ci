@@ -92,7 +92,8 @@ same App private key. With central orchestration the key exists once.
        "enabled": true,
        "targets": [
          { "repo": "Cairnstew/tickerkit" },
-         { "repo": "Cairnstew/another-repo", "template": "implement" }
+         { "repo": "Cairnstew/ticker-ml" },
+         { "repo": "Cairnstew/ticker-ml", "template": "implement" }
        ]
      }
    }
@@ -100,6 +101,11 @@ same App private key. With central orchestration the key exists once.
 
 6. **Add one workflow** ([`.github/workflows/network.yml`](../.github/workflows/network.yml))
    that mints the App token and calls the action with `command: network`.
+
+A repository may appear **once per template**: two entries mean two scheduled
+slices for the same repository (weekly `harden`, daily `implement`), while the
+same `repo` + `template` pair is still rejected as a duplicate. `--template`
+selects a slice at run time.
 
 Adding a repository is one line in `network.targets` plus the App installation.
 There is no per-repository workflow to copy and no version to bump. The
@@ -114,6 +120,7 @@ opencode-ci network check                 # can the token reach every target?
 opencode-ci network run                   # clone, run, check, push, open PRs
 opencode-ci network run --dry-run         # plan only; no clone, no spend
 opencode-ci network run --target owner/name
+opencode-ci network run --template implement   # one scheduled slice
 opencode-ci network run --continue-on-error
 ```
 

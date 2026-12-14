@@ -241,3 +241,35 @@ func TestFileFollowsTransfer(t *testing.T) {
 		t.Fatalf("transfer not recorded: %+v", tr.Links[0])
 	}
 }
+
+// Central filing gives a propose-only consumer a pending link it cannot check:
+// the consumer has no cross-repository token, so `Upstream` is nil. Re-running
+// the propose step with a changed finding must leave the link pending (the
+// watcher resolves it) instead of dereferencing a nil client.
+func TestFileProposeKeepsPendingWithoutUpstreamClient(t *testing.T) {
+	api := newFake()
+	src := Source{Repo: "Cairnstew/ticker-ml", Issue: 7}
+	link := validLink()
+	tr := Tracking{Version: 1, MaxRestarts: 3, Links: []TrackedLink{{
+		Repo: link.Repo, Number: 42, Key: link.Key, State: StatePending,
+		Fingerprint: "stale-fingerprint", Title: link.Title,
+	}}}
+	body := RenderTracking(tr, src, "")
+	api.comments[issueKey(src.Repo, src.Issue)] = []github.Comment{{ID: 1, Body: body}}
+
+	_, err := File(context.Background(), Spec{Version: 1, Links: []Link{link}}, FileOptions{
+		Source: src, Mode: "propose", Policy: Policy{Owners: []string{"Cairnstew"}},
+		MaxPerRun: 3, MaxPerDay: 5, MaxRestarts: 3, SourceAPI: api,
+		// Upstream is nil on purpose.
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := trackedIn(t, api, issueKey(src.Repo, src.Issue))
+	if len(got.Links) != 1 || got.Links[0].State != StatePending {
+		t.Fatalf("link changed: %+v", got.Links)
+	}
+	if got.Links[0].Number != 42 {
+		t.Fatalf("filed issue number lost: %+v", got.Links[0])
+	}
+}

@@ -57,8 +57,19 @@ Requirements:
 - GitHub job permissions: `id-token: write` and `contents: read`.
 - The job declares the credential's environment:
   `environment: production`.
-- The environment's deployment branch policy allows the refs that may use it
-  (`main` and `v*` in this repo). PR refs/forks cannot use it.
+- The environment's deployment branch policy allows the refs that may use it.
+  A `pull_request` run deploys from `refs/pull/<n>/merge`, which a branch-name
+  policy cannot express: GitHub rejects the deployment before the job starts.
+  There are two workable shapes:
+  - **Second credential (preferred).** Link a Console credential to a
+    `pr-review` environment with no protection rules. The production
+    environment keeps its `main`/tag policy, and the PR path has its own
+    credential and budget.
+  - **No protection rules on the one environment** (what this repository does
+    today, because it has a single Console credential). PR refs from the same
+    repository can then exchange it; fork PRs still cannot get an OIDC token,
+    and the review job itself selects authors the same way. Revisit this when a
+    second credential is linked.
 - `oidc: true` (the reusable workflow default) and, if the credential id is not
   the built-in one, `oidc-client-id`.
 
@@ -127,8 +138,9 @@ A successful run prints `decision`, `rolling`, `weekly`, and `monthly`.
 - [ ] Key is entitled to every model in `chains` if `run` is used.
 - [ ] Credential belongs to a workspace whose budget is the one you intend to
       spend (a new key in the same workspace does not isolate it).
-- [ ] OIDC: `id-token: write`, matching `environment:`, branch policy
-      `main`/`v*`.
+- [ ] OIDC: `id-token: write`, matching `environment:`, and a deployment
+      policy that covers the refs that run it (`main`/`v*`; PR refs need a
+      separate credential or no policy at all — see above).
 - [ ] Stored key: encrypted secret, `oidc: false`, separate key for PRs.
 - [ ] No GitHub scopes on the OpenCode key.
 - [ ] Action pinned; `opencode-version` pinned if reproducibility matters.

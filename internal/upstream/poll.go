@@ -67,7 +67,7 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 			res.Errors = append(res.Errors, fmt.Sprintf("#%d comments: %v", issue.Number, cerr))
 			continue
 		}
-		tr, comment, perr := ParseTracking(comments)
+		tr, comment, perr := ParseTrackingTrusted(comments)
 		if perr != nil {
 			res.NeedsHuman++
 			res.Errors = append(res.Errors, fmt.Sprintf("#%d: %v", issue.Number, perr))

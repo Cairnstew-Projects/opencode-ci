@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew/opencode-ci/internal/upstream"
 )
 
 type fakeComments struct {
@@ -136,5 +137,58 @@ func TestPollTokensRequiresASourceToken(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "")
 	if source, _, _ := pollTokens(""); source != "" {
 		t.Fatalf("expected no source token, got %q", source)
+	}
+}
+
+// Regression: `upstream sweep` must pass maxLinksPerIssue into its policy.
+// Without it the per-issue cap is silently skipped, so one source issue can
+// file every proposal it accumulated.
+func TestUpstreamSweepHonoursMaxLinksPerIssue(t *testing.T) {
+	const source = "o/src"
+	links := []upstream.TrackedLink{
+		{Repo: "o/dst", Key: "one", State: upstream.StateProposed, Title: "First upstream defect", Kind: "bug", Severity: "major", Summary: "summary", Evidence: []string{"src/x.go:1"}},
+		{Repo: "o/dst", Key: "two", State: upstream.StateProposed, Title: "Second upstream defect", Kind: "bug", Severity: "major", Summary: "summary", Evidence: []string{"src/x.go:2"}},
+		{Repo: "o/dst", Key: "three", State: upstream.StateProposed, Title: "Third upstream defect", Kind: "bug", Severity: "major", Summary: "summary", Evidence: []string{"src/x.go:3"}},
+	}
+	body := upstream.RenderTracking(
+		upstream.Tracking{Version: 1, MaxRestarts: 3, Links: links},
+		upstream.Source{Repo: source, Issue: 7}, "",
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/search/issues":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"items": []map[string]any{{
+					"number":         7,
+					"state":          "open",
+					"repository_url": "https://api.github.com/repos/" + source,
+				}},
+			})
+		case strings.HasSuffix(r.URL.Path, "/comments"):
+			_ = json.NewEncoder(w).Encode([]github.Comment{{ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: body}})
+		case strings.HasSuffix(r.URL.Path, "/issues"):
+			_ = json.NewEncoder(w).Encode([]github.Issue{})
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+	t.Setenv("UPSTREAM_TOKEN", "test-token")
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+	cfg := writeFile(t, t.TempDir(), ".opencode-ci.json", `{
+	  "upstream": {"enabled": true, "owners": ["o"], "maxLinksPerIssue": 1}
+	}`)
+
+	code, _, stderr := runCLI(t, "upstream", "sweep", "--config", cfg, "--owner", "o", "--dry-run")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(stderr, "filed=1") {
+		t.Fatalf("maxLinksPerIssue not applied: %s", stderr)
 	}
 }

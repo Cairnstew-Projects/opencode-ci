@@ -63,15 +63,22 @@ needs no workflow, secret, or variable of its own.
 type networkOptions struct {
 	configPath string
 	only       stringList
+	templates  stringList
 }
 
 func (o *networkOptions) register(fs *flag.FlagSet) {
 	fs.StringVar(&o.configPath, "config", "", "config file path")
 	fs.Var(&o.only, "target", "restrict to this owner/name (repeatable; overrides network.maxTargets)")
+	fs.Var(&o.templates, "template", "restrict to this prompt template (repeatable)")
 }
 
 // planTargets resolves config plus flags into the jobs a run would execute.
-func planTargets(cfg config.Config, only []string, runID string) ([]network.Job, error) {
+//
+// Listings may repeat a repository when the templates differ — one entry per
+// (repo, template) pair — so two schedules can drive different work (weekly
+// harden, daily implement) from one config. `--template` selects one such
+// slice; `--target` selects a repository across all its slices.
+func planTargets(cfg config.Config, only, templates []string, runID string) ([]network.Job, error) {
 	wanted := map[string]bool{}
 	for _, r := range only {
 		r = strings.ToLower(strings.TrimSpace(r))
@@ -83,24 +90,61 @@ func planTargets(cfg config.Config, only []string, runID string) ([]network.Job,
 		}
 		wanted[r] = true
 	}
+	// Validate --target against the config before filtering, so "asked for a
+	// template it does not run" is not reported as "not a target".
+	if len(wanted) > 0 {
+		known := map[string]bool{}
+		for _, t := range cfg.Network.Targets {
+			if !t.Disabled {
+				known[strings.ToLower(t.Repo)] = true
+			}
+		}
+		for r := range wanted {
+			if !known[r] {
+				return nil, fmt.Errorf("--target %s is not an enabled network target", r)
+			}
+		}
+	}
+
+	wantedTemplates := map[string]bool{}
+	for _, t := range templates {
+		t = strings.ToLower(strings.TrimSpace(t))
+		if t != "" {
+			wantedTemplates[t] = true
+		}
+	}
 
 	root, err := filepath.Abs(cfg.Network.NetworkWorkDir())
 	if err != nil {
 		return nil, fmt.Errorf("resolve work dir: %w", err)
 	}
 
-	// Candidates: the enabled targets, capped by maxTargets. An explicit
-	// --target selection is an operator override, so the cap does not apply to
-	// it (otherwise asking for the second target could silently do nothing).
 	var candidates []config.NetworkTarget
-	if len(wanted) == 0 {
-		candidates = cfg.Network.NetworkTargets()
-	} else {
-		for _, t := range cfg.Network.Targets {
-			if !t.Disabled && wanted[strings.ToLower(t.Repo)] {
-				candidates = append(candidates, t)
-			}
+	for _, t := range cfg.Network.Targets {
+		if t.Disabled {
+			continue
 		}
+		if len(wanted) > 0 && !wanted[strings.ToLower(t.Repo)] {
+			continue
+		}
+		if len(wantedTemplates) > 0 && !wantedTemplates[strings.ToLower(t.TargetTemplate())] {
+			continue
+		}
+		candidates = append(candidates, t)
+	}
+	if len(wantedTemplates) > 0 && len(candidates) == 0 {
+		if len(wanted) > 0 {
+			return nil, fmt.Errorf("--target %s does not run template %s",
+				strings.Join(only, ","), strings.Join(templates, ","))
+		}
+		return nil, fmt.Errorf("--template %s matches no enabled network target", strings.Join(templates, ","))
+	}
+	// maxTargets bounds an unattended fan-out. It is applied after the template
+	// filter — otherwise a daily slice could be cut off by another slice's
+	// entries — and never to an explicit --target, which is an operator
+	// override (asking for the second target must not silently do nothing).
+	if len(wanted) == 0 && cfg.Network.MaxTargets > 0 && len(candidates) > cfg.Network.MaxTargets {
+		candidates = candidates[:cfg.Network.MaxTargets]
 	}
 
 	jobs := make([]network.Job, 0, len(candidates))
@@ -122,17 +166,6 @@ func planTargets(cfg config.Config, only []string, runID string) ([]network.Job,
 			ConfigPath: cfg.Source,
 		})
 	}
-	if len(wanted) > 0 {
-		found := map[string]bool{}
-		for _, j := range jobs {
-			found[strings.ToLower(j.Repo)] = true
-		}
-		for r := range wanted {
-			if !found[r] {
-				return nil, fmt.Errorf("--target %s is not an enabled network target", r)
-			}
-		}
-	}
 	return jobs, nil
 }
 
@@ -148,7 +181,7 @@ func (a *app) cmdNetworkList(args []string) int {
 		fmt.Fprintf(a.stderr, "opencode-ci network list: %v\n", err)
 		return 1
 	}
-	jobs, err := planTargets(cfg, o.only, "plan")
+	jobs, err := planTargets(cfg, o.only, o.templates, "plan")
 	if err != nil {
 		fmt.Fprintf(a.stderr, "opencode-ci network list: %v\n", err)
 		return 1
@@ -196,7 +229,7 @@ func (a *app) cmdNetworkCheck(args []string) int {
 		fmt.Fprintf(a.stderr, "opencode-ci network check: %v\n", err)
 		return 1
 	}
-	jobs, err := planTargets(cfg, o.only, "check")
+	jobs, err := planTargets(cfg, o.only, o.templates, "check")
 	if err != nil {
 		fmt.Fprintf(a.stderr, "opencode-ci network check: %v\n", err)
 		return 1
@@ -335,7 +368,7 @@ func (a *app) cmdNetworkRun(args []string) int {
 		runID = time.Now().UTC().Format("20060102T150405Z")
 	}
 	runID = sanitizeID(runID)
-	jobs, err := planTargets(cfg, o.only, runID)
+	jobs, err := planTargets(cfg, o.only, o.templates, runID)
 	if err != nil {
 		fmt.Fprintf(a.stderr, "opencode-ci network run: %v\n", err)
 		return 1

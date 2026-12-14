@@ -18,7 +18,7 @@ func seedPoll(t *testing.T, f *fakeAPI, upstreamState, reason string, attempts i
 		Fingerprint: link.Fingerprint(), URL: "https://github.com/Cairnstew/tool/issues/9",
 	}}}
 	body := RenderTracking(tr, Source{Repo: src, Issue: 1}, "")
-	f.comments[issueKey(src, 1)] = []github.Comment{{ID: 1, Body: body}}
+	f.comments[issueKey(src, 1)] = []github.Comment{{ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: body}}
 	f.issues["Cairnstew/tool"] = []github.Issue{{Number: 9, State: upstreamState, StateReason: reason, HTMLURL: "https://github.com/Cairnstew/tool/issues/9"}}
 	return tr.Links
 }

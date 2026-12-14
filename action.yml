@@ -7,7 +7,7 @@ branding:
 
 inputs:
   command:
-    description: "Command to run: run, gate, usage, or network."
+    description: "Command to run: run, gate, usage, network, or upstream."
     required: false
     default: run
   prompt:
@@ -336,8 +336,12 @@ runs:
             # as `run` and inherits OPENCODE_API_KEY from this step; add
             # --target/--dry-run/--continue-on-error through extra-args.
             ;;
+          upstream)
+            # `upstream <sub-command>`: the sub-command arrives through
+            # extra-args (sweep, poll, status, doctor). No model spend.
+            ;;
           *)
-            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|network)" >&2
+            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|network|upstream)" >&2
             exit 2
             ;;
         esac

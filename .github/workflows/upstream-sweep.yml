@@ -1,0 +1,82 @@
+name: opencode upstream sweep
+
+# File the upstream proposals that repositories recorded without a credential.
+#
+# A consumer repository runs `issue-fix` in `propose` mode: it writes the
+# proposal into its tracking comment and labels the source issue
+# `upstream:proposal`, because it cannot file elsewhere. This workflow is the
+# only actor holding an App installation token, so it turns those proposals into
+# filed issues and relabels the source issue `upstream:pending` — after which the
+# watcher (`upstream-watch.yml`) tracks them and restarts the source issue when
+# the upstream issue closes.
+#
+# No model runs here: one search query plus one write per proposal.
+#
+# Duplicate and safety guarantees:
+#   * `concurrency` cancels an in-flight sweep, so two overlapping runs cannot
+#     file the same proposal twice;
+#   * filing is idempotent per link: after the write the link state is `pending`
+#     and the `upstream:proposal` label is removed, so the next search misses it;
+#   * sensitive findings are never filed, even centrally — the flag is persisted
+#     in the tracking comment;
+#   * the write allowlist (`upstream.owners`/`repos`/`deny`) is applied per link.
+
+on:
+  schedule:
+    # Every 30 minutes, offset from the watcher so the two do not collide.
+    - cron: "23,53 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report what would be filed; write nothing"
+        type: boolean
+        default: true
+      repo:
+        description: "Restrict to one owner/name (blank = the whole owner)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  issues: write # read proposals, write upstream issues, relabel the source
+
+concurrency:
+  group: opencode-upstream-sweep
+  cancel-in-progress: true
+
+jobs:
+  sweep:
+    name: file proposals
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Mint App token
+        id: app
+        # The whole point: this repository holds the installation token, the
+        # repositories that propose do not.
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
+
+      - name: Sweep proposals
+        uses: ./
+        with:
+          command: upstream
+          extra-args: >-
+            sweep
+            --owner ${{ github.repository_owner }}
+            ${{ inputs.repo && format('--repo {0}', inputs.repo) || '' }}
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+            --json
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}

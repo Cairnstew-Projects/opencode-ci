@@ -61,6 +61,11 @@ type FileOptions struct {
 	Now         time.Time
 	Upstream    API
 	SourceAPI   API
+	// TrustedTracking restricts the tracking comment to bot-authored ones.
+	// Set it when a cross-repository credential acts on a comment another
+	// repository wrote (the central sweep, or mode=file): anybody can comment
+	// on a public issue and paste the marker with a forged link list.
+	TrustedTracking bool
 }
 
 // FileResult reports what a pass did.
@@ -105,7 +110,15 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 	if err != nil {
 		return res, err
 	}
-	tr, comment, err := ParseTracking(comments)
+	var (
+		tr      Tracking
+		comment *github.Comment
+	)
+	if opts.TrustedTracking {
+		tr, comment, err = ParseTrackingTrusted(comments)
+	} else {
+		tr, comment, err = ParseTracking(comments)
+	}
 	if err != nil {
 		return res, err
 	}
@@ -133,6 +146,14 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 				continue
 			case StatePending:
 				if cur.Fingerprint == l.Fingerprint() {
+					res.Skipped++
+					continue
+				}
+				if opts.Upstream == nil {
+					// A propose-only actor (a consumer with no cross-repository
+					// token) cannot read the upstream issue. The link was filed
+					// centrally; leave it pending for the watcher, which has the
+					// credential, instead of dereferencing a nil client.
 					res.Skipped++
 					continue
 				}
@@ -186,7 +207,8 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 			tl := TrackedLink{
 				Repo: l.Repo, Key: l.Key, State: StateProposed,
 				Fingerprint: l.Fingerprint(), Title: l.Title, Kind: l.Kind,
-				Severity: l.Severity, Summary: l.Summary, Evidence: l.Evidence,
+				Severity: l.Severity, Summary: l.Summary, SuggestedFix: l.SuggestedFix,
+				Evidence: l.Evidence, Sensitive: l.Sensitive,
 				Checked: opts.Now.Format(time.RFC3339),
 			}
 			if ok {

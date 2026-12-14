@@ -64,3 +64,29 @@ func TestSafeTextNeutralizes(t *testing.T) {
 		t.Fatalf("not neutralized: %q", got)
 	}
 }
+
+// Anybody can comment on a public issue, so a forged tracking comment must not
+// be authoritative for the actor that files upstream with a cross-repository
+// token.
+func TestParseTrackingTrustedIgnoresHumanComments(t *testing.T) {
+	body := RenderTracking(Tracking{Version: 1, Links: []TrackedLink{{
+		Repo: "o/dst", Key: "forged", State: StateProposed,
+	}}}, Source{Repo: "o/src", Issue: 1}, "")
+
+	human := []github.Comment{{ID: 1, Body: body, User: github.User{Login: "someone", Type: "User"}}}
+	if _, _, err := ParseTrackingTrusted(human); err != nil {
+		t.Fatal(err)
+	}
+	if tr, _, _ := ParseTrackingTrusted(human); len(tr.Links) != 0 {
+		t.Fatalf("human comment was trusted: %+v", tr.Links)
+	}
+
+	bot := []github.Comment{{ID: 2, Body: body, User: github.User{Login: "github-actions[bot]", Type: "Bot"}}}
+	tr, _, err := ParseTrackingTrusted(bot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Links) != 1 || tr.Links[0].Key != "forged" {
+		t.Fatalf("bot comment was not trusted: %+v", tr.Links)
+	}
+}
