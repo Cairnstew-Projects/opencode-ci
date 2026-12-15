@@ -91,6 +91,9 @@ func TestBroadcastDryRunAndSHAKey(t *testing.T) {
 	if len(f.issues["Cairnstew-Projects/tickerkit"]) != 0 || len(f.comments) != 0 {
 		t.Fatal("dry run wrote to repository")
 	}
+	if f.labels[LabelUpdates] {
+		t.Fatal("dry run created a label")
+	}
 	if _, err := Broadcast(context.Background(), BroadcastOptions{API: f, UpstreamRepo: "o/r", Subscribers: []string{"o/s"}}); err == nil {
 		t.Fatal("missing tag/sha must error")
 	}

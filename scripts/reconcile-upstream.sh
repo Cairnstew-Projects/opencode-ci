@@ -11,12 +11,15 @@ owner="${GITHUB_REPOSITORY_OWNER:?GITHUB_REPOSITORY_OWNER is required}"
 dry_run="${RECONCILE_DRY_RUN:-false}"
 args=()
 if [ "$dry_run" = "true" ] || [ "$dry_run" = "1" ]; then args+=(--dry-run); fi
+status=0
 
 echo "== upstream backfill (${owner}) =="
-"$bin" upstream backfill --owner "$owner" --json "${args[@]}"
+if ! "$bin" upstream backfill --owner "$owner" --json "${args[@]}"; then
+  status=1
+fi
 
 echo "== release broadcast reconciliation (${repo}) =="
-releases="$(gh api "repos/${repo}/releases?per_page=5")"
+releases="$(gh api "repos/${repo}/releases?per_page=100" | jq '[.[] | select(.draft != true)][:5]')"
 count="$(jq 'length' <<<"$releases")"
 for i in $(seq 0 $((count - 1))); do
   [ "$i" -ge 0 ] || continue
@@ -26,8 +29,11 @@ for i in $(seq 0 $((count - 1))); do
   title="$(jq -r ".[$i].name // empty" <<<"$releases")"
   summary="$(jq -r ".[$i].body // empty" <<<"$releases")"
   echo "-- release ${tag}"
-  "$bin" upstream broadcast --repo "$repo" --event release \
+  if ! "$bin" upstream broadcast --repo "$repo" --event release \
     --tag "$tag" --url "$url" --title "$title" --summary "$summary" \
-    --json "${args[@]}"
+    --json "${args[@]}"; then
+    status=1
+  fi
 done
 echo "reconcile: complete (dry-run=${dry_run})"
+exit "$status"
