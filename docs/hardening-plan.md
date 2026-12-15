@@ -55,6 +55,8 @@ generators create a new `*-<run_id>` branch/PR every run.
   (matching feature/harden); add `actions: write` to docs job permissions.
 - [x] Extend issue-fix and pr-review merge waits to ~10 minutes for required
   checks; issue-fix dispatches `pr-review` as a fallback when it cannot merge.
+- [x] pr-review fix pushes use the repo-scoped App token (with fallback
+  warning), so the follow-up commit's checks run without approval.
 - [x] Reuse stable generator branches (`opencode/feature`, `opencode/harden`,
   `opencode/docs`).
 - [x] Add a scheduled janitor for stale/conflicting automation PRs.
@@ -75,8 +77,9 @@ caller variables drift across repos.
   only for the personal site.
 - [x] Request explicit `permission-*` scopes and `repositories:` on every
   `create-github-app-token`; set `OPENCODE_UPSTREAM_REPOS` on every org repo.
-- [ ] Protect `production` environment to `main`/`v*`; keep `pr-review`
-  branch-appropriate; document OIDC/App rotation and break-glass.
+- [x] Protect `production` environment to `main`/`v*`; keep `pr-review`
+  branch-appropriate; document OIDC/App rotation and break-glass in
+  `docs/runbook.md`.
 - [x] Add a caller/config drift check (vars + workflow inputs) to CI and the
   central health report (static token-scope guard + caller workflow audit;
   variable audit uses optional `OPENCODE_HEALTH_VARS_TOKEN`).
@@ -141,11 +144,13 @@ multi-page comments, and poll 403; budget lock prevents concurrent overspend.
 ## 8. Operations and runbooks
 
 **Plan**
-- [ ] Document kill switch, OIDC/App key rotation, App ownership recovery,
-  bad-reusable rollback, and branch/environment protection checks.
-- [ ] Periodic game-day/canary: OIDC exchange, App mint, upstream notify,
-  broadcast dry-run, and PR review smoke test in a scratch issue/PR.
-- [ ] Refresh stale docs (architecture credential claims, example pins, App
+- [x] Document kill switch, OIDC/App key rotation, App ownership recovery,
+  bad-reusable rollback, and branch/environment protection checks
+  (`docs/runbook.md`).
+- [x] Periodic game-day/canary: OIDC exchange, App mint, upstream doctor and
+  broadcast dry-run in the weekly spend-free `opencode-canary.yml`; notify and
+  PR review smoke tests documented as manual game-day steps in `docs/runbook.md`.
+- [x] Refresh stale docs (architecture credential claims, example pins, App
   permission comments).
 
 **Acceptance:** runbook links verified from README/docs; scheduled canary

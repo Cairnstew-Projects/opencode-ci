@@ -271,11 +271,31 @@ jobs:
         if: steps.review.outputs.exit_code == '0' && inputs.checks != ''
         run: ${{ inputs.checks }}
 
+      - name: Mint push token
+        id: app_push
+        # A GITHUB_TOKEN push parks the new commit's workflow runs in the
+        # approval queue. Use an installation token scoped to this repo so the
+        # PR's checks run automatically after the review fix commit.
+        if: steps.changes.outputs.changed == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Note push token fallback
+        if: steps.changes.outputs.changed == 'true' && steps.app_push.outputs.token == ''
+        run: echo "::warning title=App token unavailable::Falling back to GITHUB_TOKEN; the review-fix commit's checks may wait for approval."
+
       - name: Commit and push fixes
         id: commit
         if: steps.changes.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app_push.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name "opencode-ci[bot]"
@@ -293,7 +313,7 @@ jobs:
           steps.verdict.outputs.verdict == 'approve' &&
           (vars.OPENCODE_PR_AUTOMERGE == '' || vars.OPENCODE_PR_AUTOMERGE == 'true')
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app_push.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           state="$(gh pr view "$PR" --json state --jq '.state')"
