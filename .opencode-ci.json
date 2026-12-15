@@ -15,6 +15,9 @@
       {
         "repo": "Cairnstew/ticker-ml",
         "template": "implement"
+      },
+      {
+        "repo": "Cairnstew/researcher-python"
       }
     ]
   },
