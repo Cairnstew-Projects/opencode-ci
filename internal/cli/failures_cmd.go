@@ -16,7 +16,7 @@ import (
 
 func (a *app) cmdFailures(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprint(a.stderr, "opencode-ci failures: want list|file\n")
+		fmt.Fprint(a.stderr, "opencode-ci failures: want list|file|repair\n")
 		return 2
 	}
 	switch args[0] {
@@ -24,10 +24,13 @@ func (a *app) cmdFailures(args []string) int {
 		return a.cmdFailuresList(args[1:])
 	case "file":
 		return a.cmdFailuresFile(args[1:])
+	case "repair":
+		return a.cmdFailuresRepair(args[1:])
 	case "help", "-h", "--help":
 		fmt.Fprint(a.stdout, `Usage:
   opencode-ci failures list [--repo OWNER/NAME] [--since 24h] [--json] [--out FILE] [--jobs=false]
   opencode-ci failures file [--repo OWNER/NAME] [--since 24h] [--dry-run] [--no-close] [--json]
+  opencode-ci failures repair [--repo OWNER/NAME] [--workflow opencode-ci.yml] [--max-attempts 2] [--dry-run] [--json]
 `)
 		return 0
 	default:

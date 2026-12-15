@@ -5,8 +5,8 @@ anyone reads the Actions tab, and a workflow that fails only on `schedule` is
 easy to miss entirely.
 
 `opencode-ci failures` turns the last window of failed Actions runs into a
-deterministic digest and, optionally, into deduplicated issues. It is two
-commands because the read and the write deserve separate trust:
+deterministic digest and, optionally, into deduplicated issues. It separates
+the read, the issue write, and the opt-in repair dispatch:
 
 ```bash
 # Read-only: print the digest, or write it for a prompt.
@@ -14,10 +14,14 @@ opencode-ci failures list --since 24h --out "$RUNNER_TEMP/failures.md"
 
 # Write: one issue per failing workflow group.
 opencode-ci failures file --since 24h
+
+# Opt-in: dispatch at most one bounded repair per repository per day.
+opencode-ci failures repair --dry-run
 ```
 
-Both need `GH_TOKEN` or `GITHUB_TOKEN` with `actions: read` (to list runs and
-jobs) and, for `file`, `issues: write`.
+`list`/`file` need `GH_TOKEN` or `GITHUB_TOKEN` with `actions: read` (to list
+runs and jobs) and, for `file`, `issues: write`. `repair` additionally needs
+`actions: write` to dispatch `opencode-ci.yml` with `task=issue-fix`.
 
 ## What counts as a failure
 
@@ -90,8 +94,13 @@ gh label create needs-human --color FBCA04 --description "Automation has stopped
 A workflow that files issues about failed workflows can observe its own output
 and spin. Every guard below exists because of that:
 
-- **The sweep never dispatches or re-runs anything.** It reads runs and jobs and
-  writes issues. It cannot restart the thing that failed.
+- **The sweep itself never dispatches or re-runs anything.** It reads runs and
+  jobs and writes issues. The separate `failures repair` command is opt-in
+  (`OPENCODE_FAILURE_REPAIR=true`) and bounded: one dispatch per repository per
+  day, one per latest failed run id, a `needs-human` escalation at the attempt
+  cap, and automation workflows (`opencode-failures.yml`, `opencode-ci.yml`)
+  are always skipped. Its attempt markers are bot-only, so a human comment
+  cannot suppress or forge a repair.
 - **The sweep always ignores its own workflow.** `failures.Collect` excludes the
   workflow named by `GITHUB_WORKFLOW_REF`/`GITHUB_WORKFLOW` in addition to
   `failures.excludeWorkflows`. A broken sweep stays a red Actions run; it does
@@ -133,7 +142,9 @@ automatically**:
 - A fixer that edits the workflow which triggers it can disable its own guard,
   loop, or silently stop reporting.
 - The `ci-review` prompt is instructed to mark such a group
-  `Self-referential: yes` and stop rather than edit the sweep.
+  `Self-referential: yes` and stop rather than edit the sweep. The review
+  response is posted as a comment on the newest open `ci-failure` issue when
+  one exists, and falls back to the step summary otherwise.
 - Fix the workflow by hand, or dispatch a manual review run, and re-run the
   sweep afterwards.
 
@@ -141,6 +152,23 @@ For application/test failures the prompt can propose (or, with `agent: build`,
 make) the smallest fix. For workflow and credential failures, prefer a
 human-reviewed pull request. The example workflow passes `agent: plan`, so its
 opt-in triage is read-only until you remove that override.
+
+## Bounded repair dispatch
+
+`failures repair` consumes sweep-owned issues only after a human sets the
+repository variable `OPENCODE_FAILURE_REPAIR=true`. It never edits files itself;
+it dispatches the caller workflow with `task=issue-fix`, `issue-number=<n>`,
+and `mode=fix`, and the issue workflow's protected-path restore still reverts
+any change to `.github/`, `.opencode-ci.json`, `prompts/`, or `opencode.json`
+before a commit.
+
+| Guard | Behaviour |
+|---|---|
+| Daily cap | At most one dispatch per repository per UTC day. |
+| Run dedupe | Each failed run id is attempted at most once per issue. |
+| Attempt cap | After `--max-attempts` (default 2) on a new failed run, add `needs-human` and stop. |
+| Skip list | `needs-human` issues and `opencode-failures.yml`/`opencode-ci.yml` are never dispatched. |
+| Markers | Attempts are recorded only from bot comments (`<!-- opencode-ci:repair ... -->`). |
 
 ## Configuration
 
@@ -216,6 +244,8 @@ prompt over the digest, gated first so a tight budget turns it into a no-op.
 `failures list` writes `found`, `truncated`, and `repo`.
 `failures file` writes `found`, `created`, `updated`, `escalated`, `closed`,
 `skipped`, `dry_run`, and `truncated`.
+`failures repair` writes `open`, `selected`, `dispatched`, `escalated`,
+`attempt`, `issue`, `skipped`, and `dry_run`.
 
 Both exit `0` on success (including "no failures" and a completed dry run).
 Configuration/usage errors exit `2`, a missing token `3`, and API failures use

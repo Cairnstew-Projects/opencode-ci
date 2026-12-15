@@ -434,13 +434,14 @@ jobs:
     if: needs.plan.outputs.run_failures == 'true'
     permissions:
       contents: read
-      actions: read
+      actions: write
       issues: write
       id-token: write
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-failures.yml@main
     secrets: inherit
     with:
       triage: ${{ github.event_name == 'workflow_dispatch' && inputs.task != 'failures' || github.event_name != 'workflow_dispatch' }}
+      repair: ${{ vars.OPENCODE_FAILURE_REPAIR == 'true' }}
       template: ${{ inputs.ci-review-template }}
       prompt-dir: ${{ inputs.prompt-dir }}
       oidc-client-id: ${{ inputs.oidc-client-id }}
