@@ -21,7 +21,7 @@ name: opencode issue triage + fix
 #     to OPENCODE_CI_PR_TOKEN, then GITHUB_TOKEN. Nothing merges unattended.
 #
 # Auth: OIDC via the `production` environment credential
-# (client id sk_8bb5b7cb-f772-4b85-a24a-d114974e9084).
+# (client id sk_f59bb5b6-8a53-4604-86f1-79016403ee75).
 
 on:
   workflow_call:
@@ -37,7 +37,7 @@ on:
         default: prompts
       oidc-client-id:
         type: string
-        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+        default: sk_f59bb5b6-8a53-4604-86f1-79016403ee75
       pr-oidc-client-id:
         type: string
         default: ""

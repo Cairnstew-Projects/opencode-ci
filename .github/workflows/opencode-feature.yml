@@ -7,7 +7,7 @@ name: opencode feature
 # Cadence: a daily cron (22:17 UTC); the usage gate below still applies.
 #
 # Auth: OIDC via the `production` environment credential
-# (client id sk_8bb5b7cb-f772-4b85-a24a-d114974e9084).
+# (client id sk_f59bb5b6-8a53-4604-86f1-79016403ee75).
 #
 # Safety:
 #   * usage gate before any paid step;
@@ -42,7 +42,7 @@ on:
           README.md
       oidc-client-id:
         type: string
-        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+        default: sk_f59bb5b6-8a53-4604-86f1-79016403ee75
       pr-oidc-client-id:
         type: string
         default: ""
