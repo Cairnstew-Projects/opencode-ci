@@ -18,7 +18,7 @@ const maxSpecBytes = 32 * 1024
 
 func (a *app) cmdUpstream(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprint(a.stderr, "opencode-ci upstream: want file|init|status|poll|sweep|doctor\n")
+		fmt.Fprint(a.stderr, "opencode-ci upstream: want file|init|status|poll|notify|sweep|doctor\n")
 		return 2
 	}
 	switch args[0] {
@@ -30,6 +30,8 @@ func (a *app) cmdUpstream(args []string) int {
 		return a.cmdUpstreamStatus(args[1:])
 	case "poll":
 		return a.cmdUpstreamPoll(args[1:])
+	case "notify":
+		return a.cmdUpstreamNotify(args[1:])
 	case "doctor":
 		return a.cmdUpstreamDoctor(args[1:])
 	case "sweep":
@@ -40,6 +42,7 @@ func (a *app) cmdUpstream(args []string) int {
   opencode-ci upstream init   [--repo OWNER/NAME]
   opencode-ci upstream status --issue N [--json]
   opencode-ci upstream poll   [--dry-run] [--json]
+  opencode-ci upstream notify [--repo OWNER/NAME] [--issue N] [--dry-run] [--json]
   opencode-ci upstream sweep  [--owner O] [--repo OWNER/NAME]... [--dry-run] [--json]
   opencode-ci upstream doctor [--json]
 `)
@@ -183,7 +186,10 @@ func (a *app) cmdUpstreamFile(args []string) int {
 		SourceAPI:   sourceAPI,
 		// Filing acts with a cross-repository token on a comment the source
 		// repository wrote; only a bot-authored one may drive a write.
-		TrustedTracking: runMode == "file",
+		TrustedTracking:  runMode == "file",
+		DispatchWorkflow: cfg.Upstream.Poll.Workflow,
+		DispatchRef:      cfg.Upstream.Poll.Ref,
+		DispatchMode:     cfg.Upstream.Poll.Mode,
 	})
 	if err != nil {
 		a.gh.Annotate("error", "upstream filing failed", err.Error())
@@ -467,16 +473,19 @@ func (a *app) cmdUpstreamSweep(args []string) int {
 
 	client := github.NewClient(token)
 	res, err := upstream.Sweep(context.Background(), upstream.SweepOptions{
-		Owner:       scanOwner,
-		Repos:       repos,
-		Label:       *label,
-		MaxIssues:   *maxIssues,
-		MaxPerRun:   cfg.Upstream.MaxPerRun,
-		MaxPerDay:   cfg.Upstream.MaxPerDay,
-		MaxRestarts: cfg.Upstream.MaxRestarts,
-		DryRun:      *dryRun,
-		Search:      client,
-		API:         client,
+		Owner:            scanOwner,
+		Repos:            repos,
+		Label:            *label,
+		MaxIssues:        *maxIssues,
+		MaxPerRun:        cfg.Upstream.MaxPerRun,
+		MaxPerDay:        cfg.Upstream.MaxPerDay,
+		MaxRestarts:      cfg.Upstream.MaxRestarts,
+		DryRun:           *dryRun,
+		Search:           client,
+		API:              client,
+		DispatchWorkflow: cfg.Upstream.Poll.Workflow,
+		DispatchRef:      cfg.Upstream.Poll.Ref,
+		DispatchMode:     cfg.Upstream.Poll.Mode,
 		Policy: upstream.Policy{
 			Owners:   cfg.Upstream.Owners,
 			Repos:    cfg.Upstream.Repos,
@@ -623,6 +632,135 @@ func (a *app) cmdUpstreamPoll(args []string) int {
 	} else {
 		fmt.Fprintf(a.stdout, "upstream poll: pending=%d resolved=%d wontfix=%d needs-human=%d restarted=%d\n",
 			res.Pending, res.Resolved, res.Wontfix, res.NeedsHuman, res.Restarted)
+	}
+	if len(res.Errors) > 0 {
+		return 1
+	}
+	return 0
+}
+
+// cmdUpstreamNotify applies a closed upstream issue's outcome to every
+// downstream source issue recorded in its dependents comment. It is the
+// event-driven counterpart to `upstream poll`.
+func (a *app) cmdUpstreamNotify(args []string) int {
+	fs := newFlagSet("upstream notify", a.stderr)
+	configPath := fs.String("config", "", "config file path")
+	repo := fs.String("repo", "", "upstream repository (default: GITHUB_REPOSITORY)")
+	issue := fs.Int("issue", 0, "upstream issue number (default: GITHUB_EVENT_PATH)")
+	tokenEnv := fs.String("token-env", "UPSTREAM_TOKEN", "env var holding the App installation token")
+	dispatchWorkflow := fs.String("dispatch-workflow", "", "fallback workflow file to dispatch")
+	dispatchRef := fs.String("dispatch-ref", "", "fallback ref to dispatch")
+	dispatchMode := fs.String("dispatch-mode", "", "fallback mode input for the restarted run")
+	dryRun := fs.Bool("dry-run", false, "report only; write nothing and dispatch nothing")
+	asJSON := fs.Bool("json", false, "print JSON")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	cfg, err := a.loadConfig(*configPath)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci upstream notify: %v\n", err)
+		return 1
+	}
+	upstreamRepo := *repo
+	if upstreamRepo == "" {
+		upstreamRepo = os.Getenv("GITHUB_REPOSITORY")
+	}
+	upstreamIssue := *issue
+	if upstreamIssue == 0 {
+		upstreamIssue = issueFromEvent()
+	}
+	if upstreamRepo == "" || upstreamIssue <= 0 {
+		fmt.Fprintln(a.stderr, "opencode-ci upstream notify: upstream repository and issue are required")
+		return 2
+	}
+	localToken, downstreamToken, fellBack := pollTokens(os.Getenv(*tokenEnv))
+	if localToken == "" {
+		fmt.Fprintf(a.stderr, "opencode-ci upstream notify: GH_TOKEN and %s are required\n", *tokenEnv)
+		return 3
+	}
+	if fellBack {
+		a.log.Warn("no App token; notifying with GITHUB_TOKEN (same-repository downstream writes only)",
+			"token_env", *tokenEnv)
+	}
+	a.gh.Mask(localToken)
+	a.gh.Mask(downstreamToken)
+
+	sourceClient := github.NewClient(downstreamToken)
+	dispatch := func(ctx context.Context, source upstream.Source, link upstream.TrackedLink, state string, dep upstream.Dependent) error {
+		workflow := dep.Workflow
+		if workflow == "" {
+			workflow = *dispatchWorkflow
+		}
+		if workflow == "" {
+			workflow = cfg.Upstream.Poll.Workflow
+		}
+		if workflow == "" {
+			workflow = "opencode-ci.yml"
+		}
+		ref := dep.Ref
+		if ref == "" {
+			ref = *dispatchRef
+		}
+		if ref == "" {
+			ref = cfg.Upstream.Poll.Ref
+		}
+		mode := dep.Mode
+		if mode == "" {
+			mode = *dispatchMode
+		}
+		if mode == "" {
+			mode = cfg.Upstream.Poll.Mode
+		}
+		if mode == "" {
+			mode = "fix"
+		}
+		return sourceClient.DispatchWorkflow(ctx, source.Repo, workflow, ref, map[string]string{
+			"task":         "issue-fix",
+			"issue-number": strconv.Itoa(source.Issue),
+			"mode":         mode,
+			"upstream":     state + ":" + link.Repository(),
+		})
+	}
+	res, err := upstream.Notify(context.Background(), upstream.NotifyOptions{
+		UpstreamRepo:  upstreamRepo,
+		UpstreamIssue: upstreamIssue,
+		MaxRestarts:   cfg.Upstream.MaxRestarts,
+		DryRun:        *dryRun,
+		UpstreamAPI:   github.NewClient(localToken),
+		SourceAPI:     sourceClient,
+		Dispatch:      dispatch,
+	})
+	if err != nil {
+		a.gh.Annotate("error", "upstream notify failed", err.Error())
+		fmt.Fprintf(a.stderr, "opencode-ci upstream notify: %v\n", err)
+		return errorExit(err)
+	}
+	_ = a.gh.SetOutputs(map[string]string{
+		"state":       res.State,
+		"dependents":  fmt.Sprint(res.Dependents),
+		"resolved":    fmt.Sprint(res.Resolved),
+		"wontfix":     fmt.Sprint(res.Wontfix),
+		"needs_human": fmt.Sprint(res.NeedsHuman),
+		"restarted":   fmt.Sprint(res.Restarted),
+		"skipped":     fmt.Sprint(res.Skipped),
+		"dry_run":     fmt.Sprint(*dryRun),
+	})
+	for _, e := range res.Errors {
+		a.gh.Annotate("warning", "upstream notify", e)
+		fmt.Fprintf(a.stderr, "opencode-ci upstream notify: %s\n", e)
+	}
+	_ = a.gh.AppendSummary(fmt.Sprintf("### Upstream notify\n\n- state: %s\n- dependents: %d\n- resolved: %d\n- wontfix: %d\n- needs-human: %d\n- restarted: %d\n",
+		res.State, res.Dependents, res.Resolved, res.Wontfix, res.NeedsHuman, res.Restarted))
+	if *asJSON {
+		out, _ := json.MarshalIndent(res, "", "  ")
+		fmt.Fprintln(a.stdout, string(out))
+	} else {
+		state := res.State
+		if state == "" {
+			state = "noop"
+		}
+		fmt.Fprintf(a.stdout, "upstream notify: state=%s dependents=%d resolved=%d wontfix=%d needs-human=%d restarted=%d skipped=%d\n",
+			state, res.Dependents, res.Resolved, res.Wontfix, res.NeedsHuman, res.Restarted, res.Skipped)
 	}
 	if len(res.Errors) > 0 {
 		return 1

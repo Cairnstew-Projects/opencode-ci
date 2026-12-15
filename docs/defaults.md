@@ -6,14 +6,14 @@ workflow:
 
 ```yaml
 on:
-  issues: { types: [opened, reopened, labeled] }
+  issues: { types: [opened, reopened, labeled, closed] }
   pull_request: { types: [opened, synchronize, reopened, ready_for_review] }
   push: { branches: [main] }
   schedule:
     - cron: "23 19 * * *"   # daily
     - cron: "13,43 * * * *" # watcher
   workflow_dispatch:
-    inputs: { task: { type: choice, options: [gate, issue-fix, triage, pr-review, review, implement, harden, docs, failures, ci-review, fix-ci, upstream-watch, upstream-sweep], default: gate } }
+    inputs: { task: { type: choice, options: [gate, issue-fix, triage, pr-review, review, implement, harden, docs, failures, ci-review, fix-ci, upstream-watch, upstream-notify, upstream-sweep], default: gate } }
 
 permissions:
   contents: write
@@ -53,12 +53,13 @@ live in opencode-ci.
 |---|---|
 | `issues` opened/reopened | `issue-fix` in `review` mode (read-only triage); `OPENCODE_ISSUE_AUTOFIX=true` selects `fix` |
 | `issues` labeled `opencode-fix` | `issue-fix` in `fix` mode |
+| `issues` closed | upstream notifier (`upstream-notify`): apply the closed upstream issue's outcome to downstream dependents; never `issue-fix` |
 | `pull_request` | `pr-review-fix` (same-repo, non-draft PRs; reviews, fixes, merges when clean) |
 | `schedule` = `daily-cron` | `implement` (if enabled), `harden`→`verify` (every other day or per cadence), `docs` (weekly, `docs-day`), `failures` sweep + `ci-review` (budget-gated) |
 | `schedule` = `watch-cron` | upstream watcher |
 | `schedule` = `sweep-cron` | `upstream sweep` only when `enable-sweep: true` (control repository only; requires the App token) |
 | `push` to main | `gate` when `enable-gate-on-push: true` (budget check, no model spend) |
-| `workflow_dispatch` | any task: `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `failures`, `ci-review`, `fix-ci`, `upstream-watch`, `upstream-sweep`, `gate` |
+| `workflow_dispatch` | any task: `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `failures`, `ci-review`, `fix-ci`, `upstream-watch`, `upstream-notify`, `upstream-sweep`, `gate` |
 
 The plan job reads `github.event.schedule` and compares it with the
 `daily-cron`/`watch-cron`/`sweep-cron` inputs, so the crons are routed
@@ -70,7 +71,8 @@ every-other-day cadence; `docs` runs on `docs-day` (weekly by default).
 
 - **Enable/disable a feature**: the `enable-*` inputs (`enable-issue`,
   `enable-pr-review`, `enable-implement`, `enable-harden`, `enable-docs`,
-  `enable-failures`, `enable-watch`, `enable-sweep`, `enable-gate-on-push`).
+  `enable-failures`, `enable-watch`, `enable-notify`, `enable-sweep`,
+  `enable-gate-on-push`).
   `enable-sweep` requires the control repository's App token and is off by
   default; callers without it leave it `false` and omit `sweep-cron`.
 - **Override a template**: pass a name to `*-template` (for example

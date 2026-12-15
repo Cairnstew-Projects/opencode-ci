@@ -85,7 +85,7 @@ func (f *fakeAPI) ListComments(_ context.Context, repo string, number, _ int) ([
 
 func (f *fakeAPI) CreateComment(_ context.Context, repo string, number int, body string) (*github.Comment, error) {
 	f.nextComment++
-	c := github.Comment{ID: f.nextComment, Body: body}
+	c := github.Comment{ID: f.nextComment, Body: body, User: github.User{Login: "github-actions[bot]", Type: "Bot"}}
 	k := issueKey(repo, number)
 	f.comments[k] = append(f.comments[k], c)
 	return &c, nil

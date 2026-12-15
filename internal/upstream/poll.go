@@ -3,7 +3,6 @@ package upstream
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -141,56 +140,13 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 			resolvedLinks = append(resolvedLinks, *l)
 		}
 
-		if changed && !opts.DryRun {
-			body := RenderTracking(tr, Source{Repo: opts.SourceRepo, Issue: issue.Number}, "https://github.com/Cairnstew-Projects/opencode-ci")
-			if _, uerr := opts.SourceAPI.UpdateComment(ctx, opts.SourceRepo, comment.ID, body); uerr != nil {
-				res.Errors = append(res.Errors, fmt.Sprintf("#%d tracking comment: %v", issue.Number, uerr))
-			}
-			if serr := SyncLabels(ctx, opts.SourceAPI, Source{Repo: opts.SourceRepo, Issue: issue.Number}, tr); serr != nil {
-				res.Errors = append(res.Errors, fmt.Sprintf("#%d labels: %v", issue.Number, serr))
-			}
-		}
-
-		if needsHuman {
-			res.NeedsHuman++
-		}
-		if len(resolvedLinks) == 0 {
-			continue
-		}
-
-		if tr.Attempts >= tr.MaxRestarts {
-			res.NeedsHuman++
-			res.Errors = append(res.Errors, fmt.Sprintf("#%d: restart cap (%d) reached", issue.Number, tr.MaxRestarts))
-			if !opts.DryRun {
-				_ = opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, issue.Number, []string{LabelNeedsHuman})
-			}
-			continue
-		}
-
-		sort.Slice(resolvedLinks, func(a, b int) bool { return resolvedLinks[a].Key < resolvedLinks[b].Key })
-		link := resolvedLinks[0]
-		if !opts.DryRun {
-			if opts.Dispatch == nil {
-				res.Errors = append(res.Errors, fmt.Sprintf("#%d: no dispatch function configured", issue.Number))
-				continue
-			}
-			// Persist the attempt before dispatching so a failed comment write
-			// cannot cause a second dispatch on the next pass.
-			tr.Attempts++
-			body := RenderTracking(tr, Source{Repo: opts.SourceRepo, Issue: issue.Number}, "https://github.com/Cairnstew-Projects/opencode-ci")
-			if _, uerr := opts.SourceAPI.UpdateComment(ctx, opts.SourceRepo, comment.ID, body); uerr != nil {
-				res.Errors = append(res.Errors, fmt.Sprintf("#%d tracking comment: %v", issue.Number, uerr))
-				continue
-			}
-			if derr := opts.Dispatch(ctx, Source{Repo: opts.SourceRepo, Issue: issue.Number}, link, link.State); derr != nil {
-				res.Errors = append(res.Errors, fmt.Sprintf("#%d dispatch: %v", issue.Number, derr))
-				continue
-			}
-			text := fmt.Sprintf("<!-- opencode-upstream-event -->\nUpstream `%s` resolved (%s). Restarting this issue with the upstream outcome.",
-				link.Repository(), link.Reason)
-			_, _ = opts.SourceAPI.CreateComment(ctx, opts.SourceRepo, issue.Number, text)
-		}
-		res.Restarted++
+		out := finalizeSource(ctx, tr, comment, resolvedLinks, changed, needsHuman, finalizeOptions{
+			SourceRepo: opts.SourceRepo, SourceIssue: issue.Number, SourceAPI: opts.SourceAPI,
+			Now: opts.Now, DryRun: opts.DryRun, MaxRestarts: opts.MaxRestarts, Dispatch: opts.Dispatch,
+		})
+		res.NeedsHuman += out.NeedsHuman
+		res.Restarted += out.Restarted
+		res.Errors = append(res.Errors, out.Errors...)
 	}
 	return res, nil
 }

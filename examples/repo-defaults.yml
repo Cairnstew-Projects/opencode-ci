@@ -4,7 +4,7 @@ name: opencode ci
 
 on:
   issues:
-    types: [opened, reopened, labeled]
+    types: [opened, reopened, labeled, closed]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
@@ -30,6 +30,7 @@ on:
             ci-review,
             fix-ci,
             upstream-watch,
+            upstream-notify,
             gate,
           ]
         default: gate
