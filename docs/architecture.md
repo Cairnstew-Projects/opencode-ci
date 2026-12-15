@@ -155,8 +155,11 @@ run fails, the next sweep files an issue about the sweep. The sweep is therefore
 read-plus-issue-writes only. It never dispatches or re-runs a workflow, it always
 excludes the workflow it runs inside (`GITHUB_WORKFLOW_REF`), it caps comments
 per issue and labels `needs-human`, collapses a mass failure to one digest issue,
-and never closes an issue from a truncated run listing. The same reasoning is why
-`ci-review` reports a self-referential failure instead of editing the sweep.
+and never closes an issue from a truncated run listing. Repair dispatch is a
+separate opt-in command (`failures repair`, variable `OPENCODE_FAILURE_REPAIR`)
+with one attempt per repo per day, latest-run dedupe, automation-workflow skip,
+bot-only markers, and a `needs-human` cap. The same reasoning is why `ci-review`
+reports a self-referential failure instead of editing the sweep.
 
 **Artifacts are first-class.** The prompt, raw events, stderr, response, gate
 decision and usage snapshots are written per run. Debugging an autonomous run

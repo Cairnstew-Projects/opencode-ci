@@ -43,7 +43,7 @@
 #   gate the merge. Keep `OPENCODE_ISSUE_AUTOMERGE=false` on a protected
 #   `main`, or push and merge with a GitHub App token or fine-grained PAT so the
 #   normal checks run first.
-# - Pinned to `v0.5.0`, the first release that ships `issue-fix`.
+# - Pinned to `v0.7.2` for reproducible example workflows.
 # - Artifacts live in `$RUNNER_TEMP`, so `git add` cannot commit them.
 # - The job takes the union of write permissions because review and fix share a
 #   job. Split them into separate jobs if review must never hold
@@ -168,7 +168,7 @@ jobs:
 
       - name: Check usage budget
         id: gate
-        uses: Cairnstew-Projects/opencode-ci@v0.5.0
+        uses: Cairnstew-Projects/opencode-ci@v0.7.2
         with:
           command: gate
           oidc: true
@@ -177,7 +177,7 @@ jobs:
       - name: Triage and fix
         id: run
         if: steps.gate.outputs.should_run == 'true'
-        uses: Cairnstew-Projects/opencode-ci@v0.5.0
+        uses: Cairnstew-Projects/opencode-ci@v0.7.2
         with:
           command: run
           prompt-template: issue-fix
@@ -229,7 +229,7 @@ jobs:
       - name: Publish upstream findings
         id: upstream
         if: steps.run.outputs.exit_code == '0'
-        uses: Cairnstew-Projects/opencode-ci/upstream@v0.6.1
+        uses: Cairnstew-Projects/opencode-ci/upstream@v0.7.2
         # A filing failure must not discard a local fix; the annotation and the
         # source tracking comment still record what happened.
         continue-on-error: true
