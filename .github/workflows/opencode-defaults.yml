@@ -94,7 +94,7 @@ on:
       # Repo preparation and validation, run around every model job.
       oidc-client-id:
         type: string
-        default: sk_faaca3bf-b514-453b-adcf-f81146963936
+        default: sk_f59bb5b6-8a53-4604-86f1-79016403ee75
       pr-oidc-client-id:
         type: string
         default: ""

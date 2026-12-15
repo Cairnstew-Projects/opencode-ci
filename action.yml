@@ -73,7 +73,7 @@ inputs:
   oidc-client-id:
     description: "OpenCode OAuth client id used for the token exchange."
     required: false
-    default: "sk_faaca3bf-b514-453b-adcf-f81146963936"
+    default: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"
   oidc-audience:
     description: "OIDC audience for the exchange."
     required: false
