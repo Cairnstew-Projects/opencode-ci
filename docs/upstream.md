@@ -10,8 +10,10 @@ Hard rules:
 - Writes are **owner-only**. The GitHub App is installed on `@Cairnstew-Projects`
   repositories; anything else is recorded as a proposal on the source issue and
   never filed.
-- **No webhooks.** A scheduled watcher polls the upstream issues. No receiver or
-  public endpoint is required.
+- **No webhooks or public receivers.** Owner-controlled upstream repositories
+  notify on `issues: closed` through a workflow in the repository that owns the
+  issue. The scheduled watcher remains the fallback for third-party upstreams
+  and a reconciliation net.
 - The model never calls GitHub. It writes `upstream.json`; deterministic Go code
   validates, deduplicates, redacts, and files.
 
@@ -24,10 +26,16 @@ issue-fix run
              ├─ propose: one comment on the source issue
              └─ file: create/update upstream issue
                       + tracking comment + upstream:pending
-                         └─ scheduled upstream poll
-                              ├─ resolved → dispatch issue-fix again
-                              ├─ not planned → upstream:wontfix
-                              └─ transferred → follow and keep watching
+   upstream issue closed (issues event in the upstream repo)
+      └─ upstream notify
+           ├─ read the dependents comment
+           └─ update each downstream source issue
+                ├─ resolved → label, comment, dispatch issue-fix again
+                └─ not planned → upstream:wontfix (no dispatch)
+   scheduled upstream poll (fallback/reconcile)
+      ├─ resolved → dispatch issue-fix again
+      ├─ not planned → upstream:wontfix
+      └─ transferred → follow and keep watching
 ```
 
 ## Fresh-project setup
@@ -68,8 +76,9 @@ storing it. The repository `.gitignore` should contain `/.secrets/` and
 ### 3. Add the workflow
 
 With the defaults caller, copy [`examples/repo-defaults.yml`](../examples/repo-defaults.yml)
-to `.github/workflows/opencode-ci.yml`; it includes `issue-fix` and the watcher
-through `enable-issue` and `enable-watch`.
+to `.github/workflows/opencode-ci.yml`; it includes `issue-fix`, the watcher,
+and the event-driven notifier through `enable-issue`, `enable-watch`, and
+`enable-notify`. The caller's `issues:` trigger must include `closed`.
 
 For a standalone setup, copy [`examples/issue-fix.yml`](../examples/issue-fix.yml)
 into the repository. For the watcher, use the reusable workflow instead of
@@ -113,6 +122,23 @@ Credentials are optional:
 `opencode-ci upstream poll` falls back to the source token when no App token is
 present, logging a warning; the workflow mints the App token only when
 `OPENCODE_CI_APP_ID` is set.
+
+The event-driven notifier is the reusable `upstream-notify.yml`. A repository
+that owns upstream issues calls it on `issues: [closed]` (the defaults caller
+does this automatically) or manually:
+
+```yaml
+permissions: {contents: read, issues: write, actions: write}
+jobs:
+  notify:
+    if: github.event_name == 'workflow_dispatch' || github.event.action == 'closed'
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-notify.yml@main
+    secrets: inherit
+```
+
+It uses the same optional App credential as the watcher. The local token reads
+the closed upstream issue and its dependents comment; the App token performs the
+downstream tracking updates, labels, and restart dispatches.
 
 ### 4. Configure
 
@@ -191,6 +217,7 @@ Expected time: under ten minutes, with no source edits.
 opencode-ci upstream file    --spec PATH --issue N [--mode propose|file]
 opencode-ci upstream sweep   [--owner O] [--repo OWNER/NAME]... [--dry-run] [--json]
 opencode-ci upstream poll    [--label upstream:pending] [--dry-run]
+opencode-ci upstream notify  [--repo OWNER/NAME] [--issue N] [--dry-run] [--json]
 opencode-ci upstream status  --issue N [--json]
 opencode-ci upstream init    [--repo OWNER/NAME] [--dry-run]
 opencode-ci upstream doctor  [--json]
@@ -205,11 +232,24 @@ comments on the upstream issue. Without an App token it reuses `GITHUB_TOKEN`
 (reads public upstream issues, dispatches in this repository) and logs a
 warning; pass `--token-env` to read a different variable.
 
+`notify` is the event-driven path for an owner-controlled upstream issue. The
+local token (`GH_TOKEN`/`GITHUB_TOKEN`) reads the upstream issue and its
+dependents comment; `UPSTREAM_TOKEN` (the App token) updates downstream tracking
+comments and labels and dispatches the restart. It is a no-op while the upstream
+issue is open, ignores missing or human-authored dependents comments, and
+persists the attempt counter before dispatch so replayed events are idempotent.
+
 ## Where state lives
 
 One tracking comment per source issue (`<!-- opencode-upstream-links -->`)
 contains a JSON block: link states, attempt count, and the restart cap. Labels
-make enumeration cheap. There is no committed ledger and no database.
+make enumeration cheap.
+
+Each filed or adopted upstream issue carries one reverse-index comment
+(`<!-- opencode-upstream-dependents -->`) listing the downstream source
+repositories waiting on it, their dispatch defaults (`workflow`, `ref`,
+`mode`), and the same JSON block. Both comments are read bot-only where a
+cross-repository token acts. There is no committed ledger and no database.
 
 Upstream state transitions:
 
@@ -236,8 +276,10 @@ finished.
 - `sensitive: true` (or a credential/CVE-shaped report) is never filed.
 - `UPSTREAM_TOKEN` is step-scoped; it is never written to `GITHUB_ENV`, an
   artifact, or the step summary.
-- Upstream issues are filed once and never edited by the poller. Updates happen
-  only when the same source issue reports materially new evidence.
+- Upstream issues are filed once and never edited by the poller or notifier.
+  Updates happen only when the same source issue reports materially new
+  evidence; the notifier only writes downstream source comments, labels, and
+  workflow dispatches.
 
 ## Troubleshooting
 

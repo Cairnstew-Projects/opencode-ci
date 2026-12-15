@@ -192,3 +192,68 @@ func TestUpstreamSweepHonoursMaxLinksPerIssue(t *testing.T) {
 		t.Fatalf("maxLinksPerIssue not applied: %s", stderr)
 	}
 }
+
+func TestUpstreamNotifyEndToEnd(t *testing.T) {
+	up := "o/up"
+	src := "o/src"
+	depBody := upstream.RenderDependents(upstream.Dependents{Version: 1, Dependents: []upstream.Dependent{{
+		Repo: src, Issue: 1, Key: "upstream-feature",
+		Workflow: "opencode-ci.yml", Mode: "fix",
+	}}}, "")
+	trBody := upstream.RenderTracking(upstream.Tracking{Version: 1, Attempts: 0, MaxRestarts: 3, Links: []upstream.TrackedLink{{
+		Repo: up, Number: 5, Key: "upstream-feature", State: upstream.StatePending,
+	}}}, upstream.Source{Repo: src, Issue: 1}, "")
+
+	var dispatchedInputs map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+up+"/issues/5":
+			_ = json.NewEncoder(w).Encode(map[string]any{"number": 5, "state": "closed", "state_reason": "completed"})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+up+"/issues/5/comments":
+			_ = json.NewEncoder(w).Encode([]github.Comment{{ID: 9, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: depBody}})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+src+"/issues/1/comments":
+			_ = json.NewEncoder(w).Encode([]github.Comment{{ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: trBody}})
+		case r.Method == http.MethodPatch && r.URL.Path == "/repos/"+src+"/issues/comments/1":
+			_ = json.NewEncoder(w).Encode(github.Comment{ID: 1})
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/"+src+"/labels":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/"+src+"/issues/1/labels":
+			_ = json.NewEncoder(w).Encode([]github.Label{})
+		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/labels/"):
+			w.WriteHeader(http.StatusNotFound)
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/"+src+"/issues/1/comments":
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(github.Comment{ID: 2})
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/"+src+"/actions/workflows/opencode-ci.yml/dispatches":
+			var payload struct {
+				Inputs map[string]string `json:"inputs"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&payload)
+			dispatchedInputs = payload.Inputs
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+	t.Setenv("GH_TOKEN", "local-token")
+	t.Setenv("UPSTREAM_TOKEN", "app-token")
+	t.Setenv("GITHUB_REPOSITORY", up)
+	t.Setenv("GITHUB_EVENT_PATH", "")
+
+	var out, errb bytes.Buffer
+	code := Run([]string{"upstream", "notify", "--issue", "5"}, &out, &errb)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "state=resolved dependents=1 resolved=1") || !strings.Contains(out.String(), "restarted=1") {
+		t.Fatalf("unexpected output: %s", out.String())
+	}
+	if dispatchedInputs["upstream"] != "resolved:"+up+"#5" || dispatchedInputs["issue-number"] != "1" || dispatchedInputs["mode"] != "fix" {
+		t.Fatalf("dispatched inputs=%v", dispatchedInputs)
+	}
+}

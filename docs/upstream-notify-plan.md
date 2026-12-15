@@ -1,7 +1,8 @@
 # Event-driven upstream notifications — plan
 
-Status: Phase 1 started (dependents index, `upstream notify`, reusable
-workflow, defaults routing). `docs/upstream.md` is the user guide.
+Status: Phase 1 implemented (dependents index, `upstream notify`, reusable
+workflow, defaults routing); verification in progress. `docs/upstream.md` is
+the user guide.
 
 ## Why
 
@@ -47,15 +48,15 @@ tracking comment). The upstream issue must know who is waiting on it. When
 `upstream file` / `upstream sweep` files or adopts an upstream issue, it also
 upserts one hidden machine comment on that issue:
 
-```
+~~~markdown
 <!-- opencode-upstream-dependents -->
 ### Downstream dependents
-| Repository | Issue | Key | State |
+| Repository | Issue | Key |
 ...
 ```json
 {"v":1,"dependents":[{"repo":"o/src","issue":1,"key":"...","workflow":"opencode-ci.yml","ref":"","mode":"fix","filedAt":"2026-12-15"}]}
 ```
-```
+~~~
 
 - Written and read **bot-only** (`ParseDependentsTrusted`), same trust rule as
   the tracking comment: anybody can comment on a public issue, so a forged
@@ -133,7 +134,7 @@ manual verification. Caller workflows add `closed` to their `issues.types`.
 - [x] `opencode-defaults.yml` routing (`issues: closed`, `enable-notify`,
   `task=upstream-notify`); example/caller trigger update.
 - [x] Docs: plan + `docs/upstream.md` command/flow notes.
-- Verification: unit tests; manual `workflow_dispatch` notify run against a
+- [ ] Verification: unit tests; manual `workflow_dispatch` notify run against a
   test upstream issue; closed-event run on a real owned upstream issue.
 
 ### Phase 2 — reduce polling, harden the loop

@@ -42,6 +42,9 @@ on:
       enable-watch:
         type: boolean
         default: true
+      enable-notify:
+        type: boolean
+        default: true
       enable-sweep:
         type: boolean
         default: false
@@ -169,6 +172,7 @@ jobs:
       run_failures: ${{ steps.p.outputs.run_failures }}
       run_manual: ${{ steps.p.outputs.run_manual }}
       run_watch: ${{ steps.p.outputs.run_watch }}
+      run_notify: ${{ steps.p.outputs.run_notify }}
       run_sweep: ${{ steps.p.outputs.run_sweep }}
       run_gate: ${{ steps.p.outputs.run_gate }}
       manual_task: ${{ steps.p.outputs.manual_task }}
@@ -177,6 +181,7 @@ jobs:
       - id: p
         env:
           EVENT: ${{ github.event_name }}
+          ISSUE_ACTION: ${{ github.event.action }}
           SCHEDULE: ${{ github.event.schedule }}
           TASK: ${{ inputs.task }}
           DAILY_CRON: ${{ inputs.daily-cron }}
@@ -189,6 +194,7 @@ jobs:
           ENABLE_DOCS: ${{ inputs.enable-docs }}
           ENABLE_FAILURES: ${{ inputs.enable-failures }}
           ENABLE_WATCH: ${{ inputs.enable-watch }}
+          ENABLE_NOTIFY: ${{ inputs.enable-notify }}
           ENABLE_SWEEP: ${{ inputs.enable-sweep }}
           ENABLE_GATE: ${{ inputs.enable-gate-on-push }}
           DOCS_CADENCE: ${{ inputs.docs-cadence }}
@@ -204,7 +210,7 @@ jobs:
           fi
 
           run_issue=false
-          if [ "$EVENT" = "issues" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
+          if [ "$EVENT" = "issues" ] && [ "$ISSUE_ACTION" != "closed" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
           if [ "$EVENT" = "workflow_dispatch" ] && { [ "$TASK" = "issue-fix" ] || [ "$TASK" = "triage" ]; } && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
 
           run_pr=false
@@ -248,6 +254,10 @@ jobs:
           if [ "$watch" = "true" ] && [ "$ENABLE_WATCH" = "true" ]; then run_watch=true; fi
           if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-watch" ] && [ "$ENABLE_WATCH" = "true" ]; then run_watch=true; fi
 
+          run_notify=false
+          if [ "$EVENT" = "issues" ] && [ "$ISSUE_ACTION" = "closed" ] && [ "$ENABLE_NOTIFY" = "true" ]; then run_notify=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-notify" ] && [ "$ENABLE_NOTIFY" = "true" ]; then run_notify=true; fi
+
           sweep=false
           if [ "$EVENT" = "schedule" ] && [ -n "$SWEEP_CRON" ] && [ "$SCHEDULE" = "$SWEEP_CRON" ]; then sweep=true; fi
           run_sweep=false
@@ -270,6 +280,7 @@ jobs:
           emit run_manual "$run_manual"
           emit manual_task "$manual_task"
           emit run_watch "$run_watch"
+          emit run_notify "$run_notify"
           emit run_sweep "$run_sweep"
           emit run_gate "$run_gate"
           emit issue_template "$issue_template"
@@ -436,6 +447,18 @@ jobs:
       actions: write
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@main
     secrets: inherit
+
+  notify:
+    needs: plan
+    if: needs.plan.outputs.run_notify == 'true'
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-notify.yml@main
+    secrets: inherit
+    with:
+      issue: ${{ github.event_name == 'issues' && format('{0}', github.event.issue.number) || inputs.issue-number }}
 
   sweep:
     needs: plan

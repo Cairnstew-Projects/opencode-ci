@@ -31,6 +31,10 @@ type SweepOptions struct {
 	Search      Searcher
 	API         API
 	Policy      Policy
+	// Dispatch metadata recorded in upstream dependents comments.
+	DispatchWorkflow string
+	DispatchRef      string
+	DispatchMode     string
 }
 
 // SweepResult reports what a pass did.
@@ -142,17 +146,20 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 		}
 
 		fr, ferr := File(ctx, Spec{Version: 1, Links: links}, FileOptions{
-			Source:          Source{Repo: repo, Issue: issue.Number},
-			Mode:            "file",
-			Policy:          opts.Policy,
-			MaxPerRun:       opts.MaxPerRun,
-			MaxPerDay:       opts.MaxPerDay,
-			MaxRestarts:     opts.MaxRestarts,
-			DryRun:          opts.DryRun,
-			Now:             opts.Now,
-			SourceAPI:       opts.API,
-			Upstream:        opts.API,
-			TrustedTracking: true,
+			Source:           Source{Repo: repo, Issue: issue.Number},
+			Mode:             "file",
+			Policy:           opts.Policy,
+			MaxPerRun:        opts.MaxPerRun,
+			MaxPerDay:        opts.MaxPerDay,
+			MaxRestarts:      opts.MaxRestarts,
+			DryRun:           opts.DryRun,
+			Now:              opts.Now,
+			SourceAPI:        opts.API,
+			Upstream:         opts.API,
+			TrustedTracking:  true,
+			DispatchWorkflow: opts.DispatchWorkflow,
+			DispatchRef:      opts.DispatchRef,
+			DispatchMode:     opts.DispatchMode,
 		})
 		res.Filed += fr.Filed
 		res.Updated += fr.Updated

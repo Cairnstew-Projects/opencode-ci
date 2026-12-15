@@ -66,6 +66,12 @@ type FileOptions struct {
 	// repository wrote (the central sweep, or mode=file): anybody can comment
 	// on a public issue and paste the marker with a forged link list.
 	TrustedTracking bool
+	// Dispatch metadata recorded in the dependents comment on the upstream
+	// issue so an event-driven notify run can restart the source workflow
+	// without reading this repository's config.
+	DispatchWorkflow string
+	DispatchRef      string
+	DispatchMode     string
 }
 
 // FileResult reports what a pass did.
@@ -237,6 +243,11 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 			}
 			// Adopted from another source issue: keep its original body and
 			// provenance, only record the link.
+			if !opts.DryRun {
+				if derr := recordDependent(ctx, opts.Upstream, l.Repo, existing.Number, dependentFor(l, opts, today)); derr != nil {
+					res.Errors = append(res.Errors, fmt.Sprintf("%s: dependents: %v", l.Key, derr))
+				}
+			}
 			res.Skipped++
 			if ok {
 				tr.Links[idx] = tl
@@ -278,6 +289,9 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 		} else {
 			tr.Links = append(tr.Links, tl)
 		}
+		if derr := recordDependent(ctx, opts.Upstream, l.Repo, created.Number, dependentFor(l, opts, today)); derr != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("%s: dependents: %v", l.Key, derr))
+		}
 		res.Filed++
 	}
 
@@ -302,6 +316,41 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 		res.Errors = append(res.Errors, "labels: "+err.Error())
 	}
 	return res, nil
+}
+
+// recordDependent upserts this source issue into the reverse-index comment on
+// the upstream issue so an issue event can notify it later. A malformed bot
+// comment is an error rather than silently overwritten.
+func recordDependent(ctx context.Context, api API, upstreamRepo string, number int, dep Dependent) error {
+	if api == nil || upstreamRepo == "" || number <= 0 || dep.Repo == "" || dep.Issue <= 0 {
+		return nil
+	}
+	comments, err := api.ListComments(ctx, upstreamRepo, number, 100)
+	if err != nil {
+		return err
+	}
+	deps, comment, err := ParseDependentsTrusted(comments)
+	if err != nil {
+		return err
+	}
+	if !deps.Upsert(dep) {
+		return nil
+	}
+	body := RenderDependents(deps, manageBaseURL)
+	if comment != nil {
+		_, err = api.UpdateComment(ctx, upstreamRepo, comment.ID, body)
+		return err
+	}
+	_, err = api.CreateComment(ctx, upstreamRepo, number, body)
+	return err
+}
+
+func dependentFor(l Link, opts FileOptions, today string) Dependent {
+	return Dependent{
+		Repo: opts.Source.Repo, Issue: opts.Source.Issue, Key: l.Key,
+		Workflow: opts.DispatchWorkflow, Ref: opts.DispatchRef, Mode: opts.DispatchMode,
+		FiledAt: today,
+	}
 }
 
 func findExisting(ctx context.Context, api API, l Link) (*github.Issue, error) {

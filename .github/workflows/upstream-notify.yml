@@ -1,0 +1,116 @@
+name: opencode upstream notify (reusable)
+
+# Event-driven counterpart to upstream-watch.yml: when an upstream issue owned
+# by this repository closes, apply the outcome to every downstream source issue
+# recorded in the issue's dependents comment and restart resolved source work.
+#
+# The scheduled poller stays in place as the fallback for third-party upstreams
+# and as a reconciliation net.
+
+on:
+  # Manual runs in the repository that owns the issue. The issue number is
+  # required on this path because there is no event payload.
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "Upstream issue number to process."
+        type: string
+        default: ""
+      dispatch-workflow:
+        description: "Fallback workflow file dispatched when a link resolves."
+        type: string
+        default: ""
+      dispatch-mode:
+        description: "Fallback mode input passed to the restarted run."
+        type: string
+        default: ""
+      dry-run:
+        description: "Report only; write nothing and dispatch nothing."
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      config:
+        description: "Path to .opencode-ci.json in this repository."
+        type: string
+        default: ".opencode-ci.json"
+      issue:
+        description: "Upstream issue number (default: the issues event payload)."
+        type: string
+        default: ""
+      dispatch-workflow:
+        description: "Fallback workflow file dispatched when a link resolves."
+        type: string
+        default: ""
+      dispatch-ref:
+        description: "Fallback ref for the dispatched workflow (empty = default branch)."
+        type: string
+        default: ""
+      dispatch-mode:
+        description: "Fallback mode input passed to the restarted run."
+        type: string
+        default: ""
+      dry-run:
+        description: "Report only; write nothing and dispatch nothing."
+        type: boolean
+        default: false
+    secrets:
+      OPENCODE_CI_APP_PRIVATE_KEY:
+        description: "Optional App key for cross-repository downstream writes and dispatch."
+        required: false
+      OPENCODE_UPSTREAM_TOKEN:
+        description: "Optional downstream token; falls back to GITHUB_TOKEN."
+        required: false
+
+permissions:
+  contents: read
+  issues: write # labels and tracking comments on downstream source issues
+  actions: write # workflow_dispatch for the restart
+
+# Do not cancel an in-flight notification: it may be halfway through updating
+# several dependents. A repeated event is idempotent.
+concurrency:
+  group: opencode-upstream-notify-${{ github.repository }}-${{ github.event.issue.number || github.event.inputs.issue || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: notify downstream dependents
+    if: |
+      (github.event_name == 'issues' && github.event.action == 'closed') ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Mint App token
+        id: app
+        # Skipped when the App is not installed: the notifier falls back to
+        # GITHUB_TOKEN (same-repository downstream writes only).
+        if: vars.OPENCODE_CI_APP_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
+
+      - name: Notify downstream dependents
+        uses: Cairnstew-Projects/opencode-ci/upstream@main
+        with:
+          mode: notify
+          config: ${{ inputs.config }}
+          issue: ${{ inputs.issue || github.event.issue.number || '' }}
+          dispatch-workflow: ${{ inputs.dispatch-workflow }}
+          dispatch-ref: ${{ inputs.dispatch-ref }}
+          dispatch-mode: ${{ inputs.dispatch-mode }}
+          dry-run: ${{ inputs.dry-run }}
+          # The local token, always present in a workflow run.
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          # Empty when the App is absent; the CLI then reuses the local token.
+          token: ${{ steps.app.outputs.token || secrets.OPENCODE_UPSTREAM_TOKEN }}
