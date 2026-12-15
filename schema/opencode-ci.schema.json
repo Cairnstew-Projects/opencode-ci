@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Cairnstew/opencode-ci/main/schema/opencode-ci.schema.json",
+  "$id": "https://raw.githubusercontent.com/Cairnstew-Projects/opencode-ci/main/schema/opencode-ci.schema.json",
   "title": "opencode-ci configuration",
   "description": "Policy for budget-aware headless OpenCode in CI. Percent values are 0..100.",
   "type": "object",

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 func seedPoll(t *testing.T, f *fakeAPI, upstreamState, reason string, attempts int) []TrackedLink {

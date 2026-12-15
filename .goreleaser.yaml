@@ -16,9 +16,9 @@ builds:
       - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/Cairnstew/opencode-ci/internal/version.Version={{.Version}}
-      - -X github.com/Cairnstew/opencode-ci/internal/version.Commit={{.ShortCommit}}
-      - -X github.com/Cairnstew/opencode-ci/internal/version.Date={{.Date}}
+      - -X github.com/Cairnstew-Projects/opencode-ci/internal/version.Version={{.Version}}
+      - -X github.com/Cairnstew-Projects/opencode-ci/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/Cairnstew-Projects/opencode-ci/internal/version.Date={{.Date}}
     goos:
       - linux
       - darwin

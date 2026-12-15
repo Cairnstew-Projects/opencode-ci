@@ -127,7 +127,7 @@ func TestUpstreamDefaultsAndValidation(t *testing.T) {
 	ok := cfg
 	ok.Upstream.Enabled = true
 	ok.Upstream.Mode = "file"
-	ok.Upstream.Owners = []string{"Cairnstew"}
+	ok.Upstream.Owners = []string{"Cairnstew-Projects"}
 	ok.Upstream.Repos = []string{"Cairnstew/*"}
 	if err := ok.Validate(); err != nil {
 		t.Fatalf("valid upstream rejected: %v", err)
@@ -181,8 +181,8 @@ func TestNetworkDefaultsAndValidation(t *testing.T) {
 	  "network": {
 	    "enabled": true,
 	    "targets": [
-	      {"repo": "Cairnstew/tickerkit"},
-	      {"repo": "Cairnstew/opencode-ci", "template": "implement", "checks": ["go test ./..."]},
+	      {"repo": "Cairnstew-Projects/tickerkit"},
+	      {"repo": "Cairnstew-Projects/opencode-ci", "template": "implement", "checks": ["go test ./..."]},
 	      {"repo": "Cairnstew/retired", "disabled": true}
 	    ]
 	  }
@@ -213,9 +213,9 @@ func TestNetworkAllowsOneEntryPerTemplate(t *testing.T) {
 	  "network": {
 	    "enabled": true,
 	    "targets": [
-	      {"repo": "Cairnstew/ticker-ml"},
-	      {"repo": "Cairnstew/ticker-ml", "template": "implement"},
-	      {"repo": "Cairnstew/TICKER-ML", "template": "HARDEN"}
+	      {"repo": "Cairnstew-Projects/ticker-ml"},
+	      {"repo": "Cairnstew-Projects/ticker-ml", "template": "implement"},
+	      {"repo": "Cairnstew-Projects/TICKER-ML", "template": "HARDEN"}
 	    ]
 	  }
 	}`)
@@ -227,8 +227,8 @@ func TestNetworkAllowsOneEntryPerTemplate(t *testing.T) {
 	  "network": {
 	    "enabled": true,
 	    "targets": [
-	      {"repo": "Cairnstew/ticker-ml"},
-	      {"repo": "Cairnstew/ticker-ml", "template": "implement"}
+	      {"repo": "Cairnstew-Projects/ticker-ml"},
+	      {"repo": "Cairnstew-Projects/ticker-ml", "template": "implement"}
 	    ]
 	  }
 	}`)

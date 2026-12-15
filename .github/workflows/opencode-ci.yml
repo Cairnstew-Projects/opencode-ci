@@ -65,7 +65,7 @@ concurrency:
 
 jobs:
   opencode:
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-defaults.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
     secrets: inherit
     with:
       daily-cron: "11 18 * * *"

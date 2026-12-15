@@ -53,7 +53,7 @@ jobs:
 
       - name: Collect failed runs
         id: collect
-        uses: Cairnstew/opencode-ci@main
+        uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: failures
           extra-args: >-
@@ -67,7 +67,7 @@ jobs:
 
       - name: File or update issues
         if: ${{ !inputs.dry-run }}
-        uses: Cairnstew/opencode-ci@main
+        uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: failures
           extra-args: >-
@@ -84,7 +84,7 @@ jobs:
         id: gate
         if: ${{ inputs.triage && steps.collect.outputs.found != '0' }}
         continue-on-error: true
-        uses: Cairnstew/opencode-ci@main
+        uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: gate
           oidc: true
@@ -94,7 +94,7 @@ jobs:
       - name: Review the digest
         id: review
         if: ${{ inputs.triage && steps.gate.outputs.should_run == 'true' }}
-        uses: Cairnstew/opencode-ci@main
+        uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: run
           prompt-template: ${{ inputs.template }}

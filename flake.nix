@@ -36,11 +36,11 @@
             "-s"
             "-w"
             "-X"
-            "github.com/Cairnstew/opencode-ci/internal/version.Version=${version}"
+            "github.com/Cairnstew-Projects/opencode-ci/internal/version.Version=${version}"
             "-X"
-            "github.com/Cairnstew/opencode-ci/internal/version.Commit=${commit}"
+            "github.com/Cairnstew-Projects/opencode-ci/internal/version.Commit=${commit}"
             "-X"
-            "github.com/Cairnstew/opencode-ci/internal/version.Date=${date}"
+            "github.com/Cairnstew-Projects/opencode-ci/internal/version.Date=${date}"
           ];
           doCheck = true;
           meta = {
@@ -50,7 +50,7 @@
               a model from a budget-aware fallback chain, captures structured
               artifacts, and reports results to GitHub Actions.
             '';
-            homepage = "https://github.com/Cairnstew/opencode-ci";
+            homepage = "https://github.com/Cairnstew-Projects/opencode-ci";
             license = pkgs.lib.licenses.mit;
             mainProgram = "opencode-ci";
             platforms = pkgs.lib.platforms.unix;

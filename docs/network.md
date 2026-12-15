@@ -7,8 +7,8 @@ repository needs no workflow, no secret, and no variable of its own.
 ```
 control repo                          target repositories
 ────────────                          ───────────────────
-App credential (once) ──┐             ┌─ Cairnstew/tickerkit
-budget ledger (one)   ──┼─ network ───┼─ Cairnstew/another
+App credential (once) ──┐             ┌─ Cairnstew-Projects/tickerkit
+budget ledger (one)   ──┼─ network ───┼─ Cairnstew-Projects/another
 prompt templates      ──┘   run       └─ …
 ```
 
@@ -95,9 +95,9 @@ same App private key. With central orchestration the key exists once.
      "network": {
        "enabled": true,
        "targets": [
-         { "repo": "Cairnstew/tickerkit" },
-         { "repo": "Cairnstew/ticker-ml" },
-         { "repo": "Cairnstew/ticker-ml", "template": "implement" }
+         { "repo": "Cairnstew-Projects/tickerkit" },
+         { "repo": "Cairnstew-Projects/ticker-ml" },
+         { "repo": "Cairnstew-Projects/ticker-ml", "template": "implement" }
        ]
      }
    }

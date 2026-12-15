@@ -62,7 +62,7 @@ context:
 ```yaml
       - name: Harden and modularize
         id: harden
-        uses: Cairnstew/opencode-ci@v0.4.0
+        uses: Cairnstew-Projects/opencode-ci@v0.4.0
         with:
           command: run
           prompt-template: harden
@@ -73,7 +73,7 @@ context:
       - name: Verify the change
         id: verify
         if: steps.harden.outputs.exit_code == '0'
-        uses: Cairnstew/opencode-ci@v0.4.0
+        uses: Cairnstew-Projects/opencode-ci@v0.4.0
         with:
           command: run
           prompt-template: verify

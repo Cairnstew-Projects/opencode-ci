@@ -5,8 +5,8 @@ import "runtime/debug"
 
 // These are overridden at build time with:
 //
-//	go build -ldflags "-X github.com/Cairnstew/opencode-ci/internal/version.Version=v0.1.0 \
-//	                    -X github.com/Cairnstew/opencode-ci/internal/version.Commit=$(git rev-parse --short HEAD)"
+//	go build -ldflags "-X github.com/Cairnstew-Projects/opencode-ci/internal/version.Version=v0.1.0 \
+//	                    -X github.com/Cairnstew-Projects/opencode-ci/internal/version.Commit=$(git rev-parse --short HEAD)"
 var (
 	Version = "dev"
 	Commit  = "unknown"

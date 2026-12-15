@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/usage"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
 // Pacing controls a time-scaled window ceiling.

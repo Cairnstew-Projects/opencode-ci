@@ -27,7 +27,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/usage"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
 // Level is the severity of a finding.

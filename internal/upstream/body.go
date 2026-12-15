@@ -36,7 +36,7 @@ func RenderIssueBody(l Link, source Source) string {
 
 	b.WriteString("\n---\n")
 	if source.Repo != "" && source.Issue > 0 {
-		fmt.Fprintf(&b, "\nFiled by [opencode-ci](https://github.com/Cairnstew/opencode-ci) from %s#%d. ",
+		fmt.Fprintf(&b, "\nFiled by [opencode-ci](https://github.com/Cairnstew-Projects/opencode-ci) from %s#%d. ",
 			source.Repo, source.Issue)
 		fmt.Fprintf(&b, "Source: https://github.com/%s/issues/%d\n", source.Repo, source.Issue)
 	}

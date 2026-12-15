@@ -121,7 +121,7 @@ Prefer **a diff or a named file list** over "the whole repository":
 
 ```yaml
 - run: git diff --no-color origin/main...HEAD > pr.diff
-- uses: Cairnstew/opencode-ci@main
+- uses: Cairnstew-Projects/opencode-ci@main
   with:
     command: run
     prompt-template: review

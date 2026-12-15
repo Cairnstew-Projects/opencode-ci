@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/logx"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
 )
 
 // Options controls one headless run.

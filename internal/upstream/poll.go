@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 // PollOptions controls one watcher pass.
@@ -142,7 +142,7 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 		}
 
 		if changed && !opts.DryRun {
-			body := RenderTracking(tr, Source{Repo: opts.SourceRepo, Issue: issue.Number}, "https://github.com/Cairnstew/opencode-ci")
+			body := RenderTracking(tr, Source{Repo: opts.SourceRepo, Issue: issue.Number}, "https://github.com/Cairnstew-Projects/opencode-ci")
 			if _, uerr := opts.SourceAPI.UpdateComment(ctx, opts.SourceRepo, comment.ID, body); uerr != nil {
 				res.Errors = append(res.Errors, fmt.Sprintf("#%d tracking comment: %v", issue.Number, uerr))
 			}
@@ -177,7 +177,7 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 			// Persist the attempt before dispatching so a failed comment write
 			// cannot cause a second dispatch on the next pass.
 			tr.Attempts++
-			body := RenderTracking(tr, Source{Repo: opts.SourceRepo, Issue: issue.Number}, "https://github.com/Cairnstew/opencode-ci")
+			body := RenderTracking(tr, Source{Repo: opts.SourceRepo, Issue: issue.Number}, "https://github.com/Cairnstew-Projects/opencode-ci")
 			if _, uerr := opts.SourceAPI.UpdateComment(ctx, opts.SourceRepo, comment.ID, body); uerr != nil {
 				res.Errors = append(res.Errors, fmt.Sprintf("#%d tracking comment: %v", issue.Number, uerr))
 				continue

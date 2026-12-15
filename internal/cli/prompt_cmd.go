@@ -9,10 +9,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/Cairnstew/opencode-ci/internal/gate"
-	"github.com/Cairnstew/opencode-ci/internal/prompt"
-	"github.com/Cairnstew/opencode-ci/internal/runner"
-	"github.com/Cairnstew/opencode-ci/internal/usage"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/prompt"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/runner"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
 func (a *app) cmdPrompt(args []string) int {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 type fakeAPI struct {
@@ -123,7 +123,7 @@ func (f *fakeAPI) CreateLabel(_ context.Context, _ string, name, _, _ string) er
 func fileOpts(f *fakeAPI, mode string) FileOptions {
 	return FileOptions{
 		Source: Source{Repo: "o/src", Issue: 1}, Mode: mode,
-		Policy:   Policy{Owners: []string{"Cairnstew"}},
+		Policy:   Policy{Owners: []string{"Cairnstew-Projects"}},
 		Upstream: f, SourceAPI: f,
 		Now: time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC),
 	}
@@ -144,7 +144,7 @@ func TestFileCreatesThenDedupes(t *testing.T) {
 	if !f.labels[LabelPending] {
 		t.Fatal("pending label not applied")
 	}
-	body := f.issues["Cairnstew/opencode-ci"][0].Body
+	body := f.issues["Cairnstew-Projects/opencode-ci"][0].Body
 	if !strings.Contains(body, "opencode-ci:upstream") || !strings.Contains(body, "key="+validLink().Key) {
 		t.Fatalf("marker missing: %s", body)
 	}
@@ -224,8 +224,8 @@ func TestFileFollowsTransfer(t *testing.T) {
 	if _, err := File(context.Background(), spec, fileOpts(f, "file")); err != nil {
 		t.Fatal(err)
 	}
-	num := f.issues["Cairnstew/opencode-ci"][0].Number
-	f.transfers[issueKey("Cairnstew/opencode-ci", num)] = &github.Transfer{Repo: github.RepoRef{Owner: "Cairnstew", Name: "moved"}, Number: 7}
+	num := f.issues["Cairnstew-Projects/opencode-ci"][0].Number
+	f.transfers[issueKey("Cairnstew-Projects/opencode-ci", num)] = &github.Transfer{Repo: github.RepoRef{Owner: "Cairnstew", Name: "moved"}, Number: 7}
 
 	changed := spec
 	changed.Links = []Link{validLink()}
@@ -248,7 +248,7 @@ func TestFileFollowsTransfer(t *testing.T) {
 // watcher resolves it) instead of dereferencing a nil client.
 func TestFileProposeKeepsPendingWithoutUpstreamClient(t *testing.T) {
 	api := newFake()
-	src := Source{Repo: "Cairnstew/ticker-ml", Issue: 7}
+	src := Source{Repo: "Cairnstew-Projects/ticker-ml", Issue: 7}
 	link := validLink()
 	tr := Tracking{Version: 1, MaxRestarts: 3, Links: []TrackedLink{{
 		Repo: link.Repo, Number: 42, Key: link.Key, State: StatePending,
@@ -258,7 +258,7 @@ func TestFileProposeKeepsPendingWithoutUpstreamClient(t *testing.T) {
 	api.comments[issueKey(src.Repo, src.Issue)] = []github.Comment{{ID: 1, Body: body}}
 
 	_, err := File(context.Background(), Spec{Version: 1, Links: []Link{link}}, FileOptions{
-		Source: src, Mode: "propose", Policy: Policy{Owners: []string{"Cairnstew"}},
+		Source: src, Mode: "propose", Policy: Policy{Owners: []string{"Cairnstew-Projects"}},
 		MaxPerRun: 3, MaxPerDay: 5, MaxRestarts: 3, SourceAPI: api,
 		// Upstream is nil on purpose.
 	})

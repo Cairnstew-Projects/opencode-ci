@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/Cairnstew/opencode-ci/internal/cli"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/cli"
 )
 
 func main() {

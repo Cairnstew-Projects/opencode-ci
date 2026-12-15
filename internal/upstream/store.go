@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 // Comment and issue markers. They are HTML comments so they are invisible in
