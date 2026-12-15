@@ -26,16 +26,20 @@ issue-fix run
              ├─ propose: one comment on the source issue
              └─ file: create/update upstream issue
                       + tracking comment + upstream:pending
-   upstream issue closed (issues event in the upstream repo)
+   upstream issue closed/reopened (issues event in the upstream repo)
       └─ upstream notify
            ├─ read the dependents comment
            └─ update each downstream source issue
                 ├─ resolved → label, comment, dispatch issue-fix again
-                └─ not planned → upstream:wontfix (no dispatch)
-   scheduled upstream poll (fallback/reconcile)
+                ├─ not planned → upstream:wontfix (no dispatch)
+                └─ reopened → resolved links back to pending
+   sparse scheduled upstream poll (fallback/reconcile)
       ├─ resolved → dispatch issue-fix again
       ├─ not planned → upstream:wontfix
       └─ transferred → follow and keep watching
+   upstream release published (release event in the upstream repo)
+      └─ upstream broadcast
+           └─ append a deduped comment to each subscriber's upstream:updates digest
 ```
 
 ## Fresh-project setup
@@ -88,7 +92,7 @@ copying it — the whole caller is
 ```yaml
 name: opencode upstream watch
 on:
-  schedule: [{cron: "*/30 * * * *"}]
+  schedule: [{cron: "17 6 * * *"}] # sparse reconciliation net
   workflow_dispatch:
 permissions: {contents: read, issues: write, actions: write}
 jobs:
@@ -106,7 +110,7 @@ actions:
 
 | Risk | Guard |
 |---|---|
-| Two overlapping polls both dispatch a restart | `concurrency: opencode-upstream-watch-<repo>` with `cancel-in-progress: true` — the queued poll replaces the running one |
+| Two overlapping polls both dispatch a restart | `concurrency: opencode-upstream-watch-<repo>` with `cancel-in-progress: true` — the queued poll replaces the running one. Callers run `watch-cron` daily as a sparse reconciliation net because owned closes/reopens are event-driven |
 | The poll's own comments and labels re-trigger it | The job runs only for `schedule`, or a manual run whose `upstream` input is empty. An `issues:` trigger in the caller is ignored, so no issue-generated watcher can exist |
 | A crashed or repeated pass dispatches twice | The attempt counter is written **before** the dispatch, and any link whose state is no longer `pending` is skipped — a re-run is idempotent |
 | Runaway restarts | `upstream.maxRestarts` per issue, then the issue is labelled `upstream:needs-human` |
@@ -124,8 +128,8 @@ present, logging a warning; the workflow mints the App token only when
 `OPENCODE_CI_APP_ID` is set.
 
 The event-driven notifier is the reusable `upstream-notify.yml`. A repository
-that owns upstream issues calls it on `issues: [closed]` (the defaults caller
-does this automatically) or manually:
+that owns upstream issues calls it on `issues: [closed, reopened]` (the defaults
+caller does this automatically) or manually:
 
 ```yaml
 permissions: {contents: read, issues: write, actions: write}
@@ -218,6 +222,8 @@ opencode-ci upstream file    --spec PATH --issue N [--mode propose|file]
 opencode-ci upstream sweep   [--owner O] [--repo OWNER/NAME]... [--dry-run] [--json]
 opencode-ci upstream poll    [--label upstream:pending] [--dry-run]
 opencode-ci upstream notify  [--repo OWNER/NAME] [--issue N] [--dry-run] [--json]
+opencode-ci upstream backfill [--owner O] [--repo OWNER/NAME]... [--dry-run] [--json]
+opencode-ci upstream broadcast [--repo OWNER/NAME] [--tag TAG] [--sha SHA] [--dry-run] [--json]
 opencode-ci upstream status  --issue N [--json]
 opencode-ci upstream init    [--repo OWNER/NAME] [--dry-run]
 opencode-ci upstream doctor  [--json]
@@ -235,9 +241,27 @@ warning; pass `--token-env` to read a different variable.
 `notify` is the event-driven path for an owner-controlled upstream issue. The
 local token (`GH_TOKEN`/`GITHUB_TOKEN`) reads the upstream issue and its
 dependents comment; `UPSTREAM_TOKEN` (the App token) updates downstream tracking
-comments and labels and dispatches the restart. It is a no-op while the upstream
-issue is open, ignores missing or human-authored dependents comments, and
-persists the attempt counter before dispatch so replayed events are idempotent.
+comments and labels and dispatches the restart. A closed issue resolves or marks
+`wontfix`; a reopened issue flips resolved links back to `pending`. It is a no-op
+while the upstream issue is open and has no resolved links, ignores missing or
+human-authored dependents comments, and persists the attempt counter before
+dispatch so replayed events are idempotent.
+
+`backfill` is a one-shot idempotent pass that writes dependents comments for
+pre-existing `upstream:pending` links filed before the reverse index existed. It
+scans source issues centrally with the App token and records the same dispatch
+metadata as `file`/`sweep`; run it with `--dry-run` first.
+
+`broadcast` appends a release/update to each subscribed downstream repository's
+single digest issue (label `upstream:updates`, marker
+`<!-- opencode-upstream-updates -->`). Subscriptions come from the upstream
+repository's `.opencode-ci.json` `upstream.subscriptions` mapping (optionally
+filtered by event), or `--to` for an ad-hoc run. Comments carry a
+`<!-- opencode-upstream-update key=owner/repo@tag -->` marker and are
+deduplicated by upstream repository and tag/SHA; a human-authored marker never
+suppresses a real broadcast. On a `release: published` event the reusable
+`upstream-broadcast.yml` derives tag, title, URL, and summary from the event
+payload.
 
 ## Where state lives
 
@@ -249,18 +273,23 @@ Each filed or adopted upstream issue carries one reverse-index comment
 (`<!-- opencode-upstream-dependents -->`) listing the downstream source
 repositories waiting on it, their dispatch defaults (`workflow`, `ref`,
 `mode`), and the same JSON block. Both comments are read bot-only where a
-cross-repository token acts. There is no committed ledger and no database.
+cross-repository token acts.
+
+Each subscribed downstream repository has one open digest issue labelled
+`upstream:updates` whose body starts with `<!-- opencode-upstream-updates -->`;
+release/update notes are appended as comments. There is no committed ledger and
+no database.
 
 Upstream state transitions:
 
 | Upstream | Source state | Action |
 |---|---|---|
 | open | `pending` | wait |
-| closed, completed (`state_reason=completed`) | `resolved` | label, comment, dispatch |
-| closed, not planned | `wontfix` | label, comment; human decides |
-| transferred (301) | `transferred` | follow the new repository, keep watching |
+| closed, completed (`state_reason=completed`) | `resolved` | notify event or poll: label, comment, dispatch |
+| closed, not planned | `wontfix` | notify event or poll: label; human decides |
+| transferred (301) | `transferred` | poll follows the new repository, keeps watching |
 | deleted / issues disabled / archived | `unavailable` | `upstream:needs-human` |
-| reopened after resolved | `pending` | watch again; counts against the restart cap |
+| reopened after resolved | `pending` | notify event flips back; watch/reconcile poll continues; prior restarts still count against the cap |
 
 The restarted run receives `upstream_status` (for example
 `resolved:Cairnstew-Projects/opencode-ci#16`) and the tracking comment as
@@ -274,6 +303,9 @@ finished.
   scanning, HTML and `@mention` neutralisation, and an owner allowlist are
   enforced in Go.
 - `sensitive: true` (or a credential/CVE-shaped report) is never filed.
+- Digest dedupe markers are read bot-only, so a human comment cannot suppress a
+  broadcast; digest comments are appended only to `upstream:updates` issues and
+  never edited on the digest body.
 - `UPSTREAM_TOKEN` is step-scoped; it is never written to `GITHUB_ENV`, an
   artifact, or the step summary.
 - Upstream issues are filed once and never edited by the poller or notifier.

@@ -45,6 +45,12 @@ on:
       enable-notify:
         type: boolean
         default: true
+      enable-broadcast:
+        type: boolean
+        default: true
+      enable-backfill:
+        type: boolean
+        default: false
       enable-sweep:
         type: boolean
         default: false
@@ -154,6 +160,9 @@ on:
       upstream:
         type: string
         default: ""
+      upstream-tag:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -173,6 +182,8 @@ jobs:
       run_manual: ${{ steps.p.outputs.run_manual }}
       run_watch: ${{ steps.p.outputs.run_watch }}
       run_notify: ${{ steps.p.outputs.run_notify }}
+      run_backfill: ${{ steps.p.outputs.run_backfill }}
+      run_broadcast: ${{ steps.p.outputs.run_broadcast }}
       run_sweep: ${{ steps.p.outputs.run_sweep }}
       run_gate: ${{ steps.p.outputs.run_gate }}
       manual_task: ${{ steps.p.outputs.manual_task }}
@@ -195,6 +206,8 @@ jobs:
           ENABLE_FAILURES: ${{ inputs.enable-failures }}
           ENABLE_WATCH: ${{ inputs.enable-watch }}
           ENABLE_NOTIFY: ${{ inputs.enable-notify }}
+          ENABLE_BROADCAST: ${{ inputs.enable-broadcast }}
+          ENABLE_BACKFILL: ${{ inputs.enable-backfill }}
           ENABLE_SWEEP: ${{ inputs.enable-sweep }}
           ENABLE_GATE: ${{ inputs.enable-gate-on-push }}
           DOCS_CADENCE: ${{ inputs.docs-cadence }}
@@ -255,8 +268,15 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-watch" ] && [ "$ENABLE_WATCH" = "true" ]; then run_watch=true; fi
 
           run_notify=false
-          if [ "$EVENT" = "issues" ] && [ "$ISSUE_ACTION" = "closed" ] && [ "$ENABLE_NOTIFY" = "true" ]; then run_notify=true; fi
+          if [ "$EVENT" = "issues" ] && { [ "$ISSUE_ACTION" = "closed" ] || [ "$ISSUE_ACTION" = "reopened" ]; } && [ "$ENABLE_NOTIFY" = "true" ]; then run_notify=true; fi
           if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-notify" ] && [ "$ENABLE_NOTIFY" = "true" ]; then run_notify=true; fi
+
+          run_backfill=false
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-backfill" ] && [ "$ENABLE_BACKFILL" = "true" ]; then run_backfill=true; fi
+
+          run_broadcast=false
+          if [ "$EVENT" = "release" ] && [ "$ENABLE_BROADCAST" = "true" ]; then run_broadcast=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-broadcast" ] && [ "$ENABLE_BROADCAST" = "true" ]; then run_broadcast=true; fi
 
           sweep=false
           if [ "$EVENT" = "schedule" ] && [ -n "$SWEEP_CRON" ] && [ "$SCHEDULE" = "$SWEEP_CRON" ]; then sweep=true; fi
@@ -281,6 +301,8 @@ jobs:
           emit manual_task "$manual_task"
           emit run_watch "$run_watch"
           emit run_notify "$run_notify"
+          emit run_backfill "$run_backfill"
+          emit run_broadcast "$run_broadcast"
           emit run_sweep "$run_sweep"
           emit run_gate "$run_gate"
           emit issue_template "$issue_template"
@@ -459,6 +481,51 @@ jobs:
     secrets: inherit
     with:
       issue: ${{ github.event_name == 'issues' && format('{0}', github.event.issue.number) || inputs.issue-number }}
+
+  backfill:
+    needs: plan
+    if: needs.plan.outputs.run_backfill == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Mint App token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-issues: write
+      - name: Backfill dependents index
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: upstream
+          extra-args: backfill --owner ${{ github.repository_owner }} --json
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}
+
+  broadcast:
+    needs: plan
+    if: needs.plan.outputs.run_broadcast == 'true'
+    permissions:
+      contents: read
+      issues: write
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-broadcast.yml@main
+    secrets: inherit
+    with:
+      tag: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.upstream-tag }}
+      url: ${{ github.event_name == 'release' && github.event.release.html_url || '' }}
+      title: ${{ github.event_name == 'release' && github.event.release.name || '' }}
+      summary: ${{ github.event_name == 'release' && github.event.release.body || '' }}
 
   sweep:
     needs: plan

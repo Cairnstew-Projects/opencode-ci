@@ -17,6 +17,7 @@ const (
 	LabelWontfix    = "upstream:wontfix"
 	LabelNeedsHuman = "upstream:needs-human"
 	LabelProposal   = "upstream:proposal"
+	LabelUpdates    = "upstream:updates"
 )
 
 // LabelDef describes a label created by `upstream init`.
@@ -33,6 +34,7 @@ var StateLabels = []LabelDef{
 	{LabelWontfix, "b60205", "Upstream closed as not planned; a human decision is needed"},
 	{LabelNeedsHuman, "d93f0b", "Upstream tracking needs a human (token, label, repo, or restart cap)"},
 	{LabelProposal, "c5def5", "Proposed upstream issue; nothing was filed"},
+	{LabelUpdates, "1d76db", "Digest issue for upstream release/update broadcasts"},
 }
 
 // API is the subset of the GitHub client used by the pipeline.
@@ -318,30 +320,38 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 	return res, nil
 }
 
-// recordDependent upserts this source issue into the reverse-index comment on
-// the upstream issue so an issue event can notify it later. A malformed bot
-// comment is an error rather than silently overwritten.
-func recordDependent(ctx context.Context, api API, upstreamRepo string, number int, dep Dependent) error {
+// ensureDependent merges one dependent into the upstream issue's
+// reverse-index comment. With dryRun it only reports whether a write would be
+// needed. A malformed bot comment is an error rather than silently overwritten.
+func ensureDependent(ctx context.Context, api API, upstreamRepo string, number int, dep Dependent, dryRun bool) (bool, error) {
 	if api == nil || upstreamRepo == "" || number <= 0 || dep.Repo == "" || dep.Issue <= 0 {
-		return nil
+		return false, nil
 	}
 	comments, err := api.ListComments(ctx, upstreamRepo, number, 100)
 	if err != nil {
-		return err
+		return false, err
 	}
 	deps, comment, err := ParseDependentsTrusted(comments)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if !deps.Upsert(dep) {
-		return nil
+	changed := deps.Upsert(dep)
+	if !changed || dryRun {
+		return changed, nil
 	}
 	body := RenderDependents(deps, manageBaseURL)
 	if comment != nil {
 		_, err = api.UpdateComment(ctx, upstreamRepo, comment.ID, body)
-		return err
+		return true, err
 	}
 	_, err = api.CreateComment(ctx, upstreamRepo, number, body)
+	return true, err
+}
+
+// recordDependent upserts this source issue into the reverse-index comment on
+// the upstream issue so an issue event can notify it later.
+func recordDependent(ctx context.Context, api API, upstreamRepo string, number int, dep Dependent) error {
+	_, err := ensureDependent(ctx, api, upstreamRepo, number, dep, false)
 	return err
 }
 

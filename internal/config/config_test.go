@@ -329,3 +329,22 @@ func TestFailuresConfigMerges(t *testing.T) {
 		t.Fatalf("exclude list = %v", cfg.Failures.ExcludeWorkflows)
 	}
 }
+
+func TestUpstreamSubscriptionsValidation(t *testing.T) {
+	cfg := Default()
+	cfg.Upstream.Subscriptions = []UpstreamSubscription{{
+		Repo: "Cairnstew-Projects/tickerkit", Upstream: "Cairnstew-Projects/opencode-ci",
+		Events: []string{"release"},
+	}}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid subscription rejected: %v", err)
+	}
+	cfg.Upstream.Subscriptions[0].Repo = "Cairnstew-Projects/*"
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("wildcard subscriber must fail")
+	}
+	cfg.Upstream.Subscriptions[0] = UpstreamSubscription{Repo: "owner/name", Upstream: "owner/up", Events: []string{" "}}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("blank event must fail")
+	}
+}

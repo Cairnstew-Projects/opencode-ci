@@ -187,6 +187,23 @@
             "maxLinks": { "type": "integer", "minimum": 1 }
           },
           "additionalProperties": false
+        },
+        "subscriptions": {
+          "type": "array",
+          "description": "Central mapping of downstream repositories to the upstream repositories whose update digest they receive.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+              "upstream": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+              "events": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              }
+            },
+            "required": ["repo", "upstream"],
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

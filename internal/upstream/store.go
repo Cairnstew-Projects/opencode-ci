@@ -15,6 +15,7 @@ import (
 const (
 	MarkerLinks      = "<!-- opencode-upstream-links -->"
 	MarkerDependents = "<!-- opencode-upstream-dependents -->"
+	MarkerUpdates    = "<!-- opencode-upstream-updates -->"
 	markerUpstream   = "<!-- opencode-ci:upstream"
 	manageBaseURL    = "https://github.com/Cairnstew-Projects/opencode-ci"
 )

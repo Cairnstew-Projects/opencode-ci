@@ -221,3 +221,34 @@ func TestNotifyMalformedTrackingNeedsHuman(t *testing.T) {
 		t.Fatalf("errors=%v", res.Errors)
 	}
 }
+
+func TestNotifyReopenedFlipsResolvedToPending(t *testing.T) {
+	f := newFake()
+	deps := notifyDeps()
+	seedNotify(t, f, "open", "", 1, &deps, true)
+	link := validLink()
+	link.Repo = testUpstreamRepo
+	tr := Tracking{Version: 1, Attempts: 1, MaxRestarts: 3, Links: []TrackedLink{{
+		Repo: testUpstreamRepo, Number: 16, Key: link.Key, State: StateResolved,
+		Reason: "closed as completed",
+	}}}
+	f.comments["o/src#1"] = []github.Comment{{
+		ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"},
+		Body: RenderTracking(tr, Source{Repo: "o/src", Issue: 1}, ""),
+	}}
+	var dispatched []string
+	res, err := Notify(context.Background(), notifyOpts(f, &dispatched, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reopened != 1 || res.Restarted != 0 || len(dispatched) != 0 {
+		t.Fatalf("res=%+v dispatched=%v", res, dispatched)
+	}
+	got := tracked(t, f)
+	if got.Links[0].State != StatePending || got.Links[0].Reason != "" {
+		t.Fatalf("resolved link not flipped back to pending: %+v", got.Links[0])
+	}
+	if !f.labels[LabelPending] {
+		t.Fatal("pending label missing after reopen")
+	}
+}

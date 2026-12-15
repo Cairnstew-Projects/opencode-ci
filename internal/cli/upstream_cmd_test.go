@@ -257,3 +257,52 @@ func TestUpstreamNotifyEndToEnd(t *testing.T) {
 		t.Fatalf("dispatched inputs=%v", dispatchedInputs)
 	}
 }
+
+func TestUpstreamBroadcastEndToEnd(t *testing.T) {
+	var commentBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/o/sub/labels":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/sub/issues":
+			_ = json.NewEncoder(w).Encode([]github.Issue{})
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/o/sub/issues":
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(github.Issue{Number: 7, State: "open"})
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/o/sub/issues/7/comments":
+			var payload struct {
+				Body string `json:"body"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&payload)
+			commentBody = payload.Body
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(github.Comment{ID: 1})
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+	t.Setenv("GH_TOKEN", "local-token")
+	t.Setenv("UPSTREAM_TOKEN", "app-token")
+	t.Setenv("GITHUB_REPOSITORY", "o/up")
+	t.Setenv("GITHUB_EVENT_PATH", "")
+	cfg := writeFile(t, t.TempDir(), ".opencode-ci.json", `{
+	  "upstream": {"subscriptions": [{"repo": "o/sub", "upstream": "o/up", "events": ["release"]}]}
+	}`)
+
+	var out, errb bytes.Buffer
+	code := Run([]string{"upstream", "broadcast", "--config", cfg, "--tag", "v1.2.3", "--title", "Release 1.2.3"}, &out, &errb)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "subscribers=1") || !strings.Contains(out.String(), "posted=1") {
+		t.Fatalf("unexpected output: %s", out.String())
+	}
+	if !strings.Contains(commentBody, "v1.2.3") || !strings.Contains(commentBody, "Release 1.2.3") {
+		t.Fatalf("comment body=%q", commentBody)
+	}
+}
