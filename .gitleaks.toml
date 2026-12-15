@@ -9,6 +9,7 @@ useDefault = true
 [[allowlists]]
 description = "public OpenCode Console OAuth client id"
 regexes = [
+  '''sk_faaca3bf-b514-453b-adcf-f81146963936''',
   '''sk_f59bb5b6-8a53-4604-86f1-79016403ee75''',
 ]
 paths = [
