@@ -164,6 +164,18 @@ func TestWriteAndLoad(t *testing.T) {
 	}
 }
 
+// Regression: Fetch must reject out-of-range percentages just like Parse.
+func TestFetchRejectsOutOfRange(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(strings.Replace(fixture, `"monthly": {"percent": 56`, `"monthly": {"percent": 160`, 1)))
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "key", time.Second)
+	if _, err := c.Fetch(context.Background()); err == nil {
+		t.Fatal("expected out-of-range error")
+	}
+}
+
 func TestFetchRetriesTransientErrors(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

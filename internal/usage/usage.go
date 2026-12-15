@@ -181,6 +181,9 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 		if snap.FetchedAt.IsZero() {
 			snap.FetchedAt = time.Now().UTC()
 		}
+		if err := snap.Validate(); err != nil {
+			return nil, err
+		}
 		return &snap, nil
 	}
 	return nil, lastErr

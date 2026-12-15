@@ -72,7 +72,7 @@ for repo in "${repos[@]}"; do
   fi
 
   if env_json="$(gh api "repos/${repo}/environments/production" 2>/dev/null)"; then
-    protected="$(jq -r '((.deployment_branch_policy.protected_branches // false) == true) or (((.protection_rules // []) | length) > 0)' <<<"$env_json")"
+    protected="$(jq -r '((.deployment_branch_policy.protected_branches // false) == true) or ((.deployment_branch_policy.custom_branch_policies // false) == true) or (((.protection_rules // []) | length) > 0)' <<<"$env_json")"
     if [ "$protected" = "true" ]; then ok "production environment protected"; else alert "production environment has no protection rules/branch policy"; fi
   else
     warn "production environment not readable"
