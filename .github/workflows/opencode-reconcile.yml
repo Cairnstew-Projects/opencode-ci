@@ -1,0 +1,63 @@
+name: opencode reconcile
+
+# Weekly reconciliation for the cross-repository upstream flow:
+# - rebuilds dependents comments for pending links that predate event-driven
+#   notify;
+# - replays broadcasts for recent releases; the digest marker makes this
+#   idempotent, so a missed release event is repaired on the next run.
+
+on:
+  schedule:
+    - cron: "17 6 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report only; write nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-reconcile
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    name: reconcile upstream state
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.23"
+          cache: false
+
+      - name: Build opencode-ci
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/opencode-ci" ./cmd/opencode-ci
+
+      - name: Mint App token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python
+          permission-issues: write
+
+      - name: Reconcile upstream state
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}
+          OPENCODE_CI_BIN: ${{ runner.temp }}/opencode-ci
+          RECONCILE_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        run: bash scripts/reconcile-upstream.sh
