@@ -52,11 +52,11 @@ $body" >/dev/null
 
 for repo in "${repos[@]}"; do
   prs="$(gh pr list -R "$repo" --state open --limit 100 \
-    --json number,title,headRefName,isDraft,mergeable,mergeStateStatus,author,createdAt 2>/dev/null || echo '[]')"
+    --json number,title,headRefName,isDraft,mergeable,mergeStateStatus,author,createdAt,isCrossRepository 2>/dev/null || echo '[]')"
   count="$(jq 'length' <<<"$prs")"
   [ "$count" -gt 0 ] || continue
 
-  while IFS=$'\t' read -r number title head draft mergeable merge_state author created; do
+  while IFS=$'\t' read -r number title head draft mergeable merge_state author created is_cross; do
     [ -n "$number" ] || continue
     created_epoch="$(date -u -d "$created" +%s 2>/dev/null || echo "$now")"
     stale=false
@@ -64,6 +64,10 @@ for repo in "${repos[@]}"; do
 
     case "$head" in
       opencode/*)
+        if [ "$is_cross" = "true" ]; then
+          log "- ${repo}#${number}: skipping fork PR on automation branch"
+          continue
+        fi
         if [ "$stale" = "true" ]; then
           case "$head" in
             opencode/feature-*|opencode/harden-*|opencode/docs-*)
@@ -71,9 +75,12 @@ for repo in "${repos[@]}"; do
               comment_once "$repo" "$number" "<!-- opencode-ci:janitor -->" \
                 "Closing this stale automation PR: it uses the retired per-run branch naming. The generator now reuses a stable branch and will open a fresh PR on its next run."
               if [ "$dry_run" != "true" ]; then
-                gh pr close "$number" -R "$repo" --comment "Stale automation PR (janitor)." >/dev/null 2>&1 || true
-                gh api --method DELETE "repos/${repo}/git/refs/heads/${head}" >/dev/null 2>&1 || true
-                closed=$((closed + 1))
+                if gh pr close "$number" -R "$repo" --comment "Stale automation PR (janitor)." >/dev/null 2>&1; then
+                  gh api --method DELETE "repos/${repo}/git/refs/heads/${head}" >/dev/null 2>&1 || true
+                  closed=$((closed + 1))
+                else
+                  log "- ${repo}#${number}: close failed"
+                fi
               fi
               ;;
             *)
@@ -82,9 +89,12 @@ for repo in "${repos[@]}"; do
                 comment_once "$repo" "$number" "<!-- opencode-ci:janitor -->" \
                   "Closing this stale conflicting automation PR and deleting its branch so the next generator run can recreate a clean PR."
                 if [ "$dry_run" != "true" ]; then
-                  gh pr close "$number" -R "$repo" --comment "Stale/conflicting automation PR (janitor)." >/dev/null 2>&1 || true
-                  gh api --method DELETE "repos/${repo}/git/refs/heads/${head}" >/dev/null 2>&1 || true
-                  closed=$((closed + 1))
+                  if gh pr close "$number" -R "$repo" --comment "Stale/conflicting automation PR (janitor)." >/dev/null 2>&1; then
+                    gh api --method DELETE "repos/${repo}/git/refs/heads/${head}" >/dev/null 2>&1 || true
+                    closed=$((closed + 1))
+                  else
+                    log "- ${repo}#${number}: close failed"
+                  fi
                 fi
               else
                 log "- ${repo}#${number}: stale automation PR awaiting review (${head})"
@@ -111,7 +121,8 @@ for repo in "${repos[@]}"; do
               blocked=$((blocked + 1))
               continue
             fi
-            checks="$(gh pr checks "$number" -R "$repo" --json bucket,name 2>/dev/null || echo '[]')"
+            checks="$(gh pr checks "$number" -R "$repo" --json bucket,name 2>/dev/null || true)"
+            if [ -z "$checks" ]; then checks='[]'; fi
             total="$(jq 'length' <<<"$checks")"
             bad="$(jq '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length' <<<"$checks")"
             if [ "$total" -eq 0 ] || [ "$bad" -ne 0 ]; then
@@ -132,7 +143,7 @@ for repo in "${repos[@]}"; do
         esac
         ;;
     esac
-  done < <(jq -r '.[] | [.number, .title, .headRefName, .isDraft, .mergeable, .mergeStateStatus, .author.login, .createdAt] | @tsv' <<<"$prs")
+  done < <(jq -r '.[] | [.number, .title, .headRefName, .isDraft, .mergeable, .mergeStateStatus, .author.login, .createdAt, .isCrossRepository] | @tsv' <<<"$prs")
 done
 
 {
