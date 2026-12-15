@@ -169,7 +169,7 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, eta
 		if err != nil {
 			return nil, fmt.Errorf("github: %s %s: %w", method, path, err)
 		}
-		if resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode < 500 {
+		if !retryableResponse(resp) {
 			return resp, nil
 		}
 		// Rate limit or transient server error: drain, back off, retry.
@@ -186,10 +186,42 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, eta
 	return nil, errors.New("github: unreachable")
 }
 
+// retryableResponse reports whether a response is a transient failure or a
+// GitHub (primary or secondary) rate limit. GitHub rate limits commonly arrive
+// as 403 with x-ratelimit-remaining: 0 or a rate-limit body, not 429.
+func retryableResponse(resp *http.Response) bool {
+	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+		return true
+	}
+	if resp.StatusCode != http.StatusForbidden {
+		return false
+	}
+	if resp.Header.Get("Retry-After") != "" || resp.Header.Get("x-ratelimit-remaining") == "0" {
+		return true
+	}
+	peek, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(peek), resp.Body), resp.Body}
+	low := strings.ToLower(string(peek))
+	return strings.Contains(low, "rate limit")
+}
+
 func retryAfter(resp *http.Response) time.Duration {
 	if v := strings.TrimSpace(resp.Header.Get("Retry-After")); v != "" {
 		if secs, err := strconv.Atoi(v); err == nil && secs >= 0 && secs <= 60 {
 			return time.Duration(secs) * time.Second
+		}
+	}
+	if v := strings.TrimSpace(resp.Header.Get("x-ratelimit-reset")); v != "" {
+		if epoch, err := strconv.ParseInt(v, 10, 64); err == nil {
+			if d := time.Until(time.Unix(epoch, 0)); d > 0 {
+				if d > time.Minute {
+					d = time.Minute
+				}
+				return d
+			}
 		}
 	}
 	return time.Second
@@ -356,7 +388,7 @@ func (c *Client) ListComments(ctx context.Context, repo string, number, max int)
 		max = 100
 	}
 	var out []Comment
-	for page := 1; len(out) < max && page <= 3; page++ {
+	for page := 1; len(out) < max && page <= 10; page++ {
 		path := fmt.Sprintf("%s/issues/%d/comments?per_page=100&page=%d", repoPath(repo), number, page)
 		resp, err := c.send(ctx, http.MethodGet, path, nil, "")
 		if err != nil {

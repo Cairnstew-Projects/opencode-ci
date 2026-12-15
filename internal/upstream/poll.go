@@ -61,7 +61,7 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 	etags := map[string]string{}
 
 	for _, issue := range issues {
-		comments, cerr := opts.SourceAPI.ListComments(ctx, opts.SourceRepo, issue.Number, 100)
+		comments, cerr := opts.SourceAPI.ListComments(ctx, opts.SourceRepo, issue.Number, 1000)
 		if cerr != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("#%d comments: %v", issue.Number, cerr))
 			continue
@@ -97,7 +97,7 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 			key := fmt.Sprintf("%s#%d", l.Repo, l.Number)
 			up, newETag, transfer, gerr := opts.Upstream.GetIssue(ctx, l.Repo, l.Number, etags[key])
 			if gerr != nil {
-				if github.IsStatus(gerr, 404) || github.IsStatus(gerr, 410) || github.IsStatus(gerr, 403) {
+				if github.IsStatus(gerr, 404) || github.IsStatus(gerr, 410) {
 					l.State, l.Reason = StateUnavailable, gerr.Error()
 					needsHuman, changed = true, true
 					continue

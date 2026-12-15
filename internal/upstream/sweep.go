@@ -99,7 +99,7 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 		}
 		res.Scanned++
 
-		comments, cerr := opts.API.ListComments(ctx, repo, issue.Number, 100)
+		comments, cerr := opts.API.ListComments(ctx, repo, issue.Number, 1000)
 		if cerr != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s#%d comments: %v", repo, issue.Number, cerr))
 			continue

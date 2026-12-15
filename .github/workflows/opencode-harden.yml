@@ -313,7 +313,7 @@ jobs:
           # Falls back to the workflow token, which GitHub holds for approval.
           token: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app.outputs.token || github.token }}
           base: ${{ github.event.repository.default_branch }}
-          branch: opencode/harden-${{ github.run_id }}
+          branch: opencode/harden
           title: "opencode: harden and modularize"
           commit-message: |
             opencode: harden and modularize

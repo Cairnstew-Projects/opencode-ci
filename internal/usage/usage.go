@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -92,6 +93,8 @@ type Client struct {
 	Key       string
 	HTTP      *http.Client
 	UserAgent string
+	// Sleep is replaceable in tests.
+	Sleep func(time.Duration)
 }
 
 // NewClient builds a Client. A zero timeout uses 20 seconds.
@@ -107,6 +110,7 @@ func NewClient(apiURL, key string, timeout time.Duration) *Client {
 		Key:       key,
 		HTTP:      &http.Client{Timeout: timeout},
 		UserAgent: "opencode-ci",
+		Sleep:     time.Sleep,
 	}
 }
 
@@ -129,42 +133,79 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 	if strings.TrimSpace(c.Key) == "" {
 		return nil, errors.New("usage: empty API key")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.APIURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("usage: build request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(c.Key))
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", c.UserAgent)
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.APIURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("usage: build request: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(c.Key))
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("User-Agent", c.UserAgent)
 
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("usage: request: %w", err)
-	}
-	defer resp.Body.Close()
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("usage: request: %w", err)
+			if attempt < 2 {
+				c.sleep(time.Second)
+				continue
+			}
+			return nil, lastErr
+		}
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		if rerr != nil {
+			lastErr = fmt.Errorf("usage: read response: %w", rerr)
+			if attempt < 2 {
+				c.sleep(time.Second)
+				continue
+			}
+			return nil, lastErr
+		}
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+			lastErr = &HTTPError{StatusCode: resp.StatusCode, Body: string(body)}
+			if attempt < 2 {
+				c.sleep(retryAfter(resp, body))
+				continue
+			}
+			return nil, lastErr
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, &HTTPError{StatusCode: resp.StatusCode, Body: string(body)}
+		}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return nil, fmt.Errorf("usage: read response: %w", err)
+		var snap Snapshot
+		if err := json.Unmarshal(body, &snap); err != nil {
+			return nil, fmt.Errorf("usage: decode response: %w", err)
+		}
+		if snap.FetchedAt.IsZero() {
+			snap.FetchedAt = time.Now().UTC()
+		}
+		return &snap, nil
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, &HTTPError{StatusCode: resp.StatusCode, Body: string(body)}
-	}
-
-	var snap Snapshot
-	if err := json.Unmarshal(body, &snap); err != nil {
-		return nil, fmt.Errorf("usage: decode response: %w", err)
-	}
-	if snap.FetchedAt.IsZero() {
-		snap.FetchedAt = time.Now().UTC()
-	}
-	if err := snap.Validate(); err != nil {
-		return nil, err
-	}
-	return &snap, nil
+	return nil, lastErr
 }
 
-// Load reads a snapshot from a JSON file (a cache or a test fixture).
+func (c *Client) sleep(d time.Duration) {
+	if c.Sleep != nil {
+		c.Sleep(d)
+	} else {
+		time.Sleep(d)
+	}
+}
+
+func retryAfter(resp *http.Response, body []byte) time.Duration {
+	if v := strings.TrimSpace(resp.Header.Get("Retry-After")); v != "" {
+		if secs, err := strconv.Atoi(v); err == nil && secs >= 0 && secs <= 60 {
+			return time.Duration(secs) * time.Second
+		}
+	}
+	if strings.Contains(strings.ToLower(string(body)), "rate limit") || resp.StatusCode >= 500 {
+		return time.Second
+	}
+	return time.Second
+}
+
 func Load(path string) (*Snapshot, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

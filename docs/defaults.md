@@ -91,6 +91,10 @@ every-other-day cadence; `docs` runs on `docs-day` (weekly by default).
   `opencode.json`) are always restored before a commit.
 - **Credentials**: `oidc-client-id` and `pr-oidc-client-id` (plus
   `pr-environment`) match each repository's Console credentials.
+- **Emergency pause**: set repository variable `OPENCODE_CI_PAUSED=true` to
+  stop every defaults-routed job without editing workflows. The central
+  `opencode-health.yml` workflow in `opencode-ci` reports paused repos, open
+  failure/needs-human issues, stale automation PRs, and missing variables.
 - **Pin the version**: the reusable workflows reference `@main` while the
   feature is unreleased; change to a release tag once published.
 

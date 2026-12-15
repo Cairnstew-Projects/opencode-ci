@@ -114,7 +114,7 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 		return res, fmt.Errorf("upstream: source issue is required")
 	}
 
-	comments, err := opts.SourceAPI.ListComments(ctx, opts.Source.Repo, opts.Source.Issue, 100)
+	comments, err := opts.SourceAPI.ListComments(ctx, opts.Source.Repo, opts.Source.Issue, 1000)
 	if err != nil {
 		return res, err
 	}
@@ -327,7 +327,7 @@ func ensureDependent(ctx context.Context, api API, upstreamRepo string, number i
 	if api == nil || upstreamRepo == "" || number <= 0 || dep.Repo == "" || dep.Issue <= 0 {
 		return false, nil
 	}
-	comments, err := api.ListComments(ctx, upstreamRepo, number, 100)
+	comments, err := api.ListComments(ctx, upstreamRepo, number, 1000)
 	if err != nil {
 		return false, err
 	}

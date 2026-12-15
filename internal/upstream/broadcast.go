@@ -149,7 +149,7 @@ func Broadcast(ctx context.Context, opts BroadcastOptions) (BroadcastResult, err
 		var digestNum int
 		if digest != nil {
 			digestNum = digest.Number
-			comments, cerr := opts.API.ListComments(ctx, sub, digestNum, 100)
+			comments, cerr := opts.API.ListComments(ctx, sub, digestNum, 1000)
 			if cerr != nil {
 				res.Errors = append(res.Errors, fmt.Sprintf("%s#%d comments: %v", sub, digestNum, cerr))
 				continue
