@@ -160,9 +160,14 @@ as a proposal on the source issue.
 | `poll.ref` | string | `""` | Ref for the dispatch (empty = default branch). |
 | `poll.mode` | `review`\|`fix` | `fix` | Mode passed to the restarted run. |
 | `poll.maxLinks` | int | `50` | Links checked per watcher run. |
+| `subscriptions` | array | `[]` | Central mapping of downstream repositories to the upstream repository whose update digest they receive via `upstream broadcast`. |
+| `subscriptions[].repo` | string | — | Downstream `owner/name` receiving the digest. |
+| `subscriptions[].upstream` | string | — | Upstream `owner/name` publishing the events. |
+| `subscriptions[].events` | string[] | `[]` (all) | Optional event filter (`release`, `push`, or `*`). |
 
 Labels on the source repository: `upstream:pending`, `upstream:resolved`,
-`upstream:wontfix`, `upstream:needs-human`, `upstream:proposal`. Create them with
+`upstream:wontfix`, `upstream:needs-human`, `upstream:proposal`; subscriber
+repositories also get `upstream:updates` for their digest issue. Create them with
 `opencode-ci upstream init`.
 
 See [`docs/upstream.md`](upstream.md) for setup and operation.

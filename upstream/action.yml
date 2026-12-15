@@ -6,7 +6,7 @@ description: >
 
 inputs:
   mode:
-    description: "file, init, status, poll, notify, sweep, or doctor."
+    description: "file, init, status, poll, notify, backfill, broadcast, sweep, or doctor."
     required: false
     default: file
   spec:
@@ -65,6 +65,26 @@ inputs:
     description: "Mode input for the restarted run (review|fix; mode=poll|notify)."
     required: false
     default: ""
+  tag:
+    description: "Upstream release tag or ref (mode=broadcast)."
+    required: false
+    default: ""
+  sha:
+    description: "Upstream commit SHA (mode=broadcast, alternative to tag)."
+    required: false
+    default: ""
+  url:
+    description: "Link to the release or commit (mode=broadcast)."
+    required: false
+    default: ""
+  title:
+    description: "Update title (mode=broadcast)."
+    required: false
+    default: ""
+  summary:
+    description: "Short update summary (mode=broadcast)."
+    required: false
+    default: ""
 
 outputs:
   mode:
@@ -106,6 +126,12 @@ outputs:
   wontfix:
     description: "Links marked wontfix (mode=notify)."
     value: ${{ steps.run.outputs.wontfix }}
+  subscribers:
+    description: "Digest subscribers processed (mode=broadcast)."
+    value: ${{ steps.run.outputs.subscribers }}
+  posted:
+    description: "Digest updates posted (mode=broadcast)."
+    value: ${{ steps.run.outputs.posted }}
 
 runs:
   using: composite
@@ -150,6 +176,11 @@ runs:
         INPUT_DISPATCH_REF: ${{ inputs.dispatch-ref }}
         INPUT_DISPATCH_MODE: ${{ inputs.dispatch-mode }}
         INPUT_LABEL: ${{ inputs.label }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_SHA: ${{ inputs.sha }}
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_TITLE: ${{ inputs.title }}
+        INPUT_SUMMARY: ${{ inputs.summary }}
       run: |
         set -euo pipefail
         umask 077
@@ -200,6 +231,27 @@ runs:
             if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
             if [ "$INPUT_JSON" = "true" ]; then args+=(--json); fi
             ;;
+          backfill)
+            args=(upstream backfill)
+            if [ -n "$INPUT_REPO" ]; then args+=(--repo "$INPUT_REPO"); fi
+            if [ -n "$INPUT_LABEL" ]; then args+=(--label "$INPUT_LABEL"); fi
+            if [ -n "$INPUT_MAX" ] && [ "$INPUT_MAX" != "0" ]; then args+=(--max "$INPUT_MAX"); fi
+            if [ -n "$INPUT_CONFIG" ]; then args+=(--config "$INPUT_CONFIG"); fi
+            if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+            if [ "$INPUT_JSON" = "true" ]; then args+=(--json); fi
+            ;;
+          broadcast)
+            args=(upstream broadcast)
+            if [ -n "$INPUT_REPO" ]; then args+=(--repo "$INPUT_REPO"); fi
+            if [ -n "$INPUT_TAG" ]; then args+=(--tag "$INPUT_TAG"); fi
+            if [ -n "$INPUT_SHA" ]; then args+=(--sha "$INPUT_SHA"); fi
+            if [ -n "$INPUT_URL" ]; then args+=(--url "$INPUT_URL"); fi
+            if [ -n "$INPUT_TITLE" ]; then args+=(--title "$INPUT_TITLE"); fi
+            if [ -n "$INPUT_SUMMARY" ]; then args+=(--summary "$INPUT_SUMMARY"); fi
+            if [ -n "$INPUT_CONFIG" ]; then args+=(--config "$INPUT_CONFIG"); fi
+            if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+            if [ "$INPUT_JSON" = "true" ]; then args+=(--json); fi
+            ;;
           doctor)
             args=(upstream doctor)
             if [ -n "$INPUT_REPO" ]; then args+=(--repo "$INPUT_REPO"); fi
@@ -207,7 +259,7 @@ runs:
             if [ "$INPUT_JSON" = "true" ]; then args+=(--json); fi
             ;;
           *)
-            echo "upstream: unknown mode '$INPUT_MODE' (want file|init|status|poll|notify|doctor)" >&2
+            echo "upstream: unknown mode '$INPUT_MODE' (want file|init|status|poll|notify|backfill|broadcast|doctor)" >&2
             exit 2
             ;;
         esac

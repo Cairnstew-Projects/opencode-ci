@@ -53,21 +53,30 @@ type UpstreamPoll struct {
 	MaxLinks int    `json:"maxLinks,omitempty"`
 }
 
+// UpstreamSubscription maps a downstream repository to the upstream repository
+// whose release/update digest it receives from `upstream broadcast`.
+type UpstreamSubscription struct {
+	Repo     string   `json:"repo"`
+	Upstream string   `json:"upstream"`
+	Events   []string `json:"events,omitempty"`
+}
+
 // Upstream controls cross-repository issue reporting. Writes are limited to
 // repositories the GitHub App is installed on and that match Owners/Repos.
 type Upstream struct {
-	Enabled          bool         `json:"enabled,omitempty"`
-	Mode             string       `json:"mode,omitempty"` // propose|file
-	Owners           []string     `json:"owners,omitempty"`
-	Repos            []string     `json:"repos,omitempty"`
-	Deny             []string     `json:"deny,omitempty"`
-	MaxPerRun        int          `json:"maxPerRun,omitempty"`
-	MaxPerDay        int          `json:"maxPerDay,omitempty"`
-	MaxLinksPerIssue int          `json:"maxLinksPerIssue,omitempty"`
-	MaxRestarts      int          `json:"maxRestarts,omitempty"`
-	Sensitive        string       `json:"sensitive,omitempty"` // propose only
-	FixUpstream      bool         `json:"fixUpstream,omitempty"`
-	Poll             UpstreamPoll `json:"poll,omitempty"`
+	Enabled          bool                   `json:"enabled,omitempty"`
+	Mode             string                 `json:"mode,omitempty"` // propose|file
+	Owners           []string               `json:"owners,omitempty"`
+	Repos            []string               `json:"repos,omitempty"`
+	Deny             []string               `json:"deny,omitempty"`
+	MaxPerRun        int                    `json:"maxPerRun,omitempty"`
+	MaxPerDay        int                    `json:"maxPerDay,omitempty"`
+	MaxLinksPerIssue int                    `json:"maxLinksPerIssue,omitempty"`
+	MaxRestarts      int                    `json:"maxRestarts,omitempty"`
+	Sensitive        string                 `json:"sensitive,omitempty"` // propose only
+	FixUpstream      bool                   `json:"fixUpstream,omitempty"`
+	Poll             UpstreamPoll           `json:"poll,omitempty"`
+	Subscriptions    []UpstreamSubscription `json:"subscriptions,omitempty"`
 }
 
 // Failures controls the scheduled sweep over failed Actions runs. The sweep
@@ -536,6 +545,19 @@ func (u Upstream) validate() error {
 	}
 	if u.Poll.MaxLinks <= 0 {
 		return errors.New("config: upstream.poll.maxLinks must be > 0")
+	}
+	for _, s := range u.Subscriptions {
+		if !validRepoPattern(s.Repo) || !strings.Contains(s.Repo, "/") || strings.Contains(s.Repo, "*") {
+			return fmt.Errorf("config: upstream.subscriptions repo %q must be owner/name", s.Repo)
+		}
+		if !validRepoPattern(s.Upstream) || !strings.Contains(s.Upstream, "/") || strings.Contains(s.Upstream, "*") {
+			return fmt.Errorf("config: upstream.subscriptions upstream %q must be owner/name", s.Upstream)
+		}
+		for _, ev := range s.Events {
+			if strings.TrimSpace(ev) == "" {
+				return errors.New("config: upstream.subscriptions events must not be empty")
+			}
+		}
 	}
 	return nil
 }

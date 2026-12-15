@@ -1,7 +1,7 @@
 # Event-driven upstream notifications — plan
 
-Status: Phase 1 implemented and verified (dependents index, `upstream notify`,
-reusable workflow, defaults routing). `docs/upstream.md` is the user guide.
+Status: all three phases implemented (Phase 1 verified live). `docs/upstream.md`
+is the user guide.
 
 ## Why
 
@@ -148,7 +148,10 @@ manual verification. Caller workflows add `closed` to their `issues.types`.
 
 ### Phase 3 — general upstream update broadcasts
 
-Separate from issue resolution: a subscription registry (repo-level
-`upstream.subscribe` or central mapping) and one digest issue per downstream
-repo (label `upstream:updates`) that appends comments per release/event,
-deduped by tag/SHA. Not part of the issue-close trigger.
+Separate from issue resolution: a central subscription registry
+(`upstream.subscriptions`: downstream repo -> upstream repo, optional event
+filter) and one digest issue per downstream repo (label `upstream:updates`) that
+appends comments per release/event, deduped by tag/SHA. Delivered by
+`opencode-ci upstream broadcast`, reusable `upstream-broadcast.yml`, and the
+`release: published` trigger through `opencode-defaults.yml`. Not part of the
+issue-close trigger.

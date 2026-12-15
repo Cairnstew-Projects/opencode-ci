@@ -31,6 +31,7 @@ type NotifyResult struct {
 	Dependents int
 	Resolved   int
 	Wontfix    int
+	Reopened   int
 	NeedsHuman int
 	Restarted  int
 	Skipped    int
@@ -43,9 +44,11 @@ type notifyGroup struct {
 	Deps  []Dependent
 }
 
-// Notify applies a closed upstream issue's outcome to every downstream source
-// issue indexed in its dependents comment. Replays are idempotent because only
-// pending links transition and the attempt counter is persisted before dispatch.
+// Notify applies an upstream issue event to every downstream source issue
+// indexed in its dependents comment: closed completed resolves and restarts,
+// closed not planned marks wontfix, and a reopened issue flips resolved links
+// back to pending. Replays are idempotent because only the matching state
+// transitions and the attempt counter is persisted before dispatch.
 func Notify(ctx context.Context, opts NotifyOptions) (NotifyResult, error) {
 	var res NotifyResult
 	if opts.Now.IsZero() {
@@ -68,11 +71,20 @@ func Notify(ctx context.Context, opts NotifyOptions) (NotifyResult, error) {
 	if err != nil {
 		return res, err
 	}
-	if transfer != nil || up == nil || !strings.EqualFold(up.State, "closed") {
+	if transfer != nil || up == nil {
 		return res, nil
 	}
-	state := stateFromClosed(up.StateReason)
-	res.State = state
+	reopen := false
+	var state string
+	if strings.EqualFold(up.State, "closed") {
+		state = stateFromClosed(up.StateReason)
+		res.State = state
+	} else if strings.EqualFold(up.State, "open") {
+		reopen = true
+		res.State = StatePending
+	} else {
+		return res, nil
+	}
 
 	comments, err := opts.UpstreamAPI.ListComments(ctx, opts.UpstreamRepo, opts.UpstreamIssue, 100)
 	if err != nil {
@@ -142,6 +154,17 @@ func Notify(ctx context.Context, opts NotifyOptions) (NotifyResult, error) {
 				continue
 			}
 			matched = true
+			if reopen {
+				if l.State != StateResolved {
+					res.Skipped++
+					continue
+				}
+				l.State, l.Reason = StatePending, ""
+				l.Checked = opts.Now.Format(time.RFC3339)
+				changed = true
+				res.Reopened++
+				continue
+			}
 			if l.State != StatePending {
 				res.Skipped++
 				continue
