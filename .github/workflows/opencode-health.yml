@@ -37,6 +37,7 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python
           permission-actions: read
           permission-issues: write
           permission-contents: read
@@ -46,6 +47,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           HEALTH_TARGET_REPO: ${{ github.repository }}
           OPENCODE_HEALTH_WEBHOOK: ${{ secrets.OPENCODE_HEALTH_WEBHOOK }}
+          OPENCODE_HEALTH_VARS_TOKEN: ${{ secrets.OPENCODE_HEALTH_VARS_TOKEN }}
         run: bash scripts/health-check.sh
 
   janitor:
@@ -69,6 +71,7 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write

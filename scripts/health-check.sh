@@ -40,7 +40,8 @@ for repo in "${repos[@]}"; do
     alert "no successful scheduled opencode-ci.yml run in the last 30h"
   fi
 
-  if vars="$(gh variable list -R "$repo" --json name --jq '.[].name' 2>/dev/null)"; then
+  vars_token="${OPENCODE_HEALTH_VARS_TOKEN:-$GH_TOKEN}"
+  if vars="$(GH_TOKEN="$vars_token" gh variable list -R "$repo" --json name --jq '.[].name' 2>/dev/null)"; then
     missing=()
     for name in "${required_vars[@]}"; do
       grep -qx "$name" <<<"$vars" || missing+=("$name")
@@ -54,11 +55,45 @@ for repo in "${repos[@]}"; do
       warn "OPENCODE_UPSTREAM_REPOS unset (App token spans all installed repositories)"
     fi
     if grep -qx 'OPENCODE_CI_PAUSED' <<<"$vars"; then
-      paused="$(gh variable get OPENCODE_CI_PAUSED -R "$repo" 2>/dev/null | tr -d '[:space:]' || true)"
+      paused="$(GH_TOKEN="$vars_token" gh variable get OPENCODE_CI_PAUSED -R "$repo" 2>/dev/null | tr -d '[:space:]' || true)"
       if [ "$paused" = "true" ] || [ "$paused" = "1" ]; then alert "OPENCODE_CI_PAUSED is set"; fi
     fi
   else
-    warn "cannot list repository variables with the App token"
+    if [ -n "${OPENCODE_HEALTH_VARS_TOKEN:-}" ]; then
+      alert "cannot list repository variables with OPENCODE_HEALTH_VARS_TOKEN"
+    else
+      warn "variable audit skipped (App token cannot read Actions variables; set OPENCODE_HEALTH_VARS_TOKEN)"
+    fi
+  fi
+
+  caller="$(gh api -H 'Accept: application/vnd.github.raw' "repos/${repo}/contents/.github/workflows/opencode-ci.yml" 2>/dev/null || true)"
+  if [ -z "$caller" ]; then
+    alert "missing or unreadable .github/workflows/opencode-ci.yml"
+  else
+    drift=()
+    grep -qF 'uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@' <<<"$caller" || drift+=("defaults workflow not called")
+    for needle in \
+      'types: [opened, reopened, labeled, closed]' \
+      'types: [published]' \
+      'pr-environment:' \
+      'task: ${{ inputs.task }}' \
+      'mode: ${{ inputs.mode }}' \
+      'scope: ${{ inputs.scope }}' \
+      'issue-number: ${{ inputs.issue-number }}' \
+      'pr-number: ${{ inputs.pr-number }}' \
+      'pr-base: ${{ inputs.pr-base }}' \
+      'run-id: ${{ inputs.run-id }}' \
+      'upstream: ${{ inputs.upstream }}' \
+      'upstream-tag: ${{ inputs.upstream-tag }}'; do
+      grep -qF -- "$needle" <<<"$caller" || drift+=("missing ${needle}")
+    done
+    cron_count="$(grep -cE '^[[:space:]]*- cron:' <<<"$caller" || true)"
+    if [ "${cron_count:-0}" -lt 2 ]; then drift+=("expected at least 2 schedule crons, found ${cron_count:-0}"); fi
+    if [ "${#drift[@]}" -gt 0 ]; then
+      alert "caller workflow drift: ${drift[*]}"
+    else
+      ok "caller workflow inputs and triggers match baseline"
+    fi
   fi
 
   for label in ci-failure needs-human; do

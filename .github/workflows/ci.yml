@@ -52,6 +52,9 @@ jobs:
       - name: Build
         run: CGO_ENABLED=0 go build -trimpath -o /tmp/opencode-ci ./cmd/opencode-ci
 
+      - name: Workflow guard check
+        run: bash scripts/check-workflows.sh
+
       - name: Smoke test
         run: |
           /tmp/opencode-ci version
