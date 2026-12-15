@@ -384,3 +384,25 @@ func TestFailuresFileRequiresToken(t *testing.T) {
 		t.Fatalf("want exit 3 without a token, got %d (%s)", code, stderr)
 	}
 }
+
+func TestFailuresRepairMasksToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/o/r/issues" {
+			_, _ = w.Write([]byte("[]"))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+	t.Setenv("GITHUB_ACTIONS", "true")
+	t.Setenv("GH_TOKEN", "repair-test-token")
+
+	code, out, stderr := runCLI(t, "failures", "repair", "--repo", "o/r", "--json")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	if !strings.Contains(out, "::add-mask::repair-test-token") {
+		t.Fatalf("token was not masked: %s", out)
+	}
+}

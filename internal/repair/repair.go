@@ -33,7 +33,10 @@ const (
 )
 
 var (
-	markerRE   = regexp.MustCompile(`<!--\s*opencode-ci:repair\s+attempt=(\d+)\s+run=(\d+)\s+at=(\d{4}-\d{2}-\d{2})\s*-->`)
+	// Anchor at the start of the comment: the ci-review response is posted by
+	// the bot too, so an unanchored marker in model output could forge or
+	// suppress an attempt.
+	markerRE   = regexp.MustCompile(`\A<!--\s*opencode-ci:repair\s+attempt=(\d+)\s+run=(\d+)\s+at=(\d{4}-\d{2}-\d{2})\s*-->`)
 	workflowRE = regexp.MustCompile("(?m)^- Workflow file: `([^`]+)`")
 )
 

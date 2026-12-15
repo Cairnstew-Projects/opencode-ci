@@ -46,6 +46,7 @@ func (a *app) cmdFailuresRepair(args []string) int {
 		fmt.Fprintln(a.stderr, "opencode-ci failures repair: GH_TOKEN or GITHUB_TOKEN is required")
 		return 3
 	}
+	a.gh.Mask(token)
 	lbl := *label
 	if lbl == "" {
 		lbl = cfg.Failures.Label

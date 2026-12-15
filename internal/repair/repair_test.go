@@ -180,3 +180,18 @@ func TestRunIgnoresHumanForgedMarkers(t *testing.T) {
 		t.Fatalf("human marker suppressed dispatch: %+v", res)
 	}
 }
+
+func TestRunIgnoresMarkerEmbeddedInBotComment(t *testing.T) {
+	// A bot-posted ci-review response can quote marker-shaped text; only a
+	// comment that starts with the repair marker is an attempt.
+	store := newFakeStore(issue(12, ".github/workflows/ci.yml", 100, "ci-failure"))
+	store.comments[12] = []github.Comment{botComment(
+		"<!-- opencode-ci:ci-review -->\n\nQuoted marker: <!-- opencode-ci:repair attempt=1 run=100 at=2026-12-15 -->")}
+	res, err := Run(context.Background(), Options{Repo: "o/r", Now: testNow, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Dispatched || len(store.dispatched) != 1 {
+		t.Fatalf("embedded marker suppressed dispatch: %+v", res)
+	}
+}
