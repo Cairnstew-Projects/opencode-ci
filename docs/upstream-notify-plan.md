@@ -1,8 +1,7 @@
 # Event-driven upstream notifications — plan
 
-Status: Phase 1 implemented (dependents index, `upstream notify`, reusable
-workflow, defaults routing); verification in progress. `docs/upstream.md` is
-the user guide.
+Status: Phase 1 implemented and verified (dependents index, `upstream notify`,
+reusable workflow, defaults routing). `docs/upstream.md` is the user guide.
 
 ## Why
 
@@ -134,7 +133,7 @@ manual verification. Caller workflows add `closed` to their `issues.types`.
 - [x] `opencode-defaults.yml` routing (`issues: closed`, `enable-notify`,
   `task=upstream-notify`); example/caller trigger update.
 - [x] Docs: plan + `docs/upstream.md` command/flow notes.
-- [ ] Verification: unit tests; manual `workflow_dispatch` notify run against a
+- [x] Verification: unit tests; manual `workflow_dispatch` notify run against a
   test upstream issue; closed-event run on a real owned upstream issue.
 
 ### Phase 2 — reduce polling, harden the loop
