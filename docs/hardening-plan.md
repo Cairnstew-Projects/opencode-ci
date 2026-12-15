@@ -132,7 +132,7 @@ best-effort.
 - [x] Distinguish upstream `403` (error/retry) from `404/410` (unavailable) in
   `upstream poll`.
 - [ ] Durable budget ledger/lock and serialized model jobs across repos.
-- [ ] Scheduled weekly `upstream backfill` + broadcast release reconciliation.
+- [x] Scheduled weekly `upstream backfill` + broadcast release reconciliation.
 
 **Acceptance:** regression tests cover 403 rate-limit retry, usage retry,
 multi-page comments, and poll 403; budget lock prevents concurrent overspend.

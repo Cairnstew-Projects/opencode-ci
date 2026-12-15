@@ -323,3 +323,12 @@ finished.
 | Watcher does not restart | Source issue lacks `upstream:pending`, the tracking comment was deleted, or `maxRestarts` was reached (`upstream:needs-human`). |
 | Labels missing | Run `opencode-ci upstream init`; label creation needs `issues: write` on the source repo. |
 | Duplicate upstream issue | The hidden marker was removed by an edit. Close the duplicate; the next run adopts the surviving issue by `key`. |
+
+## Weekly reconciliation
+
+[`opencode-reconcile.yml`](../.github/workflows/opencode-reconcile.yml) runs
+weekly in the control repository. It rebuilds dependents comments for
+pre-existing pending links with `upstream backfill`, then replays broadcasts
+for the five newest releases. Both are idempotent: existing dependents
+comments and already-recorded digest updates are skipped, so a missed event is
+repaired on the next run without duplicates.
