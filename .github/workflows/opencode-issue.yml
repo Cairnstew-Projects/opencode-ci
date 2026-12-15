@@ -94,6 +94,7 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+      actions: write
       id-token: write
     steps:
       - name: Check out
@@ -391,22 +392,35 @@ jobs:
             exit 0
           fi
 
-          # Mergeability is computed asynchronously after `gh pr create`, so
-          # retry briefly instead of failing on a transient rejection.
+          # Required checks may take minutes; wait up to ~10 minutes instead of
+          # failing on the first transient or pending check result.
           merged=false
-          for _ in 1 2 3 4 5; do
-            if gh pr merge "$pr_url" --squash; then
+          for _ in $(seq 1 40); do
+            if gh pr merge "$pr_url" --squash >/dev/null 2>&1; then
               merged=true
               gh api --method DELETE \
                 "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}" >/dev/null 2>&1 || true
               break
             fi
-            sleep 5
+            sleep 15
           done
           if [ "$merged" != "true" ]; then
-            echo "::warning title=opencode issue merge failed::${pr_url} is open and needs a merge (protected branch or auto-merge disabled)"
+            echo "::warning title=opencode issue merge failed::${pr_url} is open; queuing PR review/merge"
           fi
           echo "merged=$merged" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger PR review fallback
+        if: >-
+          steps.pr.outputs.changed == 'true' &&
+          steps.pr.outputs.merged != 'true' &&
+          steps.pr.outputs.pr_url != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+        run: |
+          set -euo pipefail
+          pr="${PR_URL##*/}"
+          gh workflow run opencode-ci.yml --repo "$GITHUB_REPOSITORY" -f task=pr-review -f pr-number="$pr"
 
       - name: Post issue comment
         if: steps.run.outputs.response_file != ''

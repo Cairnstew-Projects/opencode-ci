@@ -43,6 +43,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write
       id-token: write
     steps:
       - uses: actions/checkout@v7
@@ -142,14 +143,31 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Mint pull-request token
+        id: app
+        # Keeps the docs PR's pull_request runs out of the approval queue and
+        # lets the review workflow run on it.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Note token fallback
+        if: steps.app.outputs.token == ''
+        run: |
+          echo "::warning title=App token unavailable::No contents:write App token. Falling back to GITHUB_TOKEN, so the docs PR's workflow runs will wait for approval."
+
       - name: Open pull request
         id: pr
         if: success() && steps.changes.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v8
         with:
-          token: ${{ secrets.OPENCODE_CI_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           base: ${{ github.event.repository.default_branch }}
-          branch: opencode/docs-${{ github.run_id }}
+          branch: opencode/docs
           title: "docs: automated drift pass"
           commit-message: "docs: automated drift pass (opencode-ci)"
           delete-branch: true
@@ -158,6 +176,16 @@ jobs:
 
             Model: `${{ steps.docs.outputs.model }}`
             Monthly usage consumed: `${{ steps.docs.outputs.monthly_delta }}pp`
+
+      - name: Trigger PR review
+        if: steps.pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run opencode-ci.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            -f task=pr-review \
+            -f pr-number="${{ steps.pr.outputs.pull-request-number }}"
 
       - name: Skipped (budget)
         if: steps.gate.outputs.should_run != 'true'

@@ -86,7 +86,7 @@ func Notify(ctx context.Context, opts NotifyOptions) (NotifyResult, error) {
 		return res, nil
 	}
 
-	comments, err := opts.UpstreamAPI.ListComments(ctx, opts.UpstreamRepo, opts.UpstreamIssue, 100)
+	comments, err := opts.UpstreamAPI.ListComments(ctx, opts.UpstreamRepo, opts.UpstreamIssue, 1000)
 	if err != nil {
 		return res, err
 	}
@@ -119,7 +119,7 @@ func Notify(ctx context.Context, opts NotifyOptions) (NotifyResult, error) {
 
 	for _, k := range order {
 		g := groups[k]
-		srcComments, cerr := opts.SourceAPI.ListComments(ctx, g.Repo, g.Issue, 100)
+		srcComments, cerr := opts.SourceAPI.ListComments(ctx, g.Repo, g.Issue, 1000)
 		if cerr != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s#%d comments: %v", g.Repo, g.Issue, cerr))
 			continue

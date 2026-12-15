@@ -1,0 +1,47 @@
+name: opencode health
+
+# Central health / dead-man switch for the org repositories. Runs in the control
+# repository (not in each caller) so a broken or disabled caller workflow is
+# still detectable. Files/updates an ops:alert issue and exits non-zero on
+# alerts; optionally POSTs the report to OPENCODE_HEALTH_WEBHOOK.
+
+on:
+  schedule:
+    - cron: "47 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: opencode-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Mint App token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-actions: read
+          permission-issues: write
+          permission-contents: read
+
+      - name: Run health checks
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          HEALTH_TARGET_REPO: ${{ github.repository }}
+          OPENCODE_HEALTH_WEBHOOK: ${{ secrets.OPENCODE_HEALTH_WEBHOOK }}
+        run: bash scripts/health-check.sh

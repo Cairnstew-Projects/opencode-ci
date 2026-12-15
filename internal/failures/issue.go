@@ -305,7 +305,7 @@ func updateFailure(ctx context.Context, g Failure, issue github.Issue, opts File
 		ref.Action = "skipped"
 		return ref, "", nil
 	}
-	comments, err := opts.Store.ListComments(ctx, opts.Repo, issue.Number, 100)
+	comments, err := opts.Store.ListComments(ctx, opts.Repo, issue.Number, 1000)
 	if err != nil {
 		return IssueRef{}, "", fmt.Errorf("%s#%d: list comments: %w", g.Key, issue.Number, err)
 	}

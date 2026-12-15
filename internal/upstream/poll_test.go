@@ -160,3 +160,27 @@ func TestPollDoesNotDispatchTwice(t *testing.T) {
 		t.Fatalf("second pass dispatched again: %v", dispatched)
 	}
 }
+
+type forbiddenAPI struct{ *fakeAPI }
+
+func (f forbiddenAPI) GetIssue(ctx context.Context, repo string, number int, etag string) (*github.Issue, string, *github.Transfer, error) {
+	return nil, "", nil, &github.APIError{Status: 403, Message: "rate limited"}
+}
+
+func TestPoll403IsTransientNotUnavailable(t *testing.T) {
+	f := newFake()
+	seedPoll(t, f, "open", "", 0)
+	var dispatched []string
+	opts := pollOpts(f, &dispatched)
+	opts.Upstream = forbiddenAPI{f}
+	res, err := Poll(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) == 0 || res.NeedsHuman != 0 {
+		t.Fatalf("403 should be an error, not needs-human: %+v", res)
+	}
+	if tracked(t, f).Links[0].State != StatePending {
+		t.Fatalf("transient 403 mutated link: %+v", tracked(t, f).Links[0])
+	}
+}

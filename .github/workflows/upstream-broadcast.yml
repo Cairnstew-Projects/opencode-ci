@@ -83,8 +83,9 @@ jobs:
   broadcast:
     name: broadcast upstream update
     if: |
-      (github.event_name == 'release' && github.event.action == 'published') ||
-      github.event_name == 'workflow_dispatch'
+      vars.OPENCODE_CI_PAUSED != 'true' &&
+      ((github.event_name == 'release' && github.event.action == 'published') ||
+       github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

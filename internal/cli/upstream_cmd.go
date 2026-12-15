@@ -312,7 +312,7 @@ func (a *app) cmdUpstreamStatus(args []string) int {
 		return 3
 	}
 	client := github.NewClient(token)
-	comments, err := client.ListComments(context.Background(), target, *issue, 100)
+	comments, err := client.ListComments(context.Background(), target, *issue, 1000)
 	if err != nil {
 		fmt.Fprintf(a.stderr, "opencode-ci upstream status: %v\n", err)
 		return errorExit(err)

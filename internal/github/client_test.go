@@ -239,3 +239,47 @@ func TestCloseIssueSendsState(t *testing.T) {
 		t.Fatalf("payload = %v", got)
 	}
 }
+
+func TestRetryOn403RateLimit(t *testing.T) {
+	calls := 0
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("x-ratelimit-remaining", "0")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]Issue{{Number: 2}})
+	})
+	issues, err := c.ListOpenIssues(context.Background(), "o/r", "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || len(issues) != 1 || issues[0].Number != 2 {
+		t.Fatalf("calls=%d issues=%+v", calls, issues)
+	}
+}
+
+func TestListCommentsPaginatesPastFirstPage(t *testing.T) {
+	pages := 0
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		pages++
+		if pages == 1 {
+			out := make([]Comment, 100)
+			for i := range out {
+				out[i] = Comment{ID: int64(i + 1), Body: "old"}
+			}
+			_ = json.NewEncoder(w).Encode(out)
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]Comment{{ID: 101, Body: "tracking"}})
+	})
+	comments, err := c.ListComments(context.Background(), "o/r", 1, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(comments) != 101 || comments[100].Body != "tracking" {
+		t.Fatalf("len=%d last=%+v pages=%d", len(comments), comments[len(comments)-1], pages)
+	}
+}

@@ -163,3 +163,28 @@ func TestWriteAndLoad(t *testing.T) {
 		t.Fatalf("round trip lost data: %+v", got.Usage)
 	}
 }
+
+func TestFetchRetriesTransientErrors(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte("try later"))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"usage": map[string]any{
+			"rolling": map[string]any{"percent": 1}, "weekly": map[string]any{"percent": 2}, "monthly": map[string]any{"percent": 3},
+		}})
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "key", time.Second)
+	c.Sleep = func(time.Duration) {}
+	snap, err := c.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || snap.Usage.Monthly.Percent != 3 {
+		t.Fatalf("calls=%d snap=%+v", calls, snap)
+	}
+}

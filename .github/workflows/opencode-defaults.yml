@@ -193,6 +193,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           ISSUE_ACTION: ${{ github.event.action }}
+          PAUSED: ${{ vars.OPENCODE_CI_PAUSED }}
           SCHEDULE: ${{ github.event.schedule }}
           TASK: ${{ inputs.task }}
           DAILY_CRON: ${{ inputs.daily-cron }}
@@ -290,6 +291,15 @@ jobs:
 
           issue_template="${{ inputs.issue-template }}"
           if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "triage" ]; then issue_template="${{ inputs.triage-template }}"; fi
+
+          # Global emergency brake for every defaults-routed job.
+          if [ "${PAUSED:-}" = "true" ] || [ "${PAUSED:-}" = "1" ]; then
+            printf '::notice title=opencode paused::Repository or organization variable OPENCODE_CI_PAUSED is set; no jobs will run.\n'
+            run_issue=false; run_pr=false; run_implement=false; run_harden=false
+            run_docs=false; run_failures=false; run_manual=false; run_watch=false
+            run_notify=false; run_backfill=false; run_broadcast=false
+            run_sweep=false; run_gate=false
+          fi
 
           emit run_issue "$run_issue"
           emit run_pr "$run_pr"
@@ -405,6 +415,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write
       id-token: write
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-docs.yml@main
     secrets: inherit

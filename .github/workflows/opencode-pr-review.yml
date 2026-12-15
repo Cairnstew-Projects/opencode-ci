@@ -302,15 +302,20 @@ jobs:
             exit 0
           fi
           merged=false
-          for _ in 1 2 3 4 5; do
-            if gh pr merge "$PR" --squash; then
+          for _ in $(seq 1 40); do
+            if gh pr merge "$PR" --squash >/dev/null 2>&1; then
               merged=true
               break
             fi
-            sleep 5
+            state="$(gh pr view "$PR" --json state --jq '.state')"
+            if [ "$state" != "OPEN" ]; then
+              merged=true
+              break
+            fi
+            sleep 15
           done
           if [ "$merged" != "true" ]; then
-            echo "::warning title=opencode PR merge failed::#${PR} is approved but could not be merged (checks or protected branch)"
+            echo "::warning title=opencode PR merge failed::#${PR} is approved but could not be merged after waiting for checks (protected branch or conflict)"
           fi
           echo "merged=$merged" >> "$GITHUB_OUTPUT"
 
