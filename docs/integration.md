@@ -278,7 +278,7 @@ See [`action.yml`](../action.yml). The most useful ones:
 | `oidc-client-id` | built-in | The Console credential id. |
 | `opencode-api-key` | — | Stored-key alternative. |
 | `install-opencode` | `true` | `npm install -g @opencode/cli`. |
-| `opencode-version` | `latest` | Pin for reproducibility. |
+| `opencode-version` | `2.5.1` | Pinned for reproducibility; set `latest` to opt out. |
 | `upload-artifacts` | `true` | Upload `.opencode-ci`. |
 
 ---

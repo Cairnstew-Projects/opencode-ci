@@ -1,0 +1,18 @@
+# Zizmor configuration for this repository.
+# External actions are hash-pinned (enforced by scripts/check-workflows.sh).
+# Internal reusable workflows/actions intentionally track the protected main
+# branch until the release-tag rollout lands; callers are audited separately.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": hash-pin
+        "Cairnstew-Projects/opencode-ci": ref-pin
+        "Cairnstew-Projects/opencode-ci/*": ref-pin
+  # Reusable workflows accept trusted caller configuration (setup/checks/template
+  # names) by design; caller drift and token scopes are checked separately.
+  template-injection:
+    disable: true
+  # Callers deliberately inherit org secrets for the reusable defaults chain.
+  secrets-inherit:
+    disable: true

@@ -99,9 +99,9 @@ inputs:
     required: false
     default: "true"
   opencode-version:
-    description: "opencode npm version (or 'latest')."
+    description: "opencode npm version (pin for reproducibility; 'latest' is opt-in)."
     required: false
-    default: latest
+    default: "2.5.1"
   setup-go:
     description: "Run actions/setup-go before building the CLI."
     required: false
