@@ -106,9 +106,10 @@ stops every defaults job; CLI/action versions are reproducible.
 required checks; `tickerkit`/`ticker-ml` have no protection.
 
 **Plan**
-- [ ] Apply a baseline ruleset to every repo: require PR, required checks
+- [x] Apply a baseline ruleset to every repo: require PR, required checks
   matching that repo's CI, linear history, block force pushes/deletions.
-- [ ] Verify `researcher-python` (`master`) required checks match its CI name.
+- [x] Verify `researcher-python` (`master`) required checks match its CI name
+  (`ci`).
 
 **Acceptance:** direct push to protected branches fails; automation merges only
 after required checks.

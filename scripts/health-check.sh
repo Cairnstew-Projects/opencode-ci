@@ -40,22 +40,25 @@ for repo in "${repos[@]}"; do
     alert "no successful scheduled opencode-ci.yml run in the last 30h"
   fi
 
-  vars="$(gh variable list -R "$repo" --json name --jq '.[].name' 2>/dev/null || true)"
-  missing=()
-  for name in "${required_vars[@]}"; do
-    grep -qx "$name" <<<"$vars" || missing+=("$name")
-  done
-  if [ "${#missing[@]}" -gt 0 ]; then
-    alert "missing repository variables: ${missing[*]}"
+  if vars="$(gh variable list -R "$repo" --json name --jq '.[].name' 2>/dev/null)"; then
+    missing=()
+    for name in "${required_vars[@]}"; do
+      grep -qx "$name" <<<"$vars" || missing+=("$name")
+    done
+    if [ "${#missing[@]}" -gt 0 ]; then
+      alert "missing repository variables: ${missing[*]}"
+    else
+      ok "required variables present"
+    fi
+    if ! grep -qx 'OPENCODE_UPSTREAM_REPOS' <<<"$vars"; then
+      warn "OPENCODE_UPSTREAM_REPOS unset (App token spans all installed repositories)"
+    fi
+    if grep -qx 'OPENCODE_CI_PAUSED' <<<"$vars"; then
+      paused="$(gh variable get OPENCODE_CI_PAUSED -R "$repo" 2>/dev/null | tr -d '[:space:]' || true)"
+      if [ "$paused" = "true" ] || [ "$paused" = "1" ]; then alert "OPENCODE_CI_PAUSED is set"; fi
+    fi
   else
-    ok "required variables present"
-  fi
-  if ! grep -qx 'OPENCODE_UPSTREAM_REPOS' <<<"$vars"; then
-    warn "OPENCODE_UPSTREAM_REPOS unset (App token spans all installed repositories)"
-  fi
-  if grep -qx 'OPENCODE_CI_PAUSED' <<<"$vars"; then
-    paused="$(gh variable get OPENCODE_CI_PAUSED -R "$repo" 2>/dev/null | tr -d '[:space:]' || true)"
-    if [ "$paused" = "true" ] || [ "$paused" = "1" ]; then alert "OPENCODE_CI_PAUSED is set"; fi
+    warn "cannot list repository variables with the App token"
   fi
 
   for label in ci-failure needs-human; do
