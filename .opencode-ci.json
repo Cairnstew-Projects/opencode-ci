@@ -1,26 +1,23 @@
 {
-  "$schema": "https://raw.githubusercontent.com/Cairnstew/opencode-ci/main/schema/opencode-ci.schema.json",
+  "$schema": "https://raw.githubusercontent.com/Cairnstew-Projects/opencode-ci/main/schema/opencode-ci.schema.json",
   "network": {
     "enabled": true,
     "targets": [
       {
-        "repo": "Cairnstew/opencode-ci"
+        "repo": "Cairnstew-Projects/opencode-ci"
       },
       {
-        "repo": "Cairnstew/tickerkit"
+        "repo": "Cairnstew-Projects/tickerkit"
       },
       {
-        "repo": "Cairnstew/ticker-ml"
+        "repo": "Cairnstew-Projects/ticker-ml"
       },
       {
-        "repo": "Cairnstew/ticker-ml",
+        "repo": "Cairnstew-Projects/ticker-ml",
         "template": "implement"
       },
       {
-        "repo": "Cairnstew/researcher-python"
-      },
-      {
-        "repo": "Cairnstew/Cairnstew.github.io"
+        "repo": "Cairnstew-Projects/researcher-python"
       }
     ]
   },
@@ -28,7 +25,7 @@
     "enabled": true,
     "mode": "propose",
     "owners": [
-      "Cairnstew"
+      "Cairnstew-Projects"
     ],
     "repos": [],
     "deny": [],

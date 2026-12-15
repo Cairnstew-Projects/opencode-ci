@@ -283,7 +283,7 @@ jobs:
       issues: write
       actions: write
       id-token: write
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-issue.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-issue.yml@main
     secrets: inherit
     with:
       template: ${{ needs.plan.outputs.issue_template }}
@@ -306,7 +306,7 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-pr-review.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-pr-review.yml@main
     secrets: inherit
     with:
       template: ${{ inputs.pr-template }}
@@ -328,7 +328,7 @@ jobs:
       pull-requests: write
       actions: write
       id-token: write
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-feature.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-feature.yml@main
     secrets: inherit
     with:
       template: ${{ inputs.implement-template }}
@@ -350,7 +350,7 @@ jobs:
       pull-requests: write
       actions: write
       id-token: write
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-harden.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-harden.yml@main
     secrets: inherit
     with:
       template: ${{ inputs.harden-template }}
@@ -373,7 +373,7 @@ jobs:
       contents: write
       pull-requests: write
       id-token: write
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-docs.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-docs.yml@main
     secrets: inherit
     with:
       template: ${{ inputs.docs-template }}
@@ -393,7 +393,7 @@ jobs:
       actions: read
       issues: write
       id-token: write
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-failures.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-failures.yml@main
     secrets: inherit
     with:
       triage: ${{ github.event_name == 'workflow_dispatch' && inputs.task != 'failures' || github.event_name != 'workflow_dispatch' }}
@@ -409,7 +409,7 @@ jobs:
       issues: write
       actions: read
       id-token: write
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-manual.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-manual.yml@main
     secrets: inherit
     with:
       task: ${{ needs.plan.outputs.manual_task }}
@@ -434,7 +434,7 @@ jobs:
       contents: read
       issues: write
       actions: write
-    uses: Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@main
     secrets: inherit
 
   sweep:
@@ -458,7 +458,7 @@ jobs:
           owner: ${{ github.repository_owner }}
           permission-issues: write
       - name: Sweep proposals
-        uses: Cairnstew/opencode-ci@main
+        uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: upstream
           extra-args: sweep --owner ${{ github.repository_owner }} --json
@@ -474,6 +474,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-gate.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-gate.yml@main
     with:
       oidc-client-id: ${{ inputs.oidc-client-id }}

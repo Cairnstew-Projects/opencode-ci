@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 // Searcher finds source issues by query. The GitHub search API is the only way

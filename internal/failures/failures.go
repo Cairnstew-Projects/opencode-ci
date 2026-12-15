@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 // FailureConclusions are the run conclusions a human would call "failed".

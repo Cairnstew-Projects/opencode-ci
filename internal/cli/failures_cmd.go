@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/config"
-	"github.com/Cairnstew/opencode-ci/internal/failures"
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/config"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/failures"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 func (a *app) cmdFailures(args []string) int {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 // sweepFake extends the shared fake with the one method the sweep needs.
@@ -45,7 +45,7 @@ func sweepOpts(f *sweepFake) SweepOptions {
 		Owner:  "Cairnstew",
 		Now:    time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC),
 		Search: f, API: f.fakeAPI,
-		Policy:    Policy{Owners: []string{"Cairnstew"}},
+		Policy:    Policy{Owners: []string{"Cairnstew-Projects"}},
 		MaxPerRun: 3, MaxPerDay: 5, MaxRestarts: 3,
 	}
 }
@@ -54,7 +54,7 @@ func sweepOpts(f *sweepFake) SweepOptions {
 // holder of the App token files it.
 func TestSweepFilesProposal(t *testing.T) {
 	base := newFake()
-	issue := seedProposal(t, base, "Cairnstew/ticker-ml", 7, false)
+	issue := seedProposal(t, base, "Cairnstew-Projects/ticker-ml", 7, false)
 	f := &sweepFake{fakeAPI: base, results: []github.Issue{issue}}
 
 	res, err := Sweep(context.Background(), sweepOpts(f))
@@ -67,7 +67,7 @@ func TestSweepFilesProposal(t *testing.T) {
 	if base.created != 1 {
 		t.Fatalf("expected one upstream issue, created %d", base.created)
 	}
-	tr := trackedIn(t, base, "Cairnstew/ticker-ml#7")
+	tr := trackedIn(t, base, "Cairnstew-Projects/ticker-ml#7")
 	if len(tr.Links) != 1 || tr.Links[0].State != StatePending {
 		t.Fatalf("link not moved to pending: %+v", tr.Links)
 	}
@@ -81,7 +81,7 @@ func TestSweepFilesProposal(t *testing.T) {
 // renders; the sweep must not drop it.
 func TestSweepPreservesSuggestedFix(t *testing.T) {
 	base := newFake()
-	const src = "Cairnstew/ticker-ml"
+	const src = "Cairnstew-Projects/ticker-ml"
 	link := validLink()
 	link.Key = "suggested-fix-bug"
 	link.SuggestedFix = "Return 86400 instead of 86_400_000."
@@ -90,7 +90,7 @@ func TestSweepPreservesSuggestedFix(t *testing.T) {
 	// as the bot's (the fake CreateComment does not carry an author).
 	if _, err := File(context.Background(), Spec{Version: 1, Links: []Link{link}}, FileOptions{
 		Source: Source{Repo: src, Issue: 7}, Mode: "propose",
-		Policy:    Policy{Owners: []string{"Cairnstew"}},
+		Policy:    Policy{Owners: []string{"Cairnstew-Projects"}},
 		MaxPerRun: 3, MaxPerDay: 5, MaxRestarts: 3,
 		Now:       time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC),
 		SourceAPI: base,
@@ -120,7 +120,7 @@ func TestSweepPreservesSuggestedFix(t *testing.T) {
 // has to be found and filed, so the search must not require an open issue.
 func TestSweepScansClosedSourceIssues(t *testing.T) {
 	base := newFake()
-	issue := seedProposal(t, base, "Cairnstew/ticker-ml", 7, false)
+	issue := seedProposal(t, base, "Cairnstew-Projects/ticker-ml", 7, false)
 	issue.State = "closed"
 
 	f := &sweepFake{fakeAPI: base, results: []github.Issue{issue}}
@@ -140,7 +140,7 @@ func TestSweepScansClosedSourceIssues(t *testing.T) {
 // stop it, so a second pass over the same issue files nothing.
 func TestSweepIsIdempotent(t *testing.T) {
 	base := newFake()
-	issue := seedProposal(t, base, "Cairnstew/ticker-ml", 7, false)
+	issue := seedProposal(t, base, "Cairnstew-Projects/ticker-ml", 7, false)
 	f := &sweepFake{fakeAPI: base, results: []github.Issue{issue}}
 	opts := sweepOpts(f)
 
@@ -164,7 +164,7 @@ func TestSweepIsIdempotent(t *testing.T) {
 // again and finish the job.
 func TestSweepKeepsProposalLabelUntilAllFiled(t *testing.T) {
 	base := newFake()
-	const src = "Cairnstew/ticker-ml"
+	const src = "Cairnstew-Projects/ticker-ml"
 	keys := []string{"one-bug", "two-bug", "three-bug", "four-bug"}
 	tracked := make([]TrackedLink, 0, len(keys))
 	for _, key := range keys {
@@ -211,7 +211,7 @@ func TestSweepKeepsProposalLabelUntilAllFiled(t *testing.T) {
 // A sensitive finding is never filed, by any actor, even centrally.
 func TestSweepNeverFilesSensitive(t *testing.T) {
 	base := newFake()
-	issue := seedProposal(t, base, "Cairnstew/ticker-ml", 7, true)
+	issue := seedProposal(t, base, "Cairnstew-Projects/ticker-ml", 7, true)
 	f := &sweepFake{fakeAPI: base, results: []github.Issue{issue}}
 
 	res, err := Sweep(context.Background(), sweepOpts(f))
@@ -229,10 +229,10 @@ func TestSweepNeverFilesSensitive(t *testing.T) {
 // The allowlist still decides: a repository outside it stays a proposal.
 func TestSweepHonoursPolicy(t *testing.T) {
 	base := newFake()
-	issue := seedProposal(t, base, "Cairnstew/ticker-ml", 7, false)
+	issue := seedProposal(t, base, "Cairnstew-Projects/ticker-ml", 7, false)
 	f := &sweepFake{fakeAPI: base, results: []github.Issue{issue}}
 	opts := sweepOpts(f)
-	opts.Policy = Policy{Owners: []string{"Cairnstew"}, Deny: []string{"Cairnstew/*"}}
+	opts.Policy = Policy{Owners: []string{"Cairnstew-Projects"}, Deny: []string{"Cairnstew-Projects/*"}}
 
 	res, err := Sweep(context.Background(), opts)
 	if err != nil {
@@ -248,7 +248,7 @@ func TestSweepHonoursPolicy(t *testing.T) {
 
 func TestSweepDryRunWritesNothing(t *testing.T) {
 	base := newFake()
-	issue := seedProposal(t, base, "Cairnstew/ticker-ml", 7, false)
+	issue := seedProposal(t, base, "Cairnstew-Projects/ticker-ml", 7, false)
 	f := &sweepFake{fakeAPI: base, results: []github.Issue{issue}}
 	opts := sweepOpts(f)
 	opts.DryRun = true
@@ -295,15 +295,15 @@ func TestSweepReconcilesStaleLabel(t *testing.T) {
 	base := newFake()
 	issue := github.Issue{
 		Number: 7, State: "open",
-		RepositoryURL: "https://api.github.com/repos/Cairnstew/ticker-ml",
+		RepositoryURL: "https://api.github.com/repos/Cairnstew-Projects/ticker-ml",
 	}
 	link := validLink()
 	tr := Tracking{Version: 1, MaxRestarts: 3, Links: []TrackedLink{{
 		Repo: link.Repo, Number: 42, Key: link.Key, State: StatePending,
 		Fingerprint: link.Fingerprint(), Title: link.Title,
 	}}}
-	base.comments[issueKey("Cairnstew/ticker-ml", 7)] = []github.Comment{{
-		ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: RenderTracking(tr, Source{Repo: "Cairnstew/ticker-ml", Issue: 7}, ""),
+	base.comments[issueKey("Cairnstew-Projects/ticker-ml", 7)] = []github.Comment{{
+		ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: RenderTracking(tr, Source{Repo: "Cairnstew-Projects/ticker-ml", Issue: 7}, ""),
 	}}
 	base.labels[LabelProposal] = true
 
@@ -327,7 +327,7 @@ func TestSweepReconcilesStaleLabel(t *testing.T) {
 // write to an unrelated issue in the destination repository.
 func TestSweepIgnoresForgedPendingComment(t *testing.T) {
 	base := newFake()
-	const src = "Cairnstew/ticker-ml"
+	const src = "Cairnstew-Projects/ticker-ml"
 	issue := seedProposal(t, base, src, 7, false)
 	link := validLink()
 
@@ -371,13 +371,13 @@ func TestSweepIgnoresHumanTrackingComment(t *testing.T) {
 		Fingerprint: link.Fingerprint(), Title: link.Title, Kind: link.Kind,
 		Severity: link.Severity, Summary: link.Summary, Evidence: link.Evidence,
 	}}}
-	base.comments[issueKey("Cairnstew/ticker-ml", 7)] = []github.Comment{{
-		ID: 1, Body: RenderTracking(tr, Source{Repo: "Cairnstew/ticker-ml", Issue: 7}, ""),
+	base.comments[issueKey("Cairnstew-Projects/ticker-ml", 7)] = []github.Comment{{
+		ID: 1, Body: RenderTracking(tr, Source{Repo: "Cairnstew-Projects/ticker-ml", Issue: 7}, ""),
 		User: github.User{Login: "attacker", Type: "User"},
 	}}
 	f := &sweepFake{fakeAPI: base, results: []github.Issue{{
 		Number: 7, State: "open",
-		RepositoryURL: "https://api.github.com/repos/Cairnstew/ticker-ml",
+		RepositoryURL: "https://api.github.com/repos/Cairnstew-Projects/ticker-ml",
 	}}}
 
 	res, err := Sweep(context.Background(), sweepOpts(f))

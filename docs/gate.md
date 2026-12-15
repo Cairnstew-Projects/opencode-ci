@@ -115,24 +115,24 @@ Mitigations:
 **Skip paid work but keep the check required:**
 
 ```yaml
-- uses: Cairnstew/opencode-ci@main
+- uses: Cairnstew-Projects/opencode-ci@main
   id: gate
   with: { command: gate, exit-on: never, opencode-api-key: ... }
 - if: steps.gate.outputs.should_run == 'true'
-  uses: Cairnstew/opencode-ci@main
+  uses: Cairnstew-Projects/opencode-ci@main
   with: { command: run, prompt: "...", opencode-api-key: ... }
 ```
 
 **Fail the job on a hard cap:**
 
 ```yaml
-- uses: Cairnstew/opencode-ci@main
+- uses: Cairnstew-Projects/opencode-ci@main
   with: { command: gate, exit-on: block, opencode-api-key: ... }
 ```
 
 **Warn on soft thresholds:**
 
 ```yaml
-- uses: Cairnstew/opencode-ci@main
+- uses: Cairnstew-Projects/opencode-ci@main
   with: { command: gate, exit-on: warn, opencode-api-key: ... }
 ```

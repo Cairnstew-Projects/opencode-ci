@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
-	"github.com/Cairnstew/opencode-ci/internal/upstream"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/upstream"
 )
 
 const maxSpecBytes = 32 * 1024

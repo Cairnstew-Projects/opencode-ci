@@ -7,10 +7,10 @@ User guide: [upstream.md](upstream.md).
 Locked decisions (2026-12-12):
 
 - **App-based auth only.** Cross-repo writes are limited to repositories owned by
-  the App owner (`Cairnstew/*`). No issue creation or comments in repositories
+  the App owner (`Cairnstew-Projects/*`). No issue creation or comments in repositories
   the user does not own.
 - **No webhooks, no receiver.** Upstream state is watched by a scheduled poller.
-- GitHub App: `opencode-ci-network`, install target `@Cairnstew`. The private key
+- GitHub App: `opencode-ci-network`, install target `@Cairnstew-Projects`. The private key
   lives only in a repository/organization secret (never committed).
 - Model output is untrusted; deterministic Go code performs every GitHub write.
 
@@ -75,7 +75,7 @@ directory and is never committed.
   "version": 1,
   "links": [{
     "key": "ccxt-funding-interval-units",
-    "repo": "Cairnstew/opencode-ci",
+    "repo": "Cairnstew-Projects/opencode-ci",
     "kind": "bug",
     "severity": "major",
     "title": "Funding interval heuristic treats daily intervals as milliseconds",
@@ -128,7 +128,7 @@ in place (same pattern as `<!-- opencode-pr-review -->`):
 <!-- opencode-upstream-links -->
 ```json
 {"v":1,"attempts":0,"maxRestarts":3,"links":[{
-  "repo":"Cairnstew/opencode-ci","number":16,"key":"...","fp":"...",
+  "repo":"Cairnstew-Projects/opencode-ci","number":16,"key":"...","fp":"...",
   "state":"pending","url":"https://github.com/.../issues/16",
   "checked":"2026-12-12T13:00:00Z","reason":null
 }]}
@@ -146,7 +146,7 @@ this comment; no global index or committed ledger.
 "upstream": {
   "enabled": true,
   "mode": "propose",
-  "owners": ["Cairnstew"],
+  "owners": ["Cairnstew-Projects"],
   "repos": [],
   "deny": [],
   "maxPerRun": 3,
@@ -329,7 +329,7 @@ The App installation token is minted per job:
   with:
     app-id: ${{ vars.OPENCODE_CI_APP_ID }}
     private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
-    owner: Cairnstew
+    owner: Cairnstew-Projects
     repositories: opencode-ci,tickerkit
 ```
 
@@ -359,7 +359,7 @@ vars: |
   issue_number=${{ steps.ctx.outputs.issue }}
   upstream_spec=${{ runner.temp }}/opencode-ci-run/upstream.json
   upstream_mode=${{ vars.OPENCODE_UPSTREAM_MODE || 'propose' }}
-  upstream_allow=Cairnstew/*
+  upstream_allow=Cairnstew-Projects/*
 ```
 
 2. After "Read verdict", publish findings:
@@ -368,7 +368,7 @@ vars: |
 - name: Publish upstream findings
   id: upstream
   if: steps.run.outputs.response_file != '' && steps.ctx.outputs.mode == 'fix'
-  uses: Cairnstew/opencode-ci/upstream@v0.6.0
+  uses: Cairnstew-Projects/opencode-ci/upstream@v0.6.0
   continue-on-error: true          # a filing failure must not lose the fix
   with:
     mode: file
@@ -385,7 +385,7 @@ vars: |
    fix merged. The `actionable` + merged path then closes only when no link is
    pending.
 5. Add a `workflow_dispatch` input `upstream` (string, e.g.
-   `resolved:Cairnstew/opencode-ci#16`) and pass it as a var; the prompt uses it
+   `resolved:Cairnstew-Projects/opencode-ci#16`) and pass it as a var; the prompt uses it
    to decide whether to remove a workaround.
 
 ### 10.2 New `examples/upstream-watch.yml`
@@ -419,9 +419,9 @@ jobs:
         with:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
-          owner: Cairnstew
+          owner: Cairnstew-Projects-Projects
           repositories: opencode-ci,tickerkit
-      - uses: Cairnstew/opencode-ci/upstream@v0.6.0
+      - uses: Cairnstew-Projects/opencode-ci/upstream@v0.6.0
         with:
           mode: poll
           token: ${{ steps.app.outputs.token }}
@@ -493,7 +493,7 @@ findings.
 
 ### Nested action details
 
-`upstream/action.yml` is referenced as `Cairnstew/opencode-ci/upstream@vX`. Inside
+`upstream/action.yml` is referenced as `Cairnstew-Projects/opencode-ci/upstream@vX`. Inside
 a nested composite action `$GITHUB_ACTION_PATH` points at `.../upstream`, so the
 build step must go up one directory:
 
@@ -670,7 +670,7 @@ named annotation; no network writes outside the source repo.
 - `upstream doctor` (minimum: token + allowlist + labels).
 
 Acceptance: two runs with the same spec create one issue; a changed summary
-updates it without a duplicate; a repo outside `Cairnstew/*` stays proposed; the
+updates it without a duplicate; a repo outside `Cairnstew-Projects/*` stays proposed; the
 tracking comment lists URL/number; labels applied only when present.
 
 ### P3 — watch + restart (1.5–2 days)

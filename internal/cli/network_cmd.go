@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/config"
-	"github.com/Cairnstew/opencode-ci/internal/gate"
-	"github.com/Cairnstew/opencode-ci/internal/github"
-	"github.com/Cairnstew/opencode-ci/internal/network"
-	"github.com/Cairnstew/opencode-ci/internal/runner"
-	"github.com/Cairnstew/opencode-ci/internal/usage"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/config"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/network"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/runner"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
 func (a *app) cmdNetwork(args []string) int {

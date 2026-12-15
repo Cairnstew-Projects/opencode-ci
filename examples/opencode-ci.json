@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/Cairnstew/opencode-ci/main/schema/opencode-ci.schema.json",
+  "$schema": "https://raw.githubusercontent.com/Cairnstew-Projects/opencode-ci/main/schema/opencode-ci.schema.json",
   "apiUrl": "https://opencode.ai/zen/go/v1/usage",
   "keyEnv": ["OPENCODE_API_KEY", "OPENCODE_GO_API_KEY"],
   "gate": {
@@ -66,7 +66,7 @@
   "upstream": {
     "enabled": false,
     "mode": "propose",
-    "owners": ["Cairnstew"],
+    "owners": ["Cairnstew-Projects"],
     "repos": [],
     "deny": [],
     "maxPerRun": 3,

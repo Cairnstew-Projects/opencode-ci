@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Cairnstew/opencode-ci@v0.3.0
+      - uses: Cairnstew-Projects/opencode-ci@v0.3.0
         id: gate
         with:
           command: gate
@@ -64,7 +64,7 @@ jobs:
 To actually run an agent:
 
 ```yaml
-- uses: Cairnstew/opencode-ci@v0.3.0
+- uses: Cairnstew-Projects/opencode-ci@v0.3.0
   id: run
   with:
     command: run
@@ -160,10 +160,10 @@ falls back to the key and only fails if neither is available.
 
 ```bash
 # Try it without installing
-nix run github:Cairnstew/opencode-ci -- usage
+nix run github:Cairnstew-Projects/opencode-ci -- usage
 
 # Or build from source
-go install github.com/Cairnstew/opencode-ci/cmd/opencode-ci@latest
+go install github.com/Cairnstew-Projects/opencode-ci/cmd/opencode-ci@latest
 
 # Gate against the live API
 export OPENCODE_API_KEY="$(cat ~/.config/opencode/go-key)"

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/gate"
-	"github.com/Cairnstew/opencode-ci/internal/usage"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
 func (a *app) cmdGate(args []string) int {

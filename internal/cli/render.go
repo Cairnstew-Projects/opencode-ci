@@ -6,8 +6,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/gate"
-	"github.com/Cairnstew/opencode-ci/internal/usage"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
 func formatReset(t time.Time) string {

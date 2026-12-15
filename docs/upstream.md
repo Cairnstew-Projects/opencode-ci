@@ -7,7 +7,7 @@ issue is resolved.
 
 Hard rules:
 
-- Writes are **owner-only**. The GitHub App is installed on `@Cairnstew`
+- Writes are **owner-only**. The GitHub App is installed on `@Cairnstew-Projects`
   repositories; anything else is recorded as a proposal on the source issue and
   never filed.
 - **No webhooks.** A scheduled watcher polls the upstream issues. No receiver or
@@ -84,7 +84,7 @@ on:
 permissions: {contents: read, issues: write, actions: write}
 jobs:
   watch:
-    uses: Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@v0.7.2
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@v0.7.2
     secrets: inherit
 ```
 
@@ -223,7 +223,7 @@ Upstream state transitions:
 | reopened after resolved | `pending` | watch again; counts against the restart cap |
 
 The restarted run receives `upstream_status` (for example
-`resolved:Cairnstew/opencode-ci#16`) and the tracking comment as
+`resolved:Cairnstew-Projects/opencode-ci#16`) and the tracking comment as
 `upstream.md` context. The `issue-fix` prompt uses that to remove a local
 workaround or pin, rerun the checks, and decide whether the source issue is
 finished.

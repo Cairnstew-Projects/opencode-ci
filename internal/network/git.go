@@ -16,7 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Cairnstew/opencode-ci/internal/logx"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
 )
 
 // Git wraps the git binary. It shells out rather than implementing the

@@ -110,7 +110,7 @@ jobs:
       - name: Check usage budget
         id: gate
         continue-on-error: true
-        uses: Cairnstew/opencode-ci@main
+        uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: gate
           oidc: true
@@ -138,7 +138,7 @@ jobs:
       - name: Run task
         id: run
         if: steps.gate.outputs.should_run == 'true'
-        uses: Cairnstew/opencode-ci@main
+        uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: run
           prompt-template: ${{ steps.tpl.outputs.template }}

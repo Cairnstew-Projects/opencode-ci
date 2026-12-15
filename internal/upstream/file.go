@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 // Label names used on the source repository.
@@ -287,7 +287,7 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 		return res, nil
 	}
 
-	body := RenderTracking(tr, opts.Source, "https://github.com/Cairnstew/opencode-ci")
+	body := RenderTracking(tr, opts.Source, "https://github.com/Cairnstew-Projects/opencode-ci")
 	if comment != nil {
 		if _, err := opts.SourceAPI.UpdateComment(ctx, opts.Source.Repo, comment.ID, body); err != nil {
 			return res, err

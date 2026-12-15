@@ -64,7 +64,7 @@ jobs:
 
       - name: Check usage budget
         id: gate
-        uses: Cairnstew/opencode-ci@v0.4.0
+        uses: Cairnstew-Projects/opencode-ci@v0.4.0
         with:
           command: gate
           oidc: true
@@ -73,7 +73,7 @@ jobs:
       - name: Harden and modularize
         id: harden
         if: steps.gate.outputs.should_run == 'true'
-        uses: Cairnstew/opencode-ci@v0.4.0
+        uses: Cairnstew-Projects/opencode-ci@v0.4.0
         with:
           command: run
           prompt-template: harden
@@ -88,7 +88,7 @@ jobs:
       - name: Verify the change
         id: verify
         if: inputs.verify && steps.harden.outputs.exit_code == '0'
-        uses: Cairnstew/opencode-ci@v0.4.0
+        uses: Cairnstew-Projects/opencode-ci@v0.4.0
         with:
           command: run
           prompt-template: verify

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 func TestDigestRendersWindowGroupsAndJobs(t *testing.T) {

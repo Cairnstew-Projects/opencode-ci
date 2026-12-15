@@ -14,7 +14,7 @@ name: opencode upstream watch (reusable)
 #   permissions: {contents: read, issues: write, actions: write}
 #   jobs:
 #     watch:
-#       uses: Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@v0.7.2
+#       uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@v0.7.2
 #       secrets: inherit
 #
 # Credentials are optional. Without an App installation the poller reads public
@@ -116,7 +116,7 @@ jobs:
           repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
 
       - name: Poll upstream issues
-        uses: Cairnstew/opencode-ci/upstream@v0.7.2
+        uses: Cairnstew-Projects/opencode-ci/upstream@v0.7.2
         with:
           mode: poll
           config: ${{ inputs.config }}

@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   opencode:
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode-defaults.yml@main
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
     secrets: inherit
     with:
       daily-cron: "23 19 * * *"
@@ -95,11 +95,11 @@ and watchers do not collide:
 
 | Repo | Daily cron (UTC) | Watch cron (UTC) | Sweep cron (UTC) | Docs day | Harden anchor |
 |---|---|---|---|---|---|
-| `Cairnstew/opencode-ci` | `11 18 * * *` | `7,37 * * * *` | `3,33 * * * *` | Monday | 2026-12-11 |
-| `Cairnstew/tickerkit` | `23 19 * * *` | `13,43 * * * *` | — | Tuesday | 2026-12-11 |
-| `Cairnstew/ticker-ml` | `37 20 * * *` | `19,49 * * * *` | — | Wednesday | 2026-12-12 |
-| `Cairnstew/ticker-news-signals` | `49 21 * * *` | `25,55 * * * *` | — | Thursday | 2026-12-13 |
-| `Cairnstew/researcher-python` | `3 23 * * *` | `1,31 * * * *` | — | Friday | 2026-12-14 |
+| `Cairnstew-Projects/opencode-ci` | `11 18 * * *` | `7,37 * * * *` | `3,33 * * * *` | Monday | 2026-12-11 |
+| `Cairnstew-Projects/tickerkit` | `23 19 * * *` | `13,43 * * * *` | — | Tuesday | 2026-12-11 |
+| `Cairnstew-Projects/ticker-ml` | `37 20 * * *` | `19,49 * * * *` | — | Wednesday | 2026-12-12 |
+| `Cairnstew-Projects/ticker-news-signals` | `49 21 * * *` | `25,55 * * * *` | — | Thursday | 2026-12-13 |
+| `Cairnstew-Projects/researcher-python` | `3 23 * * *` | `1,31 * * * *` | — | Friday | 2026-12-14 |
 | `Cairnstew/Cairnstew.github.io` | `17 22 * * *` | `5,35 * * * *` | — | Saturday | 2026-12-15 |
 
 `opencode-ci` has `enable-implement: false` (no feature/implement runs); the

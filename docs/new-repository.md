@@ -49,8 +49,8 @@ In the control repository's `.opencode-ci.json`:
   "network": {
     "enabled": true,
     "targets": [
-      { "repo": "Cairnstew/your-repo" },
-      { "repo": "Cairnstew/other", "template": "implement" }
+      { "repo": "Cairnstew-Projects/your-repo" },
+      { "repo": "Cairnstew-Projects/other", "template": "implement" }
     ]
   }
 }
@@ -127,13 +127,13 @@ App key can set `mode: file` and skip the sweep — it then files directly.
 # From the control repository, before spending anything:
 opencode-ci network check                 # app: covered for every target
 opencode-ci network run --dry-run         # plan only, no clone, no spend
-opencode-ci network run --target Cairnstew/your-repo   # one real target
+opencode-ci network run --target Cairnstew-Projects/your-repo   # one real target
 ```
 
 In Actions the same thing is a dry-run dispatch:
 
 ```bash
-gh workflow run network.yml -f dry_run=true -f target=Cairnstew/your-repo
+gh workflow run network.yml -f dry_run=true -f target=Cairnstew-Projects/your-repo
 ```
 
 The first real run should produce:
@@ -177,7 +177,7 @@ control repository, so it cannot overlap the per-repository defaults.
 ## Offboarding
 
 ```json
-{ "repo": "Cairnstew/old-repo", "disabled": true }
+{ "repo": "Cairnstew-Projects/old-repo", "disabled": true }
 ```
 
 Then close any open `opencode/*` pull requests and delete those branches. The

@@ -13,13 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/config"
-	"github.com/Cairnstew/opencode-ci/internal/gate"
-	"github.com/Cairnstew/opencode-ci/internal/github"
-	"github.com/Cairnstew/opencode-ci/internal/logx"
-	"github.com/Cairnstew/opencode-ci/internal/prompt"
-	"github.com/Cairnstew/opencode-ci/internal/usage"
-	"github.com/Cairnstew/opencode-ci/internal/version"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/config"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/prompt"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/version"
 )
 
 // Run is the process entry point. It returns a process exit code.

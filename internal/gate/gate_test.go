@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Cairnstew/opencode-ci/internal/usage"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
 func snapAt(rolling, weekly, monthly float64, monthlyReset, weeklyReset, rollingReset time.Time) *usage.Snapshot {

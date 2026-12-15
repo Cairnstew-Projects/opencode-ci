@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Cairnstew/opencode-ci/internal/config"
-	"github.com/Cairnstew/opencode-ci/internal/github"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/config"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
 func networkConfig(t *testing.T, body string) string {
@@ -283,7 +283,7 @@ func TestAppCoverage(t *testing.T) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"repositories": []map[string]string{{"full_name": "Cairnstew/tickerkit"}},
+			"repositories": []map[string]string{{"full_name": "Cairnstew-Projects/tickerkit"}},
 		})
 	}))
 	defer srv.Close()
@@ -293,10 +293,10 @@ func TestAppCoverage(t *testing.T) {
 	if !known {
 		t.Fatal("an installation token should report coverage")
 	}
-	if !covered["cairnstew/tickerkit"] {
+	if !covered["cairnstew-projects/tickerkit"] {
 		t.Fatalf("covered set = %v", covered)
 	}
-	if len(names) != 1 || names[0] != "Cairnstew/tickerkit" {
+	if len(names) != 1 || names[0] != "Cairnstew-Projects/tickerkit" {
 		t.Fatalf("names = %v", names)
 	}
 }

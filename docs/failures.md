@@ -187,7 +187,7 @@ permissions:
   issues: write
   contents: read
 
-- uses: Cairnstew/opencode-ci@v0.4.0
+- uses: Cairnstew-Projects/opencode-ci@v0.4.0
   with:
     command: failures
     extra-args: list --since 24h --out ${{ runner.temp }}/failures.md
@@ -196,7 +196,7 @@ permissions:
   env:
     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-- uses: Cairnstew/opencode-ci@v0.4.0
+- uses: Cairnstew-Projects/opencode-ci@v0.4.0
   if: ${{ !inputs.dry_run }}
   with:
     command: failures

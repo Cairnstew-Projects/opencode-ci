@@ -8,7 +8,7 @@ import (
 func validLink() Link {
 	return Link{
 		Key:      "ccxt-funding-interval",
-		Repo:     "Cairnstew/opencode-ci",
+		Repo:     "Cairnstew-Projects/opencode-ci",
 		Kind:     "bug",
 		Severity: "major",
 		Title:    "Funding interval treats daily as milliseconds",
@@ -18,14 +18,14 @@ func validLink() Link {
 }
 
 func TestPolicyAllows(t *testing.T) {
-	p := Policy{Owners: []string{"Cairnstew"}, Deny: []string{"Cairnstew/secret"}}
+	p := Policy{Owners: []string{"Cairnstew-Projects"}, Deny: []string{"Cairnstew-Projects/secret"}}
 	cases := []struct {
 		repo string
 		want bool
 	}{
-		{"Cairnstew/tool", true},
-		{"cairnstew/tool", true}, // case-insensitive
-		{"Cairnstew/secret", false},
+		{"Cairnstew-Projects/tool", true},
+		{"cairnstew-projects/tool", true}, // case-insensitive
+		{"Cairnstew-Projects/secret", false},
 		{"other/tool", false},
 	}
 	for _, c := range cases {
@@ -78,7 +78,7 @@ func TestValidateFieldsRules(t *testing.T) {
 func TestSpecValidatePolicyAndDuplicates(t *testing.T) {
 	l := validLink()
 	s := Spec{Version: 1, Links: []Link{l, l}}
-	p := Policy{Owners: []string{"Cairnstew"}}
+	p := Policy{Owners: []string{"Cairnstew-Projects"}}
 	err := s.Validate(p)
 	if err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Fatalf("want duplicate error, got %v", err)

@@ -57,7 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: Cairnstew/opencode-ci@v0.3.0
+      - uses: Cairnstew-Projects/opencode-ci@v0.3.0
         id: gate
         with:
           command: gate
@@ -96,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # ...
-      - uses: Cairnstew/opencode-ci@v0.3.0
+      - uses: Cairnstew-Projects/opencode-ci@v0.3.0
         with:
           command: gate
           oidc: false
@@ -135,7 +135,7 @@ jobs:
 
       - name: Gate
         id: gate
-        uses: Cairnstew/opencode-ci@v0.3.0
+        uses: Cairnstew-Projects/opencode-ci@v0.3.0
         with:
           command: gate
           oidc: false
@@ -149,7 +149,7 @@ jobs:
       - name: Review
         id: review
         if: steps.gate.outputs.should_run == 'true'
-        uses: Cairnstew/opencode-ci@v0.3.0
+        uses: Cairnstew-Projects/opencode-ci@v0.3.0
         with:
           command: run
           prompt-template: review      # built-in; no prompts/ needed
@@ -240,10 +240,10 @@ on the source issue.
 
 - Setup and the fresh-project checklist: [`upstream.md`](upstream.md).
 - Filing and linking: `examples/issue-fix.yml` (the "Publish upstream findings"
-  step, pinned to `Cairnstew/opencode-ci/upstream@vX`).
+  step, pinned to `Cairnstew-Projects/opencode-ci/upstream@vX`).
 - Watching and restarting: a reusable workflow, so the caller is a handful of
   lines — `examples/upstream-watch.yml` calls
-  `Cairnstew/opencode-ci/.github/workflows/upstream-watch.yml@vX.Y.Z` on a
+  `Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@vX.Y.Z` on a
   `schedule` (no webhook). It cancels an in-flight poll, ignores issue-driven
   events, and makes a re-run idempotent, so it cannot duplicate itself. Without
   an App token it polls with `GITHUB_TOKEN`. Plus `examples/upstream-setup.yml`
@@ -287,7 +287,7 @@ See [`action.yml`](../action.yml). The most useful ones:
 
 For the complete built-in set — issue triage/fix, PR review, implement, harden,
 docs, failure sweep, watchers, gate — call
-`Cairnstew/opencode-ci/.github/workflows/opencode-defaults.yml@<tag>` once. It is
+`Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@<tag>` once. It is
 what every repository in this setup uses; see [`defaults.md`](defaults.md) and
 [`examples/repo-defaults.yml`](../examples/repo-defaults.yml).
 
@@ -310,7 +310,7 @@ permissions:
 
 jobs:
   opencode:
-    uses: Cairnstew/opencode-ci/.github/workflows/opencode.yml@v0.2.4
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode.yml@v0.2.4
     with:
       command: run
       prompt: ${{ inputs.prompt }}
@@ -411,7 +411,7 @@ gh secret set OPENCODE_API_KEY --repo OWNER/REPO --env production
 ```
 
 ```yaml
-- uses: Cairnstew/opencode-ci@v0.3.0
+- uses: Cairnstew-Projects/opencode-ci@v0.3.0
   with:
     command: gate
     oidc: false
@@ -439,7 +439,7 @@ Minimal, conservative setup:
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/Cairnstew/opencode-ci/main/schema/opencode-ci.schema.json",
+  "$schema": "https://raw.githubusercontent.com/Cairnstew-Projects/opencode-ci/main/schema/opencode-ci.schema.json",
   "gate": {
     "onUsageError": "block",
     "windows": {
@@ -521,7 +521,7 @@ with:
 from the response artifact and runs the project's checkers.
 
 ```yaml
-- uses: Cairnstew/opencode-ci@v0.4.0
+- uses: Cairnstew-Projects/opencode-ci@v0.4.0
   with:
     command: run
     prompt-template: harden
@@ -529,7 +529,7 @@ from the response artifact and runs the project's checkers.
       mode=apply
     artifacts-dir: .opencode-ci
 
-- uses: Cairnstew/opencode-ci@v0.4.0
+- uses: Cairnstew-Projects/opencode-ci@v0.4.0
   if: steps.harden.outputs.exit_code == '0'
   with:
     command: run
@@ -551,7 +551,7 @@ file, then the built-in. Scaffold one with `opencode-ci prompt new <name>`, and
 see [`prompts.md`](prompts.md) for the authoring guide. Lint them locally:
 
 ```bash
-nix run github:Cairnstew/opencode-ci -- prompt lint --strict prompts/
+nix run github:Cairnstew-Projects/opencode-ci -- prompt lint --strict prompts/
 ```
 
 The built-ins use OpenCode's `build` and `plan` agents, which exist in every
@@ -565,17 +565,17 @@ project. If the target repo defines its own reviewer/planner agents, pass
 ### Run without installing
 
 ```bash
-nix run github:Cairnstew/opencode-ci -- usage
-nix run github:Cairnstew/opencode-ci -- gate
-nix run github:Cairnstew/opencode-ci -- run --prompt-template review --diff pr.diff
+nix run github:Cairnstew-Projects/opencode-ci -- usage
+nix run github:Cairnstew-Projects/opencode-ci -- gate
+nix run github:Cairnstew-Projects/opencode-ci -- run --prompt-template review --diff pr.diff
 ```
 
 ### Install
 
 ```bash
-go install github.com/Cairnstew/opencode-ci/cmd/opencode-ci@latest
+go install github.com/Cairnstew-Projects/opencode-ci/cmd/opencode-ci@latest
 # or download a release archive
-# https://github.com/Cairnstew/opencode-ci/releases
+# https://github.com/Cairnstew-Projects/opencode-ci/releases
 ```
 
 The CLI uses the same key resolution as the action: `--key`, `--key-file`,
@@ -586,7 +586,7 @@ needs no extra setup if you already use OpenCode Go.
 
 ```nix
 {
-  inputs.opencode-ci.url = "github:Cairnstew/opencode-ci";
+  inputs.opencode-ci.url = "github:Cairnstew-Projects/opencode-ci";
 
   outputs = { self, nixpkgs, opencode-ci, ... }:
     let system = "x86_64-linux";

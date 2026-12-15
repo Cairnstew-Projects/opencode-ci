@@ -68,7 +68,7 @@ on:
         options: [review, fix]
         default: review
       upstream:
-        description: "Upstream outcome that triggered this run (e.g. resolved:Cairnstew/opencode-ci#16)"
+        description: "Upstream outcome that triggered this run (e.g. resolved:Cairnstew-Projects/opencode-ci#16)"
         type: string
         default: ""
 
@@ -167,7 +167,7 @@ jobs:
 
       - name: Check usage budget
         id: gate
-        uses: Cairnstew/opencode-ci@v0.5.0
+        uses: Cairnstew-Projects/opencode-ci@v0.5.0
         with:
           command: gate
           oidc: true
@@ -176,7 +176,7 @@ jobs:
       - name: Triage and fix
         id: run
         if: steps.gate.outputs.should_run == 'true'
-        uses: Cairnstew/opencode-ci@v0.5.0
+        uses: Cairnstew-Projects/opencode-ci@v0.5.0
         with:
           command: run
           prompt-template: issue-fix
@@ -228,7 +228,7 @@ jobs:
       - name: Publish upstream findings
         id: upstream
         if: steps.run.outputs.exit_code == '0'
-        uses: Cairnstew/opencode-ci/upstream@v0.6.1
+        uses: Cairnstew-Projects/opencode-ci/upstream@v0.6.1
         # A filing failure must not discard a local fix; the annotation and the
         # source tracking comment still record what happened.
         continue-on-error: true

@@ -147,7 +147,7 @@ as a proposal on the source issue.
 |---|---|---|---|
 | `enabled` | bool | `false` | Enables the feature. `mode=file` requires it. |
 | `mode` | `propose`\|`file` | `propose` | `propose` only comments on the source issue; `file` creates/updates upstream issues. |
-| `owners` | array | `[]` | Bare owner (`Cairnstew`) or owner patterns (`Cairnstew/*`). If empty, the CLI defaults to the source repository owner. |
+| `owners` | array | `[]` | Bare owner (`Cairnstew-Projects`) or owner patterns (`Cairnstew-Projects/*`). If empty, the CLI defaults to the source repository owner. |
 | `repos` | array | `[]` | Extra exact repositories (`owner/name`). |
 | `deny` | array | `[]` | Always wins over `owners`/`repos`. |
 | `maxPerRun` | int | `3` | Maximum issue creates/updates per filing pass. |
@@ -215,7 +215,7 @@ file that changes only the monthly hard cap:
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/Cairnstew/opencode-ci/main/schema/opencode-ci.schema.json",
+  "$schema": "https://raw.githubusercontent.com/Cairnstew-Projects/opencode-ci/main/schema/opencode-ci.schema.json",
   "gate": {
     "windows": {
       "monthly": { "soft": 70, "hard": 88 }

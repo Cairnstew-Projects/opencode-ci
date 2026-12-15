@@ -114,7 +114,7 @@ built-in automatically.
 ## Wire it into a job
 
 ```yaml
-- uses: Cairnstew/opencode-ci@v0.4.0
+- uses: Cairnstew-Projects/opencode-ci@v0.4.0
   with:
     command: run
     prompt-template: review-security
@@ -125,7 +125,7 @@ built-in automatically.
     artifacts-dir: .opencode-ci
 ```
 
-The reusable workflow (`Cairnstew/opencode-ci/.github/workflows/opencode.yml`)
+The reusable workflow (`Cairnstew-Projects/opencode-ci/.github/workflows/opencode.yml`)
 takes the same `prompt-template`, `vars`, `context`, `diff`, `agent`, and
 `model` inputs. Use the action directly when you need a step between checkout
 and run (for example, building a diff).
@@ -143,7 +143,7 @@ directory and exposes its path as the `response_file` output:
     gh issue view "${{ github.event.issue.number }}" --json title,body \
       --jq '"# \(.title)\n\n\(.body)"' > "$RUNNER_TEMP/issue.md"
 
-- uses: Cairnstew/opencode-ci@v0.4.0
+- uses: Cairnstew-Projects/opencode-ci@v0.4.0
   id: plan
   with:
     command: run
@@ -151,7 +151,7 @@ directory and exposes its path as the `response_file` output:
     # `vars` is newline-separated, so the multi-line body travels as a file.
     context: ${{ runner.temp }}/issue.md
 
-- uses: Cairnstew/opencode-ci@v0.4.0
+- uses: Cairnstew-Projects/opencode-ci@v0.4.0
   if: steps.plan.outputs.exit_code == '0'
   with:
     command: run

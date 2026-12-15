@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Cairnstew/opencode-ci/internal/logx"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
 )
 
 // CheckResult is one executed verification command.

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Cairnstew/opencode-ci/internal/logx"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
 )
 
 // redactArtifacts replaces registered secrets in every file under dir.
