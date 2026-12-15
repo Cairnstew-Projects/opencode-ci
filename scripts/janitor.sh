@@ -65,10 +65,12 @@ for repo in "${repos[@]}"; do
     # List queries can return UNKNOWN for mergeability; fetch the PR directly
     # so the janitor can act in the same run.
     if [ "$mergeable" = "UNKNOWN" ] || [ "$merge_state" = "UNKNOWN" ]; then
-      detail="$(gh pr view "$number" -R "$repo" --json mergeable,mergeStateStatus,isDraft 2>/dev/null || echo '{}')"
-      mergeable="$(jq -r '.mergeable // "UNKNOWN"' <<<"$detail")"
-      merge_state="$(jq -r '.mergeStateStatus // "UNKNOWN"' <<<"$detail")"
-      draft="$(jq -r '.isDraft // false' <<<"$detail")"
+      if detail="$(gh pr view "$number" -R "$repo" --json mergeable,mergeStateStatus,isDraft 2>/dev/null)" &&
+        jq -e 'type == "object" and has("mergeable") and has("mergeStateStatus") and has("isDraft")' >/dev/null 2>&1 <<<"$detail"; then
+        mergeable="$(jq -r '.mergeable // "UNKNOWN"' <<<"$detail")"
+        merge_state="$(jq -r '.mergeStateStatus // "UNKNOWN"' <<<"$detail")"
+        draft="$(jq -r '.isDraft // false' <<<"$detail")"
+      fi
     fi
 
     case "$head" in
