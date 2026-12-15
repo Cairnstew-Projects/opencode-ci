@@ -30,13 +30,16 @@ on:
       agent:
         type: string
         default: plan
+      repair:
+        type: boolean
+        default: false
       oidc-client-id:
         type: string
         default: sk_f59bb5b6-8a53-4604-86f1-79016403ee75
 
 permissions:
   contents: read
-  actions: read
+  actions: write
   issues: write
   id-token: write
 
@@ -80,6 +83,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Dispatch bounded repair
+        id: repair
+        if: ${{ inputs.repair && !inputs.dry-run }}
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: failures
+          extra-args: >-
+            repair
+            --workflow opencode-ci.yml
+            --ref ${{ github.event.repository.default_branch || 'main' }}
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Check usage budget
         id: gate
         if: ${{ inputs.triage && steps.collect.outputs.found != '0' }}
@@ -106,6 +125,24 @@ jobs:
           oidc: true
           oidc-client-id: ${{ inputs.oidc-client-id }}
           upload-artifacts: false
+
+      - name: Post review comment
+        if: ${{ inputs.triage && steps.review.outputs.response_file != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESPONSE: ${{ steps.review.outputs.response_file }}
+          LABEL: ${{ inputs.label }}
+        run: |
+          set -euo pipefail
+          if [ ! -s "$RESPONSE" ]; then exit 0; fi
+          issue="$(gh issue list -R "$GITHUB_REPOSITORY" --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -z "$issue" ]; then
+            echo "::notice::no open failure issue; posting the review to the step summary"
+            { echo; echo "### ci-review"; echo; cat "$RESPONSE"; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          { echo "<!-- opencode-ci:ci-review -->"; echo; cat "$RESPONSE"; } > "$RUNNER_TEMP/ci-review.md"
+          gh issue comment "$issue" -R "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/ci-review.md"
 
       - name: Upload artifacts
         if: always()

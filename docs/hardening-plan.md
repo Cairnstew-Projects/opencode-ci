@@ -31,14 +31,14 @@ red run and an alert issue; optional webhook receives the summary.
 never enter `issue-fix`; `ci-review` output is only an artifact.
 
 **Plan**
-- [ ] Post the `ci-review` response as an issue comment (not just artifact).
-- [ ] Add an opt-in bounded repair dispatcher: select at most one open
+- [x] Post the `ci-review` response as an issue comment (not just artifact).
+- [x] Add an opt-in bounded repair dispatcher: select at most one open
   `ci-failure` issue per repo per day, skip `needs-human` and the sweep/CI
   workflow itself, dedupe by latest run id, dispatch `issue-fix` in `fix` mode,
   and record the attempt in a comment marker.
-- [ ] Escalate after `maxAttempts` (label `needs-human`) and recover when the
+- [x] Escalate after `maxAttempts` (label `needs-human`) and recover when the
   workflow passes again.
-- [ ] Never allow repair to edit `.github/` or `.opencode-ci.json` (existing
+- [x] Never allow repair to edit `.github/` or `.opencode-ci.json` (existing
   protected-path restore remains authoritative).
 
 **Acceptance:** a synthetic failure issue dispatches once per latest run id,

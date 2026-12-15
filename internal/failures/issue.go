@@ -432,6 +432,13 @@ func closeRecovered(ctx context.Context, byKey map[string]github.Issue, current 
 	}
 }
 
+// ParseIssueMarker extracts the sweep key and newest recorded run id from an
+// issue body. Other packages use it to act on sweep-owned issues without
+// duplicating the marker syntax.
+func ParseIssueMarker(body string) (key string, latest int64, ok bool) {
+	return parseMarker(body)
+}
+
 func parseMarker(body string) (key string, latest int64, ok bool) {
 	m := markerRE.FindStringSubmatch(body)
 	if m == nil {
