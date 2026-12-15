@@ -130,9 +130,11 @@ func Broadcast(ctx context.Context, opts BroadcastOptions) (BroadcastResult, err
 	}
 
 	for _, sub := range subs {
-		if err := opts.API.CreateLabel(ctx, sub, LabelUpdates, "1d76db", "Digest issue for upstream release/update broadcasts"); err != nil {
-			res.Errors = append(res.Errors, fmt.Sprintf("%s label: %v", sub, err))
-			continue
+		if !opts.DryRun {
+			if err := opts.API.CreateLabel(ctx, sub, LabelUpdates, "1d76db", "Digest issue for upstream release/update broadcasts"); err != nil {
+				res.Errors = append(res.Errors, fmt.Sprintf("%s label: %v", sub, err))
+				continue
+			}
 		}
 		issues, err := opts.API.ListOpenIssues(ctx, sub, LabelUpdates, 300)
 		if err != nil {

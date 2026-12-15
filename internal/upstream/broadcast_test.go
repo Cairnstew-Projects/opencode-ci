@@ -88,7 +88,7 @@ func TestBroadcastDryRunAndSHAKey(t *testing.T) {
 	if res.DigestsCreated != 1 || res.Posted != 1 {
 		t.Fatalf("dry run counts: %+v", res)
 	}
-	if len(f.issues["Cairnstew-Projects/tickerkit"]) != 0 || len(f.comments) != 0 {
+	if len(f.issues["Cairnstew-Projects/tickerkit"]) != 0 || len(f.comments) != 0 || len(f.labels) != 0 {
 		t.Fatal("dry run wrote to repository")
 	}
 	if _, err := Broadcast(context.Background(), BroadcastOptions{API: f, UpstreamRepo: "o/r", Subscribers: []string{"o/s"}}); err == nil {

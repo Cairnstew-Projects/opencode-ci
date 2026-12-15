@@ -63,10 +63,10 @@ gh workflow run opencode-canary.yml -R Cairnstew-Projects/opencode-ci
 Spend-incurring game-day checks are manual and budget-gated:
 
 ```bash
-# ci-review / upstream notify dry runs (choose a real issue/PR)
+# ci-review (budget-gated) / upstream notify dry run (choose a real issue/PR)
 gh workflow run opencode-ci.yml -R Cairnstew-Projects/opencode-ci -f task=ci-review
-gh workflow run opencode-ci.yml -R Cairnstew-Projects/opencode-ci \
-  -f task=upstream-notify -f issue-number=<closed-upstream-issue>
+gh workflow run upstream-notify.yml -R Cairnstew-Projects/opencode-ci \
+  -f issue=<closed-upstream-issue> -f dry-run=true
 
 # PR review smoke test: open a scratch PR (or pick an open PR) and dispatch
 gh workflow run opencode-ci.yml -R Cairnstew-Projects/ticker-ml \
