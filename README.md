@@ -422,6 +422,8 @@ Maintaining many repositories from one place: [`docs/network.md`](docs/network.m
 with the onboarding checklist in [`docs/new-repository.md`](docs/new-repository.md).
 Watching scheduled CI drift: [`docs/failures.md`](docs/failures.md).
 Enabling everything in one call: [`docs/defaults.md`](docs/defaults.md).
+Operating the hardened network (kill switch, rotation, rollback, canary):
+[`docs/runbook.md`](docs/runbook.md).
 
 ## License
 

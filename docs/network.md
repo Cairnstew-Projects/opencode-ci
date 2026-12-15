@@ -46,8 +46,10 @@ same App private key. With central orchestration the key exists once.
 
 1. **Install the App** on every repository it should be able to push to. The
    installation is the allowlist: nothing outside it can be targeted.
-2. **Grant the App** `Contents: Read and write`, `Pull requests: Read and write`,
-   `Metadata: Read`. Add `Issues: Read and write` only for upstream filing.
+2. **Grant the App** `Actions: Read and write`, `Contents: Read and write`,
+   `Pull requests: Read and write`, `Issues: Read and write`, and `Metadata:
+   Read`. Actions is needed to dispatch restarted workflows; Issues covers
+   upstream filing and labels.
 
    Raising the permissions on the App's settings page is **not** enough on its
    own: every installation keeps the permission set it was granted at install
@@ -68,8 +70,9 @@ same App private key. With central orchestration the key exists once.
 3. **Mint the token across the installation.** `actions/create-github-app-token`
    defaults to *the current repository only* when it is given neither `owner`
    nor `repositories` — a token minted that way still reads the control
-   repository and fails every push to a target with 403. Pass `owner` and no
-   `repositories`:
+   repository and fails every push to a target with 403. Pass `owner`,
+   `repositories`, and explicit `permission-*` scopes; the workflows and the CI
+   guard (`scripts/check-workflows.sh`) require this:
 
    ```yaml
    - uses: actions/create-github-app-token@v2
@@ -77,6 +80,7 @@ same App private key. With central orchestration the key exists once.
        app-id: ${{ vars.OPENCODE_CI_APP_ID }}
        private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
        owner: ${{ github.repository_owner }}   # span the installation
+       repositories: opencode-ci,tickerkit    # explicit repo allowlist
        permission-contents: write
        permission-pull-requests: write
    ```

@@ -31,11 +31,13 @@ and future repository the account owns — that is the low-maintenance default.
 Switch to *Only select repositories* only if you deliberately want to exclude
 one.
 
-Permissions: `Contents: Read and write`, `Pull requests: Read and write`,
-`Issues: Read and write`, `Metadata: Read`. `Issues` is what makes the upstream
-loop work: the control repository files proposals on behalf of consumers and
-labels their source issues (`upstream sweep`). It is granted once on the App —
-a consumer never needs its own credential.
+Permissions: `Actions: Read and write`, `Contents: Read and write`,
+`Pull requests: Read and write`, `Issues: Read and write`, `Metadata: Read`.
+`Issues` is what makes the upstream loop work: the control repository files
+proposals on behalf of consumers and labels their source issues (`upstream
+sweep`); Actions dispatches restarted workflows. Every mint names explicit
+`permission-*` scopes and `repositories:`; it is granted once on the App — a
+consumer never needs its own credential.
 
 > Raising a permission on the App's settings page is not enough: the
 > installation keeps the old set until the account accepts the review.
