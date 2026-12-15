@@ -108,7 +108,13 @@ jobs:
         run: |
           set -euo pipefail
           protected=(.github .opencode-ci.json prompts opencode.json)
-          git restore --source=HEAD --staged --worktree -- "${protected[@]}"
+          for p in "${protected[@]}"; do
+            if git cat-file -e "HEAD:$p" 2>/dev/null; then
+              git restore --source=HEAD --staged --worktree -- "$p"
+            else
+              rm -rf -- "$p"
+            fi
+          done
           git clean -fdq -- .github prompts opencode.json
           if [ -n "$(git status --porcelain)" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
