@@ -90,13 +90,14 @@ environment rejects non-main refs; drift check fails on missing/mismatched vars.
 workflows/action are pinned `@main`; `opencode` CLI defaults to `latest`.
 
 **Plan**
-- [ ] Enforce SHA pinning (org setting) or pin all actions by SHA; restrict
-  allowed actions to an allow-list.
+- [x] Enforce SHA pinning (org setting) or pin all actions by SHA; restrict
+  allowed actions to an allow-list (external actions SHA-pinned by CI guard;
+  internal reusable refs are allow-listed until release-tag pinning).
 - [x] Kill switch: `OPENCODE_CI_PAUSED=true` (repo/org variable) disables all
   defaults-routed jobs with a notice, without editing workflows.
 - [ ] Release + pin reusable workflows to a version tag with staged rollout
   (canary repo first); pin `opencode-version` explicitly.
-- [ ] Add `actionlint`/`zizmor` coverage for all workflow files and a schema
+- [x] Add `actionlint`/`zizmor` coverage for all workflow files and a schema
   check for caller configs.
 
 **Acceptance:** a bad reusable change is rollbackable by tag; paused variable

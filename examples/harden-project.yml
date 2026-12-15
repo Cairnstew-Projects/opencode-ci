@@ -48,13 +48,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0
 
       - name: Restore usage ledger
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .opencode-ci/ledger.jsonl
           key: opencode-ledger-${{ github.ref_name }}-${{ github.run_id }}
@@ -102,14 +102,14 @@ jobs:
 
       - name: Save usage ledger
         if: always()
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .opencode-ci/ledger.jsonl
           key: opencode-ledger-${{ github.ref_name }}-${{ github.run_id }}
 
       - name: Open pull request
         if: inputs.mode == 'apply' && steps.harden.outputs.exit_code == '0'
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: opencode/harden-${{ github.run_id }}
