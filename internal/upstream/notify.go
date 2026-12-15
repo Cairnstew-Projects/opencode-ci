@@ -107,6 +107,15 @@ func Notify(ctx context.Context, opts NotifyOptions) (NotifyResult, error) {
 
 	for _, k := range order {
 		g := groups[k]
+		srcIssue, _, _, ierr := opts.SourceAPI.GetIssue(ctx, g.Repo, g.Issue, "")
+		if ierr != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("%s#%d issue: %v", g.Repo, g.Issue, ierr))
+			continue
+		}
+		if srcIssue == nil || !strings.EqualFold(srcIssue.State, "open") {
+			res.Skipped++
+			continue
+		}
 		srcComments, cerr := opts.SourceAPI.ListComments(ctx, g.Repo, g.Issue, 100)
 		if cerr != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s#%d comments: %v", g.Repo, g.Issue, cerr))
@@ -142,7 +151,7 @@ func Notify(ctx context.Context, opts NotifyOptions) (NotifyResult, error) {
 				continue
 			}
 			matched = true
-			if l.State != StatePending {
+			if l.State != StatePending && l.State != StateTransferred {
 				res.Skipped++
 				continue
 			}

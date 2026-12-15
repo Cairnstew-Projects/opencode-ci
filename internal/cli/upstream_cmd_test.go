@@ -211,6 +211,8 @@ func TestUpstreamNotifyEndToEnd(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"number": 5, "state": "closed", "state_reason": "completed"})
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+up+"/issues/5/comments":
 			_ = json.NewEncoder(w).Encode([]github.Comment{{ID: 9, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: depBody}})
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+src+"/issues/1":
+			_ = json.NewEncoder(w).Encode(map[string]any{"number": 1, "state": "open"})
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+src+"/issues/1/comments":
 			_ = json.NewEncoder(w).Encode([]github.Comment{{ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: trBody}})
 		case r.Method == http.MethodPatch && r.URL.Path == "/repos/"+src+"/issues/comments/1":

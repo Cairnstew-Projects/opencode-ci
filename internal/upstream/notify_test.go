@@ -201,6 +201,49 @@ func TestNotifyDryRunWritesNothing(t *testing.T) {
 	}
 }
 
+// Poll only scans open source issues; the event notifier must not relabel or
+// dispatch a source issue that is already closed.
+func TestNotifyClosedSourceIssueSkipped(t *testing.T) {
+	f := newFake()
+	deps := notifyDeps()
+	seedNotify(t, f, "closed", "completed", 0, &deps, true)
+	f.issues["o/src"][0].State = "closed"
+	before := f.comments["o/src#1"][0].Body
+	var dispatched []string
+	res, err := Notify(context.Background(), notifyOpts(f, &dispatched, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Resolved != 0 || res.Restarted != 0 || len(dispatched) != 0 || res.Skipped == 0 {
+		t.Fatalf("closed source issue acted on: %+v %v", res, dispatched)
+	}
+	if f.comments["o/src#1"][0].Body != before || f.labels[LabelResolved] {
+		t.Fatal("closed source issue mutated")
+	}
+}
+
+// A link followed through a transfer stays eligible for resolution, matching
+// the poller's handling of StateTransferred.
+func TestNotifyTransferredLinkResolves(t *testing.T) {
+	f := newFake()
+	deps := notifyDeps()
+	seedNotify(t, f, "closed", "completed", 0, &deps, true)
+	tr := tracked(t, f)
+	tr.Links[0].State = StateTransferred
+	f.comments["o/src#1"][0].Body = RenderTracking(tr, Source{Repo: "o/src", Issue: 1}, "")
+	var dispatched []string
+	res, err := Notify(context.Background(), notifyOpts(f, &dispatched, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Resolved != 1 || res.Restarted != 1 || len(dispatched) != 1 {
+		t.Fatalf("transferred link skipped: %+v %v", res, dispatched)
+	}
+	if tracked(t, f).Links[0].State != StateResolved {
+		t.Fatal("transferred link not resolved")
+	}
+}
+
 func TestNotifyMalformedTrackingNeedsHuman(t *testing.T) {
 	f := newFake()
 	deps := notifyDeps()

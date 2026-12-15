@@ -48,14 +48,16 @@ the defaults caller.
 
 ### 1. Install the App
 
-The App must be installed on every repository it may write to (issues only):
+The App must be installed on every repository it may write to or dispatch
+workflows in:
 
 1. Open the App settings (`opencode-ci-network`) → **Install App**.
 2. Select the repositories (or all repositories for the account).
 3. Record the **App ID** from the App settings page.
 
-The App needs `Issues: Read and write` and `Metadata: Read`. Do not grant
-`Contents` or `Pull requests`; the current feature does not use them.
+The App needs `Issues: Read and write`, `Actions: Read and write` (to dispatch
+restart workflows), and `Metadata: Read`. Do not grant `Contents` or
+`Pull requests`; the current feature does not use them.
 
 ### 2. Store credentials
 
@@ -136,9 +138,11 @@ jobs:
     secrets: inherit
 ```
 
-It uses the same optional App credential as the watcher. The local token reads
-the closed upstream issue and its dependents comment; the App token performs the
-downstream tracking updates, labels, and restart dispatches.
+It uses the same optional App credential as the watcher, but the token must be
+installed on the downstream source repositories too (and is not restricted to
+`OPENCODE_UPSTREAM_REPOS`). The local token reads the closed upstream issue and
+its dependents comment; the App token performs the downstream tracking updates,
+labels, and restart dispatches.
 
 ### 4. Configure
 
