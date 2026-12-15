@@ -55,6 +55,8 @@ generators create a new `*-<run_id>` branch/PR every run.
   (matching feature/harden); add `actions: write` to docs job permissions.
 - [x] Extend issue-fix and pr-review merge waits to ~10 minutes for required
   checks; issue-fix dispatches `pr-review` as a fallback when it cannot merge.
+- [x] pr-review fix pushes use the repo-scoped App token (with fallback
+  warning), so the follow-up commit's checks run without approval.
 - [x] Reuse stable generator branches (`opencode/feature`, `opencode/harden`,
   `opencode/docs`).
 - [x] Add a scheduled janitor for stale/conflicting automation PRs.
