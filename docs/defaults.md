@@ -94,7 +94,9 @@ every-other-day cadence; `docs` runs on `docs-day` (weekly by default).
 - **Emergency pause**: set repository variable `OPENCODE_CI_PAUSED=true` to
   stop every defaults-routed job without editing workflows. The central
   `opencode-health.yml` workflow in `opencode-ci` reports paused repos, open
-  failure/needs-human issues, stale automation PRs, and missing variables.
+  failure/needs-human issues, stale automation PRs, and missing variables, and
+  runs a PR janitor that closes stale/conflicting automation PRs and merges
+  green Dependabot updates.
 - **Pin the version**: the reusable workflows reference `@main` while the
   feature is unreleased; change to a release tag once published.
 

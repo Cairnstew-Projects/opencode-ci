@@ -1,9 +1,11 @@
 name: opencode health
 
-# Central health / dead-man switch for the org repositories. Runs in the control
-# repository (not in each caller) so a broken or disabled caller workflow is
-# still detectable. Files/updates an ops:alert issue and exits non-zero on
-# alerts; optionally POSTs the report to OPENCODE_HEALTH_WEBHOOK.
+# Central health / dead-man switch and PR janitor for the org repositories.
+# Runs in the control repository (not in each caller) so a broken or disabled
+# caller workflow is still detectable. Files/updates an ops:alert issue and
+# exits non-zero on alerts; optionally POSTs the report to
+# OPENCODE_HEALTH_WEBHOOK. The janitor job closes stale/conflicting automation
+# PRs and squash-merges green Dependabot updates.
 
 on:
   schedule:
@@ -45,3 +47,33 @@ jobs:
           HEALTH_TARGET_REPO: ${{ github.repository }}
           OPENCODE_HEALTH_WEBHOOK: ${{ secrets.OPENCODE_HEALTH_WEBHOOK }}
         run: bash scripts/health-check.sh
+
+  janitor:
+    name: pr janitor
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Mint App token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Run janitor
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: bash scripts/janitor.sh
