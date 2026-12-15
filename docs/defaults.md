@@ -102,9 +102,9 @@ and watchers do not collide:
 | `Cairnstew/researcher-python` | `3 23 * * *` | `1,31 * * * *` | — | Friday | 2026-12-14 |
 | `Cairnstew/Cairnstew.github.io` | `17 22 * * *` | `5,35 * * * *` | — | Saturday | 2026-12-15 |
 
-`opencode-ci` and `Cairnstew.github.io` have `enable-implement: false` (no
-feature/implement runs); the other four enable it. Only `opencode-ci` sets
-`enable-sweep: true` because it holds the App installation token.
+`opencode-ci` has `enable-implement: false` (no feature/implement runs); the
+other five enable it. Only `opencode-ci` sets `enable-sweep: true` because it
+holds the App installation token.
 
 The central `network.yml` fan-out and `upstream-watch.yml` schedule are no
 longer scheduled in `opencode-ci`: per-repository defaults own the schedules,
