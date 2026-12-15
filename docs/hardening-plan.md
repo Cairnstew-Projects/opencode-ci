@@ -57,8 +57,8 @@ generators create a new `*-<run_id>` branch/PR every run.
   checks; issue-fix dispatches `pr-review` as a fallback when it cannot merge.
 - [x] Reuse stable generator branches (`opencode/feature`, `opencode/harden`,
   `opencode/docs`).
-- [ ] Add a scheduled janitor for stale/conflicting automation PRs.
-- [ ] Auto-merge green Dependabot updates or surface them in the janitor.
+- [x] Add a scheduled janitor for stale/conflicting automation PRs.
+- [x] Auto-merge green Dependabot updates or surface them in the janitor.
 
 **Acceptance:** docs and issue-fix PRs enter the review/merge path; protected
 branch PRs merge once checks complete; repeated daily runs update one PR per
