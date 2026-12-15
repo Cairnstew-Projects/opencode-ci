@@ -27,6 +27,7 @@ jobs:
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
+          permission-metadata: read
 
       - name: Create labels
         uses: Cairnstew-Projects/opencode-ci/upstream@v0.6.1

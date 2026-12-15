@@ -513,6 +513,7 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
           permission-issues: write
       - name: Backfill dependents index
         uses: Cairnstew-Projects/opencode-ci@main
@@ -558,6 +559,7 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
           permission-issues: write
       - name: Sweep proposals
         uses: Cairnstew-Projects/opencode-ci@main

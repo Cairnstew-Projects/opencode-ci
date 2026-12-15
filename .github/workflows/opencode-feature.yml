@@ -245,17 +245,16 @@ jobs:
         # A GITHUB_TOKEN-authored PR is attributed to github-actions[bot], which
         # has no write access, so GitHub holds its `pull_request` runs for
         # approval and ci.yml never runs on the generated PR. An installation
-        # token carrying contents:write is not held. The opencode-ci-network App
-        # is provisioned with Issues only, so today this mint fails and the
-        # token falls back; granting it Contents + Pull requests (or setting
-        # OPENCODE_CI_PR_TOKEN) is what makes ci.yml run on bot PRs.
-        # Requesting the permissions explicitly makes the mint fail rather than
-        # hand back an issues-only token that cannot push the branch.
+        # token carrying contents:write is not held. Requesting the permissions
+        # explicitly makes a stale installation fail the mint rather than hand
+        # back a narrower token that cannot push the branch.
         continue-on-error: true
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
 

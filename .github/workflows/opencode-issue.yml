@@ -197,6 +197,7 @@ jobs:
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
+          permission-issues: write
 
       - name: Set up Python
         if: steps.gate.outputs.should_run == 'true' && inputs.setup-python != ''
@@ -332,6 +333,8 @@ jobs:
         with:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
 

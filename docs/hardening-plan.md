@@ -73,11 +73,13 @@ caller variables drift across repos.
 **Plan**
 - [ ] Create/provision an org-owned App for org repos; keep the personal App
   only for the personal site.
-- [ ] Request explicit `permission-*` scopes and `repositories:` on every
+- [x] Request explicit `permission-*` scopes and `repositories:` on every
   `create-github-app-token`; set `OPENCODE_UPSTREAM_REPOS` on every org repo.
 - [ ] Protect `production` environment to `main`/`v*`; keep `pr-review`
   branch-appropriate; document OIDC/App rotation and break-glass.
-- [ ] Add a caller/config drift check (vars + workflow inputs) to CI.
+- [x] Add a caller/config drift check (vars + workflow inputs) to CI and the
+  central health report (static token-scope guard + caller workflow audit;
+  variable audit uses optional `OPENCODE_HEALTH_VARS_TOKEN`).
 
 **Acceptance:** no workflow can mint a wider token than it uses; production
 environment rejects non-main refs; drift check fails on missing/mismatched vars.
