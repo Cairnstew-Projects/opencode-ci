@@ -109,6 +109,17 @@ for repo in "${repos[@]}"; do
     ok "no stale automation PRs"
   fi
 
+  if [ "$repo" = "Cairnstew-Projects/opencode-ci" ]; then
+    canary_since="$(date -u -d '8 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+    canary_runs="$(gh run list -R "$repo" -w opencode-canary.yml -L 10 --json conclusion,createdAt 2>/dev/null || echo '[]')"
+    canary_ok="$(jq --arg since "$canary_since" '[.[] | select(.conclusion == "success" and .createdAt >= $since)] | length' <<<"$canary_runs")"
+    if [ "${canary_ok:-0}" -gt 0 ]; then
+      ok "canary passed within 8 days"
+    else
+      alert "no successful opencode-canary.yml run in the last 8 days"
+    fi
+  fi
+
   if env_json="$(gh api "repos/${repo}/environments/production" 2>/dev/null)"; then
     protected="$(jq -r '((.deployment_branch_policy.protected_branches // false) == true) or (((.protection_rules // []) | length) > 0)' <<<"$env_json")"
     if [ "$protected" = "true" ]; then ok "production environment protected"; else alert "production environment has no protection rules/branch policy"; fi

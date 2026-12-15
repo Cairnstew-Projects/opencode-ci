@@ -1,0 +1,92 @@
+name: opencode canary
+
+# Spend-free weekly game-day canary:
+# 1. OIDC credential exchange + usage API gate (no model run);
+# 2. App token mint and repository/workflow read;
+# 3. upstream doctor (App installation coverage + allowlist + labels);
+# 4. upstream broadcast dry-run (no writes).
+#
+# The central health workflow alerts if no successful canary ran in 8 days.
+# Model-spending game-day checks (notify, PR review) stay manual; see
+# docs/runbook.md.
+
+on:
+  schedule:
+    - cron: "13 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+  id-token: write
+
+concurrency:
+  group: opencode-canary
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: spend-free canary
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.23"
+          cache: false
+
+      - name: Build opencode-ci
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/opencode-ci" ./cmd/opencode-ci
+
+      - name: OIDC exchange + usage gate
+        id: gate
+        uses: ./
+        with:
+          command: gate
+          oidc: true
+          install-opencode: false
+          upload-artifacts: false
+          exit-on: never
+
+      - name: Mint App token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python
+          permission-actions: read
+          permission-contents: read
+          permission-issues: write
+          permission-metadata: read
+
+      - name: Verify App token
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}" --jq '.full_name'
+          state="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/opencode-ci.yml" --jq '.state')"
+          if [ "$state" != "active" ]; then
+            echo "::error title=Canary failed::opencode-ci.yml workflow state is ${state}"
+            exit 1
+          fi
+
+      - name: Upstream doctor and broadcast dry-run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}
+          OPENCODE_CI_BIN: ${{ runner.temp }}/opencode-ci
+        run: |
+          set -euo pipefail
+          "$OPENCODE_CI_BIN" upstream doctor --json
+          "$OPENCODE_CI_BIN" upstream broadcast             --repo "$GITHUB_REPOSITORY"             --to Cairnstew-Projects/tickerkit             --event canary             --tag canary-check             --title "canary check"             --summary "Spend-free broadcast dry-run"             --dry-run --json

@@ -1,0 +1,193 @@
+# Operations runbook
+
+Day-to-day operations for the `Cairnstew-Projects` automation network. The
+central control repository is `Cairnstew-Projects/opencode-ci`; the scheduled
+health/dead-man workflow and PR janitor live there so a broken caller can still
+be detected.
+
+## Health and alerts
+
+- Scheduled workflow: `.github/workflows/opencode-health.yml` (daily 04:47 UTC;
+  runs the health checks and the PR janitor).
+- Alert issue: open issues labelled `ops:alert` in `opencode-ci`. A single
+  issue is updated while alerts persist and closed when the next run is clean.
+- Optional webhook: repository secret `OPENCODE_HEALTH_WEBHOOK` receives the
+  same Markdown report.
+- Variable audit: the App token cannot read Actions variables. Set repository
+  secret `OPENCODE_HEALTH_VARS_TOKEN` to a fine-grained token with repository
+  `Variables: Read` (or an equivalent token) to enable missing-variable and
+  pause-variable checks. Without it the report warns rather than alerts.
+- Manual run: `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`.
+
+The health report covers every managed repo: workflow enabled, last successful
+scheduled run, caller workflow drift, open `ci-failure`/`needs-human` issues,
+stale `opencode/*` PRs, production environment protection, and the weekly
+canary. It also runs `scripts/janitor.sh`, which closes stale conflicting
+automation PRs, closes stale per-run automation branches, updates behind
+Dependabot branches, and squash-merges green Dependabot PRs.
+
+## Emergency pause (kill switch)
+
+Set `OPENCODE_CI_PAUSED=true` as a repository or organization variable. Every
+defaults-routed job and the direct upstream watch/notify/broadcast jobs exit
+with a notice instead of running; no workflow edit is needed.
+
+```bash
+# One repository
+gh variable set OPENCODE_CI_PAUSED --body true -R Cairnstew-Projects/ticker-ml
+
+# Organization-wide (covers all org repos; personal site uses its own repo var)
+gh variable set OPENCODE_CI_PAUSED --org Cairnstew-Projects --body true
+```
+
+Resume by setting it to `false` or deleting it:
+
+```bash
+gh variable delete OPENCODE_CI_PAUSED -R Cairnstew-Projects/ticker-ml
+gh variable delete OPENCODE_CI_PAUSED --org Cairnstew-Projects
+```
+
+The health report alerts while a repository is paused.
+
+## Weekly canary and game-day checks
+
+`opencode-canary.yml` runs Monday 03:13 UTC (spend-free): OIDC exchange + usage
+gate, App token mint + workflow read, `upstream doctor`, and an `upstream
+broadcast --dry-run`. The health report alerts if no successful canary ran in
+8 days. Manual run:
+
+```bash
+gh workflow run opencode-canary.yml -R Cairnstew-Projects/opencode-ci
+```
+
+Spend-incurring game-day checks are manual and budget-gated:
+
+```bash
+# ci-review / upstream notify dry runs (choose a real issue/PR)
+gh workflow run opencode-ci.yml -R Cairnstew-Projects/opencode-ci -f task=ci-review
+gh workflow run opencode-ci.yml -R Cairnstew-Projects/opencode-ci \
+  -f task=upstream-notify -f issue-number=<closed-upstream-issue>
+
+# PR review smoke test: open a scratch PR (or pick an open PR) and dispatch
+gh workflow run opencode-ci.yml -R Cairnstew-Projects/ticker-ml \
+  -f task=pr-review -f pr-number=<pr-number>
+```
+
+Clean up scratch issues/PRs after the exercise. Do not run these from a fork or
+on a workflow file that has not passed CI.
+
+## OIDC credential rotation
+
+The OpenCode Console credential is an OAuth client id (`sk_...`), not a secret;
+the environment-scoped GitHub job exchanges its OIDC token for a one-hour key.
+
+1. Link the new Console credential to the same GitHub identity/environment
+   (production or `pr-review` as applicable).
+2. Update `oidc-client-id` / `pr-oidc-client-id` in the caller workflow(s) via
+   PR; the shared org client id is currently in each caller's `with:` block.
+3. Run `opencode-canary.yml` (OIDC + usage gate) and a small `gate` run on a
+   production caller to verify the exchange.
+4. Revoke the old Console credential after the canary and a scheduled run pass.
+
+If exchange fails with `invalid_grant`, check the GitHub identity link, the
+environment name, and the client id before rotating again.
+
+## GitHub App key rotation
+
+The App is currently `opencode-ci-network` (App id `6184380`). The App private
+key is stored as `OPENCODE_CI_APP_PRIVATE_KEY` in the repositories that need
+it; `OPENCODE_CI_APP_ID` is a repository variable (org variable if set).
+
+1. As the App owner: **Settings → Developer settings → GitHub Apps →
+   `opencode-ci-network` → Private keys → Generate a private key**. Keep the
+   downloaded PEM `0600` and do not commit it.
+2. Install the new key as a secret in every repository that runs App jobs:
+
+   ```bash
+   gh secret set OPENCODE_CI_APP_PRIVATE_KEY --repo OWNER/REPO < app.private-key.pem
+   ```
+
+3. Verify with `gh workflow run opencode-canary.yml -R Cairnstew-Projects/opencode-ci`
+   and `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`
+   (janitor App mint).
+4. Delete the old private key in the App settings after those pass. If a job
+   reports 401/403, check that the installation has accepted the requested
+   permissions (Settings → Applications → the App → Configure).
+
+If a key is leaked, pause automation with the kill switch, rotate immediately,
+and review the App's audit log/installation activity.
+
+## App ownership recovery and org migration
+
+`opencode-ci-network` is currently owned by the personal account `Cairnstew`
+and installed on the org (and the personal site). The org-owned migration is a
+manual GitHub UI step:
+
+1. Create a new GitHub App owned by `Cairnstew-Projects` (or transfer ownership
+   from the App's Advanced settings) with repository permissions: `Actions:
+   Read and write`, `Contents: Read and write`, `Issues: Read and write`,
+   `Pull requests: Read and write`, `Metadata: Read`.
+2. Install it on the org repositories (and on the personal site separately if
+   the personal site should keep automation).
+3. Update `OPENCODE_CI_APP_ID` and the `OPENCODE_CI_APP_PRIVATE_KEY` secret
+   (and any other App secret name in callers) in every repository.
+4. Run `opencode-canary.yml`, `opencode-reconcile.yml --dry-run` and
+   `opencode-health.yml`; then remove the old App installation and key.
+
+Recovery if the personal owner account is unavailable: a GitHub organization
+owner must create a replacement org-owned App following the steps above and
+update the variables/secrets; the old App installation can be removed by an org
+admin. Keep break-glass access to the organization owner account documented
+outside this repository.
+
+## Bad reusable-workflow rollback
+
+1. Set `OPENCODE_CI_PAUSED=true` (organization or repository) to stop work.
+2. Revert the bad commit through a PR on `main`:
+
+   ```bash
+   git checkout -b revert/<short-sha> origin/main
+   git revert --no-edit <sha>
+   git push -u origin revert/<short-sha>
+   gh pr create -R Cairnstew-Projects/opencode-ci --base main \
+     --head revert/<short-sha> --title "revert: <sha>"
+   ```
+
+   Merge after required checks pass. Callers reference the reusable workflows
+   at `@main` today; once a release tag rollout is active, update the pinned
+   tag/input in callers instead.
+3. Emergency bypass only if `main` cannot be repaired through CI: an org owner
+   temporarily changes the `main-protection` ruleset in **Settings → Rules**
+   (or the API), lands the revert, re-enables the ruleset, and verifies
+   branch/environment protection immediately afterwards.
+
+## Branch and environment protection checks
+
+```bash
+for r in opencode-ci tickerkit ticker-ml ticker-news-signals researcher-python; do
+  echo "== $r =="
+  gh api "repos/Cairnstew-Projects/$r/rulesets" \
+    --jq '.[] | "\(.name) enforcement=\(.enforcement) target=\(.target)"'
+  gh api "repos/Cairnstew-Projects/$r/environments/production" \
+    --jq '{protection_rules, deployment_branch_policy}'
+done
+```
+
+Expected: every branch ruleset requires a PR, linear history, block force
+push/delete, and the repository's CI checks; each `production` environment has
+a custom branch policy for the default branch (`main`, or `master` for
+`researcher-python`) plus release tags where applicable. `pr-review`
+environments stay unprotected so PR-event jobs can use the PR credential.
+
+## Local/CI drift checks
+
+```bash
+bash scripts/check-workflows.sh     # App token scopes + external action SHA pins
+nix run nixpkgs#actionlint -- .github/workflows/*.yml examples/*.yml
+nix run nixpkgs#zizmor -- --min-severity medium .github/workflows examples
+nix run nixpkgs#check-jsonschema -- --schemafile schema/opencode-ci.schema.json \
+  .opencode-ci.json examples/opencode-ci.json
+```
+
+The same checks run in CI; the central health report also checks caller
+workflow drift across the org repositories.

@@ -99,6 +99,8 @@ every-other-day cadence; `docs` runs on `docs-day` (weekly by default).
   green Dependabot updates.
 - **Pin the version**: the reusable workflows reference `@main` while the
   feature is unreleased; change to a release tag once published.
+- **Operations**: see [`runbook.md`](runbook.md) for the kill switch, App/OIDC
+  rotation, rollback, canary, and protection checks.
 
 ## Spread schedules
 
