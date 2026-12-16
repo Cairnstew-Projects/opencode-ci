@@ -75,7 +75,21 @@ permissions:
   contents: read
 
 concurrency:
-  group: opencode-pr-review-${{ github.event.pull_request.number || inputs.pr }}
+  # Workflow-level concurrency is evaluated before the job `if`, so a
+  # pull_request run that the review-fix job will skip (bot-authored, draft,
+  # fork, or untrusted author) must not share the `<pr>` group: it would
+  # cancel the workflow_dispatch review that the bot workflow just triggered
+  # for that same PR. Ineligible event runs get a unique group instead.
+  group: >-
+    opencode-pr-review-${{
+      (github.event_name == 'pull_request' &&
+       (github.event.pull_request.draft != false ||
+        github.event.pull_request.head.repo.full_name != github.repository ||
+        contains(fromJSON('["github-actions[bot]","opencode-ci[bot]"]'), github.actor) ||
+        !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)))
+      && format('skip-{0}', github.run_id)
+      || (github.event.pull_request.number || inputs.pr)
+    }}
   cancel-in-progress: true
 
 jobs:
