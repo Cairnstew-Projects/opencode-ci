@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Static drift guard for workflow credentials: every App token mint must
-# request explicit permissions and explicit repositories instead of silently
-# inheriting the installation's entire permission set.
+# Static drift guard for workflow credentials and PR-review concurrency: every
+# App token mint must request explicit permissions and explicit repositories
+# instead of silently inheriting the installation's entire permission set.
 set -euo pipefail
 
 python3 - <<'PY'
@@ -51,6 +51,25 @@ for path in files:
             continue
         if not re.match(r"^[^@]+@[0-9a-f]{40}$", ref):
             problems.append(f"{path}:{i+1}: action {ref} is not pinned to a 40-char commit SHA")
+
+    # Regression guard: opencode-pr-review.yml skips ineligible
+    # pull_request runs (bot-authored, draft, fork, or untrusted author) at
+    # the job `if`, but workflow-level concurrency is evaluated before that
+    # job condition. If those runs share the PR-keyed group, they cancel the
+    # workflow_dispatch review triggered for a bot-authored PR. The group must
+    # give ineligible runs a unique (run_id) group instead.
+    pr_review = pathlib.Path(".github/workflows/opencode-pr-review.yml")
+    if pr_review.exists():
+        text = pr_review.read_text()
+        m = re.search(r"^concurrency:\n(?:[ \t].*\n)+", text, re.M)
+        block = m.group(0) if m else ""
+        if ("skip-" not in block
+                or "github.run_id" not in block
+                or "github.event.pull_request" not in block):
+            problems.append(
+                f"{pr_review}: concurrency must isolate skipped pull_request "
+                "runs from the PR-keyed group (else they cancel dispatched reviews)"
+            )
 
 if checked == 0:
     problems.append("no create-github-app-token calls found (script or paths changed)")
