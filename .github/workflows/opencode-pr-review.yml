@@ -18,7 +18,9 @@ name: opencode PR review + fix
 #   * `.github/` and `.opencode-ci.json` are restored before any commit.
 #   * ruff + offline pytest run before fixes are committed or the PR is merged.
 #   * Set OPENCODE_PR_AUTOMERGE=false to stop at the review comment.
-#   * The fix push uses GITHUB_TOKEN, so it does not re-trigger this workflow.
+#   * The review-fix push and a clean merge use a repo-scoped App token when
+#     available so the new commit's checks and default-branch push workflows
+#     run; GITHUB_TOKEN is the fallback.
 
 on:
   workflow_call:
@@ -285,12 +287,16 @@ jobs:
         if: steps.review.outputs.exit_code == '0' && inputs.checks != ''
         run: ${{ inputs.checks }}
 
-      - name: Mint push token
+      - name: Mint push/merge token
         id: app_push
-        # A GITHUB_TOKEN push parks the new commit's workflow runs in the
-        # approval queue. Use an installation token scoped to this repo so the
-        # PR's checks run automatically after the review fix commit.
-        if: steps.changes.outputs.changed == 'true'
+        # A GITHUB_TOKEN push or merge parks workflow runs for approval and
+        # suppresses push-triggered workflows on the default branch. Use an
+        # installation token scoped to this repo both when a review fix is
+        # pushed and when a clean review merges the PR.
+        if: >-
+          steps.changes.outputs.changed == 'true' ||
+          (steps.verdict.outputs.verdict == 'approve' &&
+           (vars.OPENCODE_PR_AUTOMERGE == '' || vars.OPENCODE_PR_AUTOMERGE == 'true'))
         continue-on-error: true
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
@@ -301,9 +307,13 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Note push token fallback
-        if: steps.changes.outputs.changed == 'true' && steps.app_push.outputs.token == ''
-        run: echo "::warning title=App token unavailable::Falling back to GITHUB_TOKEN; the review-fix commit's checks may wait for approval."
+      - name: Note push/merge token fallback
+        if: >-
+          steps.app_push.outputs.token == '' &&
+          (steps.changes.outputs.changed == 'true' ||
+           (steps.verdict.outputs.verdict == 'approve' &&
+            (vars.OPENCODE_PR_AUTOMERGE == '' || vars.OPENCODE_PR_AUTOMERGE == 'true')))
+        run: echo "::warning title=App token unavailable::Falling back to GITHUB_TOKEN; pushed-fix checks may wait for approval and a merge will not trigger push workflows."
 
       - name: Commit and push fixes
         id: commit
