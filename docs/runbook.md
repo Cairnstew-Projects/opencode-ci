@@ -23,10 +23,14 @@ be detected.
   App token requests `Pull requests: Read` so the stale-PR check is real.
 - Manual run: `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`.
 
-The health report covers every managed repo: workflow enabled, last successful
-scheduled run, caller workflow drift, open `ci-failure`/`needs-human` issues,
-stale `opencode/*` PRs, production environment protection, and the weekly
-canary. It also runs `scripts/janitor.sh`, which closes stale conflicting
+The health report covers the five org repositories managed by the central App
+installation (`opencode-ci`, `tickerkit`, `ticker-ml`, `ticker-news-signals`,
+`researcher-python`): workflow enabled, last successful scheduled run, caller
+workflow drift, open `ci-failure`/`needs-human` issues, stale `opencode/*` PRs,
+production environment protection, and the weekly canary. The personal-account
+`Cairnstew/Cairnstew.github.io` repository has its own App installation and is
+not in the org health allowlist. The health workflow also runs
+`scripts/janitor.sh`, which closes stale conflicting
 automation PRs, closes stale per-run automation branches, updates behind
 Dependabot branches, and squash-merges green Dependabot PRs.
 
