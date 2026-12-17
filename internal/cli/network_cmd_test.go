@@ -260,6 +260,30 @@ func TestNetworkRunDryRunWritesNothing(t *testing.T) {
 	}
 }
 
+// Every credential name githubToken() reads must be stripped from the child
+// agent environment, not just the two GitHub Actions defaults.
+func TestAgentEnvStripsGitHubTokens(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "ghs_actions")
+	t.Setenv("GH_TOKEN", "ghp_cli")
+	t.Setenv("OPENCODE_CI_GITHUB_TOKEN", "ghp_ci")
+	t.Setenv("OPENCODE_CI_TEST_KEEP", "keep-me")
+
+	env := agentEnv()
+	seen := map[string]string{}
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		seen[name] = value
+	}
+	for _, name := range []string{"GITHUB_TOKEN", "GH_TOKEN", "OPENCODE_CI_GITHUB_TOKEN"} {
+		if _, ok := seen[name]; ok {
+			t.Errorf("agent env leaked %s", name)
+		}
+	}
+	if seen["OPENCODE_CI_TEST_KEEP"] != "keep-me" {
+		t.Fatalf("agent env dropped unrelated variable: %q", seen["OPENCODE_CI_TEST_KEEP"])
+	}
+}
+
 // The action passes extra-args positionally after `network`, so a leading flag
 // must select the default sub-command instead of being read as a sub-command
 // name (it used to fail with `unknown sub-command "--dry-run"`).
