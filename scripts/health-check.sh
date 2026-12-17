@@ -99,15 +99,11 @@ for repo in "${repos[@]}"; do
 
   for label in ci-failure needs-human; do
     if issues_json="$(gh issue list -R "$repo" --label "$label" --state open --limit 100 --json number,body 2>/dev/null)"; then
-      if [ "$label" = "ci-failure" ]; then
-        # A failure sweep issue filed for the health workflow itself would
-        # keep health red forever: the sweep watches failed workflows, health
-        # alerts on open ci-failure issues, so that one issue closes the loop.
-        # Ignore it here; the workflow is also excluded from the sweep.
-        count="$(jq --arg self '.github/workflows/opencode-health.yml' '[.[] | select(((.body // "") | contains($self)) | not)] | length' <<<"$issues_json")"
-      else
-        count="$(jq 'length' <<<"$issues_json")"
-      fi
+      # A failure sweep issue filed for the health workflow itself would keep
+      # health red forever under either label: it starts as ci-failure and is
+      # escalated to needs-human, and health alerts on both. Ignore it here;
+      # the workflow is also excluded from the sweep.
+      count="$(jq --arg self '.github/workflows/opencode-health.yml' '[.[] | select(((.body // "") | contains($self)) | not)] | length' <<<"$issues_json")"
       if [ "${count:-0}" -gt 0 ]; then alert "${count} open issue(s) labelled ${label}"; else ok "no open ${label} issues"; fi
     else
       alert "cannot list open ${label} issues"
