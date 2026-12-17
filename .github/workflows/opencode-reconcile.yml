@@ -54,7 +54,7 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python,Cairnstew-Projects.github.io
+          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python,Cairnstew-Projects.github.io,paper-handler
           permission-issues: write
 
       - name: Reconcile upstream state

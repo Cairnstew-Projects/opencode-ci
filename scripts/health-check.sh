@@ -11,6 +11,7 @@ repos=(
   Cairnstew-Projects/ticker-news-signals
   Cairnstew-Projects/researcher-python
   Cairnstew-Projects/Cairnstew-Projects.github.io
+  Cairnstew-Projects/paper-handler
 )
 required_vars=(OPENCODE_ISSUE_AUTOFIX OPENCODE_ISSUE_AUTOMERGE OPENCODE_PR_AUTOMERGE OPENCODE_UPSTREAM_ALLOW OPENCODE_UPSTREAM_MODE)
 since="$(date -u -d '30 hours ago' +%Y-%m-%dT%H:%M:%SZ)"

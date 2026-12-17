@@ -76,7 +76,7 @@ jobs:
           # the action mints a token for THIS repository only, so the fan-out
           # would clone fine and then have every push rejected with 403.
           owner: ${{ github.repository_owner }}
-          repositories: ${{ vars.OPENCODE_NETWORK_REPOS || 'opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python,Cairnstew-Projects.github.io' }}
+          repositories: ${{ vars.OPENCODE_NETWORK_REPOS || 'opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python,Cairnstew-Projects.github.io,paper-handler' }}
           permission-contents: write
           permission-pull-requests: write
 

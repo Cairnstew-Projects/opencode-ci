@@ -24,6 +24,9 @@
       },
       {
         "repo": "Cairnstew-Projects/Cairnstew-Projects.github.io"
+      },
+      {
+        "repo": "Cairnstew-Projects/paper-handler"
       }
     ]
   },
@@ -71,6 +74,10 @@
       },
       {
         "repo": "Cairnstew-Projects/Cairnstew-Projects.github.io",
+        "upstream": "Cairnstew-Projects/opencode-ci"
+      },
+      {
+        "repo": "Cairnstew-Projects/paper-handler",
         "upstream": "Cairnstew-Projects/opencode-ci"
       }
     ]
