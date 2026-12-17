@@ -114,7 +114,7 @@ and watchers do not collide:
 | `Cairnstew-Projects/ticker-ml` | `37 20 * * *` | `43 20 * * *` | — | Wednesday | 2026-12-12 |
 | `Cairnstew-Projects/ticker-news-signals` | `49 21 * * *` | `55 21 * * *` | — | Thursday | 2026-12-13 |
 | `Cairnstew-Projects/researcher-python` | `3 23 * * *` | `9 23 * * *` | — | Friday | 2026-12-14 |
-| `Cairnstew/Cairnstew.github.io` | `17 22 * * *` | `23 22 * * *` | — | Saturday | 2026-12-15 |
+| `Cairnstew-Projects/Cairnstew-Projects.github.io` | `17 22 * * *` | `23 22 * * *` | — | Saturday | 2026-12-15 |
 
 `opencode-ci` has `enable-implement: false` (no feature/implement runs); the
 other five enable it. Only `opencode-ci` sets `enable-sweep: true` because it

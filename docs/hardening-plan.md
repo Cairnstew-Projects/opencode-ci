@@ -73,8 +73,8 @@ personally owned/public with broad grants; tokens are inconsistently scoped;
 caller variables drift across repos.
 
 **Plan**
-- [ ] Create/provision an org-owned App for org repos; keep the personal App
-  only for the personal site.
+- [ ] Create/provision an org-owned App for org repos (all six, including the
+  site).
 - [x] Request explicit `permission-*` scopes and `repositories:` on every
   `create-github-app-token`; set `OPENCODE_UPSTREAM_REPOS` on every org repo.
 - [x] Protect `production` environment to `main`/`v*`; keep `pr-review`

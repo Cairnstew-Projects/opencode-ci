@@ -23,13 +23,12 @@ be detected.
   App token requests `Pull requests: Read` so the stale-PR check is real.
 - Manual run: `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`.
 
-The health report covers the five org repositories managed by the central App
+The health report covers the six org repositories managed by the central App
 installation (`opencode-ci`, `tickerkit`, `ticker-ml`, `ticker-news-signals`,
-`researcher-python`): workflow enabled, last successful scheduled run, caller
-workflow drift, open `ci-failure`/`needs-human` issues, stale `opencode/*` PRs,
-production environment protection, and the weekly canary. The personal-account
-`Cairnstew/Cairnstew.github.io` repository has its own App installation and is
-not in the org health allowlist. The health workflow also runs
+`researcher-python`, `Cairnstew-Projects.github.io`): workflow enabled, last
+successful scheduled run, caller workflow drift, open
+`ci-failure`/`needs-human` issues, stale `opencode/*` PRs, production
+environment protection, and the weekly canary. The health workflow also runs
 `scripts/janitor.sh`, which closes stale conflicting
 automation PRs, closes stale per-run automation branches, updates behind
 Dependabot branches, and squash-merges green Dependabot PRs.
@@ -44,7 +43,7 @@ with a notice instead of running; no workflow edit is needed.
 # One repository
 gh variable set OPENCODE_CI_PAUSED --body true -R Cairnstew-Projects/ticker-ml
 
-# Organization-wide (covers all org repos; personal site uses its own repo var)
+# Organization-wide (covers all org repos)
 gh variable set OPENCODE_CI_PAUSED --org Cairnstew-Projects --body true
 ```
 
@@ -128,15 +127,14 @@ and review the App's audit log/installation activity.
 ## App ownership recovery and org migration
 
 `opencode-ci-network` is currently owned by the personal account `Cairnstew`
-and installed on the org (and the personal site). The org-owned migration is a
+and installed on the org. The org-owned migration is a
 manual GitHub UI step:
 
 1. Create a new GitHub App owned by `Cairnstew-Projects` (or transfer ownership
    from the App's Advanced settings) with repository permissions: `Actions:
    Read and write`, `Contents: Read and write`, `Issues: Read and write`,
    `Pull requests: Read and write`, `Metadata: Read`.
-2. Install it on the org repositories (and on the personal site separately if
-   the personal site should keep automation).
+2. Install it on the org repositories.
 3. Update `OPENCODE_CI_APP_ID` and the `OPENCODE_CI_APP_PRIVATE_KEY` secret
    (and any other App secret name in callers) in every repository.
 4. Run `opencode-canary.yml`, `opencode-reconcile.yml --dry-run` and
@@ -172,7 +170,7 @@ outside this repository.
 ## Branch and environment protection checks
 
 ```bash
-for r in opencode-ci tickerkit ticker-ml ticker-news-signals researcher-python; do
+for r in opencode-ci tickerkit ticker-ml ticker-news-signals researcher-python Cairnstew-Projects.github.io; do
   echo "== $r =="
   gh api "repos/Cairnstew-Projects/$r/rulesets" \
     --jq '.[] | "\(.name) enforcement=\(.enforcement) target=\(.target)"'
@@ -184,7 +182,8 @@ done
 Expected: every branch ruleset requires a PR, linear history, block force
 push/delete, and the repository's CI checks; each `production` environment has
 a custom branch policy for the default branch (`main`, or `master` for
-`researcher-python`) plus release tags where applicable. `pr-review`
+`researcher-python`, `Cairnstew-Projects.github.io`) plus release tags where
+applicable. `pr-review`
 environments stay unprotected so PR-event jobs can use the PR credential.
 
 ## Local/CI drift checks
