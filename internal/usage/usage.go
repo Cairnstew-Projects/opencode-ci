@@ -178,6 +178,9 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 		if err := json.Unmarshal(body, &snap); err != nil {
 			return nil, fmt.Errorf("usage: decode response: %w", err)
 		}
+		if err := snap.Validate(); err != nil {
+			return nil, err
+		}
 		if snap.FetchedAt.IsZero() {
 			snap.FetchedAt = time.Now().UTC()
 		}

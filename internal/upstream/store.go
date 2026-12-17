@@ -2,7 +2,6 @@ package upstream
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -81,44 +80,56 @@ func ParseTrackingTrusted(comments []github.Comment) (Tracking, *github.Comment,
 	return parseTracking(comments, true)
 }
 
-func parseTracking(comments []github.Comment, botsOnly bool) (Tracking, *github.Comment, error) {
-	// Prefer the newest tracking comment: an older one may be stale if a human
-	// copied it while debugging.
+// markerJSONBlock finds the newest comment carrying marker (optionally
+// bot-authored only) and extracts the fenced json block that follows it.
+func markerJSONBlock(comments []github.Comment, marker, kind string, botsOnly bool) (*github.Comment, []byte, error) {
 	for i := len(comments) - 1; i >= 0; i-- {
 		c := comments[i]
 		if botsOnly && !c.User.IsBot() {
 			continue
 		}
-		if !strings.Contains(c.Body, MarkerLinks) {
+		if !strings.Contains(c.Body, marker) {
 			continue
 		}
-		body := c.Body[strings.Index(c.Body, MarkerLinks)+len(MarkerLinks):]
-		body = strings.TrimSpace(body)
+		body := strings.TrimSpace(c.Body[strings.Index(c.Body, marker)+len(marker):])
 		start := strings.Index(body, "```json")
 		if start < 0 {
-			return Tracking{}, &c, errors.New("upstream: tracking comment has no json block")
+			return &c, nil, fmt.Errorf("upstream: %s has no json block", kind)
 		}
 		body = body[start+len("```json"):]
 		end := strings.Index(body, "```")
 		if end < 0 {
-			return Tracking{}, &c, errors.New("upstream: tracking comment has an unterminated json block")
+			return &c, nil, fmt.Errorf("upstream: %s has an unterminated json block", kind)
 		}
-		var t Tracking
-		if err := json.Unmarshal([]byte(strings.TrimSpace(body[:end])), &t); err != nil {
-			return Tracking{}, &c, fmt.Errorf("upstream: parse tracking comment: %w", err)
-		}
-		if t.Version != 1 {
-			return Tracking{}, &c, fmt.Errorf("upstream: tracking comment version %d is not supported", t.Version)
-		}
-		sort.Slice(t.Links, func(a, b int) bool {
-			if t.Links[a].Repo != t.Links[b].Repo {
-				return t.Links[a].Repo < t.Links[b].Repo
-			}
-			return t.Links[a].Key < t.Links[b].Key
-		})
-		return t, &c, nil
+		return &c, []byte(strings.TrimSpace(body[:end])), nil
 	}
-	return Tracking{Version: 1}, nil, nil
+	return nil, nil, nil
+}
+
+func parseTracking(comments []github.Comment, botsOnly bool) (Tracking, *github.Comment, error) {
+	// Prefer the newest tracking comment: an older one may be stale if a human
+	// copied it while debugging.
+	c, data, err := markerJSONBlock(comments, MarkerLinks, "tracking comment", botsOnly)
+	if err != nil {
+		return Tracking{}, c, err
+	}
+	if c == nil {
+		return Tracking{Version: 1}, nil, nil
+	}
+	var t Tracking
+	if err := json.Unmarshal(data, &t); err != nil {
+		return Tracking{}, c, fmt.Errorf("upstream: parse tracking comment: %w", err)
+	}
+	if t.Version != 1 {
+		return Tracking{}, c, fmt.Errorf("upstream: tracking comment version %d is not supported", t.Version)
+	}
+	sort.Slice(t.Links, func(a, b int) bool {
+		if t.Links[a].Repo != t.Links[b].Repo {
+			return t.Links[a].Repo < t.Links[b].Repo
+		}
+		return t.Links[a].Key < t.Links[b].Key
+	})
+	return t, c, nil
 }
 
 // Repository returns repo#number (or just repo for proposals).
@@ -262,36 +273,22 @@ func ParseDependentsTrusted(comments []github.Comment) (Dependents, *github.Comm
 }
 
 func parseDependents(comments []github.Comment, botsOnly bool) (Dependents, *github.Comment, error) {
-	for i := len(comments) - 1; i >= 0; i-- {
-		c := comments[i]
-		if botsOnly && !c.User.IsBot() {
-			continue
-		}
-		if !strings.Contains(c.Body, MarkerDependents) {
-			continue
-		}
-		body := c.Body[strings.Index(c.Body, MarkerDependents)+len(MarkerDependents):]
-		body = strings.TrimSpace(body)
-		start := strings.Index(body, "```json")
-		if start < 0 {
-			return Dependents{}, &c, errors.New("upstream: dependents comment has no json block")
-		}
-		body = body[start+len("```json"):]
-		end := strings.Index(body, "```")
-		if end < 0 {
-			return Dependents{}, &c, errors.New("upstream: dependents comment has an unterminated json block")
-		}
-		var d Dependents
-		if err := json.Unmarshal([]byte(strings.TrimSpace(body[:end])), &d); err != nil {
-			return Dependents{}, &c, fmt.Errorf("upstream: parse dependents comment: %w", err)
-		}
-		if d.Version != 1 {
-			return Dependents{}, &c, fmt.Errorf("upstream: dependents comment version %d is not supported", d.Version)
-		}
-		sortDependents(d.Dependents)
-		return d, &c, nil
+	c, data, err := markerJSONBlock(comments, MarkerDependents, "dependents comment", botsOnly)
+	if err != nil {
+		return Dependents{}, c, err
 	}
-	return Dependents{Version: 1}, nil, nil
+	if c == nil {
+		return Dependents{Version: 1}, nil, nil
+	}
+	var d Dependents
+	if err := json.Unmarshal(data, &d); err != nil {
+		return Dependents{}, c, fmt.Errorf("upstream: parse dependents comment: %w", err)
+	}
+	if d.Version != 1 {
+		return Dependents{}, c, fmt.Errorf("upstream: dependents comment version %d is not supported", d.Version)
+	}
+	sortDependents(d.Dependents)
+	return d, c, nil
 }
 
 func dependentsMatch(a, b Dependent) bool {

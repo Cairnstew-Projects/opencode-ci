@@ -70,6 +70,24 @@ func TestClientFetch(t *testing.T) {
 	}
 }
 
+// An out-of-range percentage from the live endpoint must be rejected just like
+// one from a snapshot file; otherwise a malformed response could look like a
+// valid allow decision.
+func TestClientFetchRejectsOutOfRange(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"usage":{
+			"rolling":{"percent":1},
+			"weekly":{"percent":2},
+			"monthly":{"percent":160}
+		}}`))
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "k", time.Second)
+	if _, err := c.Fetch(context.Background()); err == nil {
+		t.Fatal("expected out-of-range response to be rejected")
+	}
+}
+
 func TestClientHTTPError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "nope", http.StatusUnauthorized)
