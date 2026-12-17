@@ -114,7 +114,7 @@ func (a *app) collect(o failuresOptions, cfg config.Failures) (collection, int) 
 		fmt.Fprintln(a.stderr, "opencode-ci failures: GH_TOKEN or GITHUB_TOKEN is required")
 		return col, 3
 	}
-	a.gh.Mask(token)
+	a.registerSecret(token)
 
 	maxRuns := o.maxRuns
 	if maxRuns <= 0 {
@@ -361,7 +361,7 @@ func failuresSummary(res failures.FileResult) string {
 	if len(res.Errors) > 0 {
 		b.WriteString("\n| Problem |\n|---|\n")
 		for _, e := range res.Errors {
-			fmt.Fprintf(&b, "| %s |\n", strings.ReplaceAll(e, "|", "\\|"))
+			fmt.Fprintf(&b, "| %s |\n", escapeMD(e))
 		}
 	}
 	return b.String()

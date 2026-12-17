@@ -73,6 +73,16 @@ type app struct {
 	gh     *github.Env
 }
 
+// registerSecret adds a credential to both log redaction and the Actions mask
+// list so every command that reads a token gets the same protection.
+func (a *app) registerSecret(value string) {
+	if strings.TrimSpace(value) == "" {
+		return
+	}
+	a.gh.Mask(value)
+	a.log.AddSecret(value)
+}
+
 func (a *app) printUsage() {
 	fmt.Fprint(a.stdout, `opencode-ci — budget-aware headless OpenCode for CI
 
@@ -216,8 +226,7 @@ func (a *app) loadUsage(ctx context.Context, cfg config.Config, o usageOptions) 
 	if err != nil {
 		return usageResult{}, err
 	}
-	a.gh.Mask(key)
-	a.log.AddSecret(key)
+	a.registerSecret(key)
 
 	apiURL := o.apiURL
 	if apiURL == "" {

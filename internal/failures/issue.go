@@ -301,7 +301,7 @@ func updateFailure(ctx context.Context, g Failure, issue github.Issue, opts File
 	ref := IssueRef{Key: g.Key, Number: issue.Number, Title: issue.Title, URL: issue.HTMLURL, Action: "updated"}
 	// Escalation is terminal. Once needs-human is present the issue belongs to
 	// a human; a new failure must not re-PATCH the body every pass forever.
-	if hasLabel(issue, opts.NeedsHumanLabel) {
+	if issue.HasLabel(opts.NeedsHumanLabel) {
 		ref.Action = "skipped"
 		return ref, "", nil
 	}
@@ -317,7 +317,7 @@ func updateFailure(ctx context.Context, g Failure, issue github.Issue, opts File
 		if opts.DryRun {
 			return ref, "", nil
 		}
-		if !hasLabel(issue, opts.NeedsHumanLabel) {
+		if !issue.HasLabel(opts.NeedsHumanLabel) {
 			if err := opts.Store.AddLabels(ctx, opts.Repo, issue.Number, []string{opts.NeedsHumanLabel}); err != nil {
 				return IssueRef{}, "", fmt.Errorf("%s#%d: add %s: %w", g.Key, issue.Number, opts.NeedsHumanLabel, err)
 			}
@@ -384,7 +384,7 @@ func fileDigest(ctx context.Context, groups []Failure, existing github.Issue, op
 	if _, err := opts.Store.UpdateIssue(ctx, opts.Repo, existing.Number, github.IssueRequest{Title: title, Body: body}); err != nil {
 		return fmt.Errorf("digest: update issue: %w", err)
 	}
-	if !hasLabel(existing, opts.NeedsHumanLabel) {
+	if !existing.HasLabel(opts.NeedsHumanLabel) {
 		if err := opts.Store.AddLabels(ctx, opts.Repo, existing.Number, []string{opts.NeedsHumanLabel}); err != nil {
 			return fmt.Errorf("digest: add %s: %w", opts.NeedsHumanLabel, err)
 		}
@@ -460,15 +460,6 @@ func countUpdateComments(comments []github.Comment) int {
 		}
 	}
 	return n
-}
-
-func hasLabel(issue github.Issue, name string) bool {
-	for _, l := range issue.Labels {
-		if strings.EqualFold(l.Name, name) {
-			return true
-		}
-	}
-	return false
 }
 
 // code keeps a user-controlled workflow name from breaking an inline code

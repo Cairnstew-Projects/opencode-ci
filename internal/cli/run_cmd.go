@@ -205,8 +205,7 @@ func (a *app) cmdRun(args []string) int {
 			}
 		}
 		if apiKey != "" {
-			a.gh.Mask(apiKey)
-			a.log.AddSecret(apiKey)
+			a.registerSecret(apiKey)
 			path, aerr := usage.EnsureAuth(*authDir, cfg.Run.AuthProvider, apiKey)
 			if aerr != nil {
 				fmt.Fprintf(a.stderr, "opencode-ci run: auth.json: %v\n", aerr)
@@ -426,5 +425,11 @@ func sanitizeID(s string) string {
 			b.WriteByte('-')
 		}
 	}
-	return b.String()
+	out := b.String()
+	// A literal "." or ".." is still a path-traversal component after the
+	// character filter above; give it a harmless single-component name.
+	if out == "." || out == ".." {
+		out = "run" + strings.Repeat("-", len(out))
+	}
+	return out
 }

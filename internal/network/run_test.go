@@ -70,6 +70,7 @@ type fakeAPI struct {
 	created       []github.PullRequestRequest
 	existing      *github.PullRequest
 	repoErr       error
+	findErr       error
 }
 
 func (f *fakeAPI) GetRepo(_ context.Context, repo string) (*github.RepoInfo, error) {
@@ -80,7 +81,7 @@ func (f *fakeAPI) GetRepo(_ context.Context, repo string) (*github.RepoInfo, err
 }
 
 func (f *fakeAPI) FindOpenPullRequest(_ context.Context, _, _, _, _ string) (*github.PullRequest, error) {
-	return f.existing, nil
+	return f.existing, f.findErr
 }
 
 func (f *fakeAPI) CreatePullRequest(_ context.Context, _ string, req github.PullRequestRequest) (*github.PullRequest, error) {
@@ -295,8 +296,24 @@ func TestExecuteReusesExistingPullRequest(t *testing.T) {
 	}
 }
 
+func TestExecutePullRequestLookupErrorDoesNotDuplicate(t *testing.T) {
+	r, _, _ := newRemote(t)
+	r.AllowUnchecked = true
+	r.Agent = writes(map[string]string{"src/feature.py": "print('hi')\n"}, Outcome{ExitCode: 0})
+	api := &fakeAPI{defaultBranch: "main", findErr: context.DeadlineExceeded}
+	r.API = api
+
+	res := r.Execute(context.Background(), job(t))
+	if res.Status != StatusPushed || !strings.Contains(res.Reason, "find open pull request") {
+		t.Fatalf("res = %+v", res)
+	}
+	if len(api.created) != 0 {
+		t.Fatalf("created %d pull request(s) after a failed lookup; want 0", len(api.created))
+	}
+}
+
 func TestGuardWorkDir(t *testing.T) {
-	for _, bad := range []string{"", "/", ".", "..", "  "} {
+	for _, bad := range []string{"", "/", ".", "..", "  ", "/tmp/..", "/tmp/../..", "../escape", "a/../.."} {
 		if err := guardWorkDir(bad); err == nil {
 			t.Fatalf("guardWorkDir(%q) should fail", bad)
 		}

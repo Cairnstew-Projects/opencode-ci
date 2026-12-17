@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -110,6 +111,32 @@ func TestResolveChecksPrefersConfigured(t *testing.T) {
 	}
 	if len(checks) != 1 || checks[0] != "make lint" {
 		t.Fatalf("checks = %v", checks)
+	}
+}
+
+func TestLimitedBufferKeepsBoundedTail(t *testing.T) {
+	var b limitedBuffer
+	chunk := []byte(strings.Repeat("x", 1024))
+	total := 0
+	for i := 0; i < (maxCommandOutput/len(chunk))+4; i++ {
+		n, err := b.Write(chunk)
+		if err != nil || n != len(chunk) {
+			t.Fatalf("Write = %d, %v", n, err)
+		}
+		total += n
+	}
+	got := b.String()
+	if total <= maxCommandOutput {
+		t.Fatalf("test did not exceed the limit: wrote %d", total)
+	}
+	if len(got) != maxCommandOutput {
+		t.Fatalf("buffer kept %d bytes, want %d", len(got), maxCommandOutput)
+	}
+	if n, err := b.Write([]byte("TAIL")); err != nil || n != 4 {
+		t.Fatalf("Write TAIL = %d, %v", n, err)
+	}
+	if !strings.HasSuffix(b.String(), "TAIL") {
+		t.Fatal("buffer did not keep the most recent output")
 	}
 }
 
