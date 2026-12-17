@@ -21,6 +21,9 @@
       },
       {
         "repo": "Cairnstew-Projects/ticker-news-signals"
+      },
+      {
+        "repo": "Cairnstew-Projects/Cairnstew-Projects.github.io"
       }
     ]
   },
@@ -64,6 +67,10 @@
       },
       {
         "repo": "Cairnstew-Projects/researcher-python",
+        "upstream": "Cairnstew-Projects/opencode-ci"
+      },
+      {
+        "repo": "Cairnstew-Projects/Cairnstew-Projects.github.io",
         "upstream": "Cairnstew-Projects/opencode-ci"
       }
     ]

@@ -21,6 +21,7 @@ repos=(
   Cairnstew-Projects/ticker-ml
   Cairnstew-Projects/ticker-news-signals
   Cairnstew-Projects/researcher-python
+  Cairnstew-Projects/Cairnstew-Projects.github.io
 )
 if [ -n "${JANITOR_REPOS:-}" ]; then
   read -r -a repos <<< "${JANITOR_REPOS//,/ }"
