@@ -191,7 +191,7 @@ jobs:
         # Filing is owner-only and needs a cross-repository token. Propose mode
         # uses GITHUB_TOKEN for the source comment.
         if: vars.OPENCODE_UPSTREAM_MODE == 'file'
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
@@ -329,7 +329,7 @@ jobs:
         # Scoped to this repository only: the upstream token above is minted
         # across OPENCODE_UPSTREAM_REPOS and must not be reused for the push.
         continue-on-error: true
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
