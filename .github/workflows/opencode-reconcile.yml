@@ -26,6 +26,9 @@ concurrency:
 jobs:
   reconcile:
     name: reconcile upstream state
+    # Emergency pause: reconciliation writes cross-repository comments even
+    # though it spends no model budget.
+    if: vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1'
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 15

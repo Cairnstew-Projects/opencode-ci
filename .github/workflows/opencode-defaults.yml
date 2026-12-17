@@ -225,7 +225,9 @@ jobs:
 
           run_issue=false
           if [ "$EVENT" = "issues" ] && [ "$ISSUE_ACTION" != "closed" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && { [ "$TASK" = "issue-fix" ] || [ "$TASK" = "triage" ]; } && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
+          # `triage` is a dispatch-only manual task (opencode-manual.yml); only
+          # `issue-fix` is routed to the issue workflow on dispatch.
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "issue-fix" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
 
           run_pr=false
           if [ "$EVENT" = "pull_request" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
@@ -290,7 +292,6 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "gate" ]; then run_gate=true; fi
 
           issue_template="${{ inputs.issue-template }}"
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "triage" ]; then issue_template="${{ inputs.triage-template }}"; fi
 
           # Global emergency brake for every defaults-routed job.
           if [ "${PAUSED:-}" = "true" ] || [ "${PAUSED:-}" = "1" ]; then

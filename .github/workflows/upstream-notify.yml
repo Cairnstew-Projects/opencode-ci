@@ -79,6 +79,7 @@ jobs:
     name: notify downstream dependents
     if: |
       vars.OPENCODE_CI_PAUSED != 'true' &&
+      vars.OPENCODE_CI_PAUSED != '1' &&
       ((github.event_name == 'issues' && (github.event.action == 'closed' || github.event.action == 'reopened')) ||
        github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
