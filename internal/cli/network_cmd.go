@@ -513,7 +513,11 @@ func (a *app) networkAgent(cfg config.Config, timeout time.Duration) network.Age
 // agentEnv inherits the environment minus the repository credential: the agent
 // has no use for a writable GitHub token.
 func agentEnv() []string {
-	drop := map[string]bool{"GITHUB_TOKEN": true, "GH_TOKEN": true}
+	drop := map[string]bool{
+		"GITHUB_TOKEN":             true,
+		"GH_TOKEN":                 true,
+		"OPENCODE_CI_GITHUB_TOKEN": true,
+	}
 	env := os.Environ()
 	out := env[:0]
 	for _, kv := range env {
