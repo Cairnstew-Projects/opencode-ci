@@ -92,6 +92,7 @@ jobs:
     # the only input shape that carries it.
     if: |
       vars.OPENCODE_CI_PAUSED != 'true' &&
+      vars.OPENCODE_CI_PAUSED != '1' &&
       (github.event_name == 'schedule' ||
        (github.event_name == 'workflow_dispatch' && !github.event.inputs.upstream))
     runs-on: ubuntu-latest

@@ -18,7 +18,15 @@
       },
       {
         "repo": "Cairnstew-Projects/researcher-python"
+      },
+      {
+        "repo": "Cairnstew-Projects/ticker-news-signals"
       }
+    ]
+  },
+  "failures": {
+    "excludeWorkflows": [
+      "opencode-health.yml"
     ]
   },
   "upstream": {

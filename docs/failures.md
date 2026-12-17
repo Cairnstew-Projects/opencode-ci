@@ -98,8 +98,8 @@ and spin. Every guard below exists because of that:
   jobs and writes issues. The separate `failures repair` command is opt-in
   (`OPENCODE_FAILURE_REPAIR=true`) and bounded: one dispatch per repository per
   day, one per latest failed run id, a `needs-human` escalation at the attempt
-  cap, and automation workflows (`opencode-failures.yml`, `opencode-ci.yml`)
-  are always skipped. Its attempt markers are bot-only, so a human comment
+  cap, and automation workflows (`opencode-failures.yml`, `opencode-ci.yml`,
+  `opencode-health.yml`) are always skipped. Its attempt markers are bot-only, so a human comment
   cannot suppress or forge a repair.
 - **The sweep always ignores its own workflow.** `failures.Collect` excludes the
   workflow named by `GITHUB_WORKFLOW_REF`/`GITHUB_WORKFLOW` in addition to
@@ -167,7 +167,7 @@ before a commit.
 | Daily cap | At most one dispatch per repository per UTC day. |
 | Run dedupe | Each failed run id is attempted at most once per issue. |
 | Attempt cap | After `--max-attempts` (default 2) on a new failed run, add `needs-human` and stop. |
-| Skip list | `needs-human` issues and `opencode-failures.yml`/`opencode-ci.yml` are never dispatched. |
+| Skip list | `needs-human` issues and `opencode-failures.yml`/`opencode-ci.yml`/`opencode-health.yml` are never dispatched. |
 | Markers | Attempts are recorded only from bot comments (`<!-- opencode-ci:repair ... -->`). |
 
 ## Configuration

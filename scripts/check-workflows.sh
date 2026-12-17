@@ -7,7 +7,11 @@ set -euo pipefail
 python3 - <<'PY'
 import pathlib, re, sys
 
-files = sorted(pathlib.Path(".github/workflows").glob("*.yml")) + sorted(pathlib.Path("examples").glob("*.yml"))
+files = (
+    sorted(pathlib.Path(".github/workflows").glob("*.yml"))
+    + sorted(pathlib.Path("examples").glob("*.yml"))
+    + [pathlib.Path("action.yml"), pathlib.Path("upstream/action.yml")]
+)
 problems = []
 checked = 0
 for path in files:
