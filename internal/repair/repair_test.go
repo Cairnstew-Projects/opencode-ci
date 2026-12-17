@@ -131,7 +131,11 @@ func TestRunSkipsNeedsHuman(t *testing.T) {
 }
 
 func TestRunSkipsAutomationWorkflows(t *testing.T) {
-	for _, wf := range []string{".github/workflows/opencode-failures.yml", ".github/workflows/opencode-ci.yml"} {
+	for _, wf := range []string{
+		".github/workflows/opencode-failures.yml",
+		".github/workflows/opencode-ci.yml",
+		".github/workflows/opencode-health.yml",
+	} {
 		store := newFakeStore(issue(9, wf, 100, "ci-failure"))
 		res, err := Run(context.Background(), Options{Repo: "o/r", Now: testNow, Store: store})
 		if err != nil {

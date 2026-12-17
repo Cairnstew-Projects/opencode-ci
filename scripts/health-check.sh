@@ -13,6 +13,7 @@ repos=(
 )
 required_vars=(OPENCODE_ISSUE_AUTOFIX OPENCODE_ISSUE_AUTOMERGE OPENCODE_PR_AUTOMERGE OPENCODE_UPSTREAM_ALLOW OPENCODE_UPSTREAM_MODE)
 since="$(date -u -d '30 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+stale_since="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
 summary="${RUNNER_TEMP:-/tmp}/opencode-health.md"
 alerts=0
 warnings=0
@@ -97,16 +98,31 @@ for repo in "${repos[@]}"; do
   fi
 
   for label in ci-failure needs-human; do
-    count="$(gh issue list -R "$repo" --label "$label" --state open --json number --jq 'length' 2>/dev/null || echo 0)"
-    if [ "${count:-0}" -gt 0 ]; then alert "${count} open issue(s) labelled ${label}"; else ok "no open ${label} issues"; fi
+    if issues_json="$(gh issue list -R "$repo" --label "$label" --state open --limit 100 --json number,body 2>/dev/null)"; then
+      if [ "$label" = "ci-failure" ]; then
+        # A failure sweep issue filed for the health workflow itself would
+        # keep health red forever: the sweep watches failed workflows, health
+        # alerts on open ci-failure issues, so that one issue closes the loop.
+        # Ignore it here; the workflow is also excluded from the sweep.
+        count="$(jq --arg self '.github/workflows/opencode-health.yml' '[.[] | select(((.body // "") | contains($self)) | not)] | length' <<<"$issues_json")"
+      else
+        count="$(jq 'length' <<<"$issues_json")"
+      fi
+      if [ "${count:-0}" -gt 0 ]; then alert "${count} open issue(s) labelled ${label}"; else ok "no open ${label} issues"; fi
+    else
+      alert "cannot list open ${label} issues"
+    fi
   done
 
-  prs="$(gh pr list -R "$repo" --state open --limit 100 --json number,headRefName,createdAt 2>/dev/null || echo '[]')"
-  stale="$(jq --arg since "$since" '[.[] | select(.headRefName | startswith("opencode/")) | select(.createdAt < $since)] | length' <<<"$prs")"
-  if [ "${stale:-0}" -gt 0 ]; then
-    alert "${stale} stale automation PR(s) older than 24h"
+  if prs="$(gh pr list -R "$repo" --state open --limit 100 --json number,headRefName,createdAt 2>/dev/null)"; then
+    stale="$(jq --arg since "$stale_since" '[.[] | select(.headRefName | startswith("opencode/")) | select(.createdAt < $since)] | length' <<<"$prs")"
+    if [ "${stale:-0}" -gt 0 ]; then
+      alert "${stale} stale automation PR(s) older than 24h"
+    else
+      ok "no stale automation PRs"
+    fi
   else
-    ok "no stale automation PRs"
+    alert "cannot list open pull requests (App token needs Pull requests: Read)"
   fi
 
   if [ "$repo" = "Cairnstew-Projects/opencode-ci" ]; then

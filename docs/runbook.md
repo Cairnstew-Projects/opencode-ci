@@ -17,6 +17,10 @@ be detected.
   secret `OPENCODE_HEALTH_VARS_TOKEN` to a fine-grained token with repository
   `Variables: Read` (or an equivalent token) to enable missing-variable and
   pause-variable checks. Without it the report warns rather than alerts.
+- Self-referential guard: the health workflow is excluded from the failure
+  sweep (`failures.excludeWorkflows`), and the report ignores its own
+  `ci-failure` issue, so an alert cannot latch health red forever. The report's
+  App token requests `Pull requests: Read` so the stale-PR check is real.
 - Manual run: `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`.
 
 The health report covers every managed repo: workflow enabled, last successful
