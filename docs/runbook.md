@@ -182,8 +182,7 @@ done
 Expected: every branch ruleset requires a PR, linear history, block force
 push/delete, and the repository's CI checks; each `production` environment has
 a custom branch policy for the default branch (`main`, or `master` for
-`researcher-python`, `Cairnstew-Projects.github.io`) plus release tags where
-applicable. `pr-review`
+`researcher-python`) plus release tags where applicable. `pr-review`
 environments stay unprotected so PR-event jobs can use the PR credential.
 
 ## Local/CI drift checks
