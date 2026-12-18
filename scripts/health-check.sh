@@ -11,8 +11,9 @@ if ! repo_list="$(bash "$script_dir/repo-list.sh")" || [ -z "$repo_list" ]; then
 fi
 mapfile -t repos <<<"$repo_list"
 required_vars=(OPENCODE_ISSUE_AUTOFIX OPENCODE_ISSUE_AUTOMERGE OPENCODE_PR_AUTOMERGE OPENCODE_UPSTREAM_ALLOW OPENCODE_UPSTREAM_MODE)
-since="$(date -u -d '30 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
 stale_since="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+canary_max_age_hours="${HEALTH_CANARY_MAX_AGE_HOURS:-192}"
+expected_workflows="${HEALTH_EXPECTED_WORKFLOWS:-}"
 summary="${RUNNER_TEMP:-/tmp}/opencode-health.md"
 alerts=0
 warnings=0
@@ -32,13 +33,8 @@ for repo in "${repos[@]}"; do
   state="$(jq -r '.state // "unknown"' <<<"$wf_json")"
   if [ "$state" = "active" ]; then ok "workflow active"; else alert "workflow state is ${state}"; fi
 
-  runs="$(gh run list -R "$repo" -w opencode-ci.yml -e schedule -L 20 --json conclusion,status,createdAt 2>/dev/null || echo '[]')"
-  ok_runs="$(jq --arg since "$since" '[.[] | select(.conclusion == "success" and .createdAt >= $since)] | length' <<<"$runs")"
-  if [ "${ok_runs:-0}" -gt 0 ]; then
-    ok "successful scheduled run within 30h"
-  else
-    alert "no successful scheduled opencode-ci.yml run in the last 30h"
-  fi
+  # Schedules are explicit and optional per repository. Do not assume every
+  # caller has a cron or a recent scheduled opencode-ci.yml run.
 
   vars_token="${OPENCODE_HEALTH_VARS_TOKEN:-$GH_TOKEN}"
   if vars="$(GH_TOKEN="$vars_token" gh variable list -R "$repo" --json name --jq '.[].name' 2>/dev/null)"; then
@@ -82,12 +78,29 @@ for repo in "${repos[@]}"; do
       'upstream: ${{ inputs.upstream }}'; do
       grep -qF -- "$needle" <<<"$caller" || drift+=("missing ${needle}")
     done
-    cron_count="$(grep -cE '^[[:space:]]*- cron:' <<<"$caller" || true)"
-    if [ "${cron_count:-0}" -lt 2 ]; then drift+=("expected at least 2 schedule crons, found ${cron_count:-0}"); fi
+    if grep -qE '^[[:space:]]*schedule:' <<<"$caller"; then drift+=("event caller contains on.schedule; move it to an explicit opencode-scheduled.yml"); fi
+    for retired in daily-cron watch-cron sweep-cron enable-watch enable-sweep; do
+      grep -qF "${retired}:" <<<"$caller" || true
+      if grep -qF "${retired}:" <<<"$caller"; then drift+=("retired schedule input ${retired}"); fi
+    done
     if [ "${#drift[@]}" -gt 0 ]; then
       alert "caller workflow drift: ${drift[*]}"
     else
-      ok "caller workflow inputs and triggers match baseline"
+      ok "event caller matches baseline and has no hidden schedule"
+    fi
+  fi
+
+  scheduled="$(gh api -H 'Accept: application/vnd.github.raw' "repos/${repo}/contents/.github/workflows/opencode-scheduled.yml" 2>/dev/null || true)"
+  if [ -n "$scheduled" ]; then
+    sched_drift=()
+    grep -qE '^[[:space:]]*schedule:' <<<"$scheduled" || sched_drift+=("missing on.schedule")
+    grep -qF 'opencode-defaults.yml@' <<<"$scheduled" || sched_drift+=("defaults workflow not called")
+    grep -qF 'task: daily' <<<"$scheduled" || sched_drift+=("missing explicit task: daily")
+    grep -qF 'mode: apply' <<<"$scheduled" || sched_drift+=("missing explicit mode: apply")
+    if [ "${#sched_drift[@]}" -gt 0 ]; then
+      alert "explicit scheduled workflow drift: ${sched_drift[*]}"
+    else
+      ok "explicit scheduled workflow has visible schedule and task/mode"
     fi
   fi
 
@@ -120,13 +133,27 @@ for repo in "${repos[@]}"; do
   fi
 
   if [ "$repo" = "Cairnstew-Projects/opencode-ci" ]; then
-    canary_since="$(date -u -d '8 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+    for spec in ${expected_workflows//,/ }; do
+      [ -n "$spec" ] || continue
+      workflow="${spec%%:*}"
+      max_hours="${spec#*:}"
+      [ "$max_hours" != "$spec" ] || max_hours=26
+      wf_since="$(date -u -d "${max_hours} hours ago" +%Y-%m-%dT%H:%M:%SZ)"
+      wf_runs="$(gh run list -R "$repo" -w "$workflow" -L 10 --json conclusion,createdAt 2>/dev/null || echo '[]')"
+      wf_ok="$(jq --arg since "$wf_since" '[.[] | select(.conclusion == "success" and .createdAt >= $since)] | length' <<<"$wf_runs")"
+      if [ "${wf_ok:-0}" -gt 0 ]; then
+        ok "expected ${workflow} passed within ${max_hours}h"
+      else
+        alert "no successful ${workflow} run in the last ${max_hours}h"
+      fi
+    done
+    canary_since="$(date -u -d "${canary_max_age_hours} hours ago" +%Y-%m-%dT%H:%M:%SZ)"
     canary_runs="$(gh run list -R "$repo" -w opencode-canary.yml -L 10 --json conclusion,createdAt 2>/dev/null || echo '[]')"
     canary_ok="$(jq --arg since "$canary_since" '[.[] | select(.conclusion == "success" and .createdAt >= $since)] | length' <<<"$canary_runs")"
     if [ "${canary_ok:-0}" -gt 0 ]; then
-      ok "canary passed within 8 days"
+      ok "canary passed within ${canary_max_age_hours}h"
     else
-      alert "no successful opencode-canary.yml run in the last 8 days"
+      alert "no successful opencode-canary.yml run in the last ${canary_max_age_hours}h"
     fi
   fi
 

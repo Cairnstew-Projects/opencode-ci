@@ -1,8 +1,7 @@
 name: opencode ci
 
-# One call applies every opencode-ci builtin and watcher. Customise through the
-# inputs below, or disable a feature here and add a local workflow to override
-# that single action.
+# Event and explicit-task caller for this repository. Scheduled work lives in
+# the explicit opencode-scheduled.yml workflow; no cron strings are routed here.
 
 on:
   issues:
@@ -11,16 +10,12 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  schedule:
-    - cron: "11 18 * * *"
-    - cron: "17 18 * * *"
-    - cron: "3,33 * * * *"
   workflow_dispatch:
     inputs:
       task:
         description: "Task to run"
         type: choice
-        options: [issue-fix, triage, pr-review, review, harden, docs, failures, ci-review, fix-ci, upstream-watch, upstream-sweep, gate]
+        options: [issue-fix, triage, pr-review, review, harden, docs, failures, ci-review, fix-ci, gate]
         default: gate
       mode:
         description: "Task mode (plan/apply/review/fix)"
@@ -68,11 +63,7 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
     secrets: inherit
     with:
-      daily-cron: "11 18 * * *"
-      watch-cron: "17 18 * * *"
-      sweep-cron: "3,33 * * * *"
       enable-implement: false
-      enable-sweep: true
       enable-gate-on-push: true
       implement-template: "implement"
       oidc-client-id: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"

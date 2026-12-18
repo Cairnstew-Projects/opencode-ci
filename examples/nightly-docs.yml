@@ -1,4 +1,4 @@
-# Nightly documentation drift check.
+# Explicit nightly documentation drift check (opt-in per repository).
 #
 # Scheduled jobs are exactly where a monthly budget runs out silently. The gate
 # makes the job a no-op instead of a failure when the budget is tight.

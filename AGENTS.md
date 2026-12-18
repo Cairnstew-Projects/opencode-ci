@@ -59,7 +59,8 @@ Go is not installed globally on the author's machine; use `nix shell nixpkgs#go`
 | Repo-connect manifest / receivers | `repo-connect.toml`, `scripts/repo-list.sh`, `.github/workflows/opencode-{upstream,release}-publish.yml`, `examples/{upstream-receive,release-digest}.yml`, `docs/upstream.md`, `docs/new-repository.md` |
 | Failed-run sweep | `internal/failures/*.go`, `internal/cli/failures_cmd.go`, `examples/ci-failures.yml`, `docs/failures.md` |
 | Default builtins setup | `.github/workflows/opencode-defaults.yml`, `.github/workflows/opencode-{issue,pr-review,harden,feature,docs,failures,manual,gate}.yml`, `examples/repo-defaults.yml`, `docs/defaults.md` |
-| Upstream filing / local receivers | `internal/upstream/{file,sweep,receive,digest}.go`, `internal/cli/upstream_cmd.go`, `internal/cli/upstream_receive_cmd.go`, `upstream/action.yml`, `.github/workflows/opencode-defaults.yml` (sweep job), `docs/upstream.md` |
+| Explicit schedules / health / janitor | `.github/workflows/opencode-{scheduled,health,janitor,canary,upstream-sweep}.yml`, `.github/workflows/upstream-watch.yml`, `examples/{repo-scheduled,ci-failures,nightly-docs,upstream-watch}.yml`, `scripts/{health-check,check-workflows}.sh`, `docs/{defaults,runbook,failures,upstream}.md` |
+| Upstream filing / local receivers | `internal/upstream/{file,sweep,receive,digest}.go`, `internal/cli/upstream_cmd.go`, `internal/cli/upstream_receive_cmd.go`, `upstream/action.yml`, `.github/workflows/opencode-upstream-sweep.yml`, `docs/upstream.md` |
 | Packaging | `flake.nix`, `.goreleaser.yaml` |
 
 ## Testing expectations

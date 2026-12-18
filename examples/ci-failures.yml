@@ -1,4 +1,9 @@
-# Daily failed-run sweep.
+# Explicit daily failed-run sweep (opt-in per repository).
+#
+# This is a repository-owned, visibly scheduled maintenance workflow. It is
+# not part of opencode-defaults' event router; repositories that do not want a
+# periodic sweep can keep only the manual workflow_dispatch path or add a
+# workflow_run handler instead.
 #
 # Stage 1 reads the last 24 hours of Actions runs and writes a digest.
 # Stage 2 creates or updates one deduplicated issue per failing workflow group.

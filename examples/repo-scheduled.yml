@@ -1,0 +1,50 @@
+# Example explicit scheduled caller. Copy to
+# .github/workflows/opencode-scheduled.yml (a separate purpose-named file) and
+# replace the cron slot, OIDC ids, setup/checks, and enable flags. The task and
+# mode are fixed and explicit: `task: daily` runs implement/harden/docs and
+# `mode: apply` lets harden/implement open reviewable PRs. The schedule is
+# visible in this repository-owned file; see docs/runbook.md for the allowlist.
+name: opencode scheduled
+
+on:
+  schedule:
+    - cron: "23 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+  id-token: write
+
+concurrency:
+  group: opencode-scheduled
+  cancel-in-progress: false
+
+jobs:
+  opencode:
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
+    secrets: inherit
+    with:
+      task: daily
+      mode: apply
+      enable-implement: true
+      implement-template: feature
+      oidc-client-id: sk_replace_me
+      pr-oidc-client-id: sk_replace_me_pr
+      pr-environment: pr-review
+      setup-python: ""
+      setup-uv: true
+      setup: |
+        uv sync --locked --group dev
+      checks: |
+        uv run ruff check src/ tests/
+        uv run python -m pytest -m "not live"
+      context: |
+        README.md
+        AGENTS.md
+        pyproject.toml
+      harden-anchor: "2026-12-11"
+      docs-cadence: weekly
+      docs-day: Tuesday

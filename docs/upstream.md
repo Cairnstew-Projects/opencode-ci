@@ -21,10 +21,11 @@ Hard rules:
   central index or cross-repository issue writes.
 - The model never calls GitHub. It writes `upstream.json`; deterministic Go code
   validates, deduplicates, redacts, and files.
-- The scheduled poll remains only as a sparse fallback for third-party
-  upstreams and missed events. The central `upstream sweep` remains the one
-  documented cross-repository write for filing proposals from `propose`-mode
-  consumers.
+- The poll is a **manual fallback** (`workflow_dispatch`) for third-party
+  upstreams and missed events; there is no scheduled watcher in the defaults
+  router. Central proposal filing is an explicit manual maintenance workflow
+  (`opencode-upstream-sweep.yml`), the one documented cross-repository write
+  for filing proposals from `propose`-mode consumers.
 
 ## Flow
 
@@ -55,13 +56,13 @@ subscriber repository receiver
    └─ opencode-ci upstream digest receive
         └─ append deduped comment to local upstream:updates digest issue
 
-sparse scheduled upstream poll (fallback for third-party/missed events)
+manual upstream poll fallback (workflow_dispatch; third-party/missed events)
    ├─ resolved → dispatch issue-fix again
    ├─ not planned → upstream:wontfix
    └─ transferred → follow and keep watching
 
 central control repository (mode=propose consumers)
-   └─ upstream sweep (App token, documented exception)
+   └─ manual opencode-upstream-sweep.yml maintenance workflow (App token)
         └─ files proposals and labels the source issue
 ```
 
@@ -70,8 +71,9 @@ central control repository (mode=propose consumers)
 You need: the App installed on the source and target repositories, two secrets
 in the control repository, the default caller workflow, and one config block.
 A repository using [`opencode-defaults.yml`](defaults.md) already has the
-sparse watcher and `issue-fix` builtin. The subscriber receiver workflows are
-small files copied from `examples/` (or rendered with `repo-connect render`).
+`issue-fix` builtin and can opt into explicit scheduled work separately. The
+subscriber receiver workflows are small files copied from `examples/` (or
+rendered with `repo-connect render`).
 
 ### 1. Install the App
 
@@ -88,11 +90,11 @@ Permissions:
   App PR token used by defaults callers).
 - `Actions: Read` — optional, for `repo-connect verify`/`publish --wait` and
   canary doctor checks.
-- `Issues: Read and write` — required only by the control repository's
-  `upstream sweep` (the one remaining cross-repository issue write) and for
-  direct `mode=file` filing. Subscriber receivers use their own
-  `GITHUB_TOKEN` (`issues: write`) for local labels/comments/dispatches and do
-  **not** need cross-repository Issues write.
+- `Issues: Read and write` — required only by the control repository's manual
+  `opencode-upstream-sweep.yml` workflow (the one remaining cross-repository
+  issue write) and for direct `mode=file` filing. Subscriber receivers use
+  their own `GITHUB_TOKEN` (`issues: write`) for local
+  labels/comments/dispatches and do **not** need cross-repository Issues write.
 - `Metadata: Read` — installation metadata.
 - `Pull requests: Read and write` — used by the App PR token, not the upstream
   path.
@@ -104,9 +106,9 @@ Permissions:
 gh secret set OPENCODE_CI_APP_PRIVATE_KEY < path/to/app.private-key.pem
 gh variable set OPENCODE_CI_APP_ID --body "<app-id>"
 
-# Optional narrow scope for legacy mode=file or the sparse watcher on private
-# upstream issues. Subscriber scopes for repo-connect publishers and central
-# jobs are derived from repo-connect.toml.
+# Optional narrow scope for legacy mode=file or the manual poll fallback on
+# private upstream issues. Subscriber scopes for repo-connect publishers and
+# central jobs are derived from repo-connect.toml.
 gh variable set OPENCODE_UPSTREAM_REPOS --body "opencode-ci,tickerkit"
 ```
 
@@ -146,7 +148,7 @@ event; receivers are idempotent, so replay is safe.
 The publisher token is narrowed to the manifest subscribers for that topic via
 `scripts/repo-list.sh --topic <topic> --csv` (fed to
 `actions/create-github-app-token`'s `repositories:` input). Health, janitor and
-the central sweep use the default `scripts/repo-list.sh` inventory, which is
+the manual upstream sweep use the default `scripts/repo-list.sh` inventory, which is
 the manifest subscribers plus the explicit control repository (and any
 `EXTRA_REPOS`), not inferred from pub/sub alone.
 
@@ -170,8 +172,8 @@ Add to `.opencode-ci.json` (or rely on the defaults):
 ```
 
 `mode: file` still works for a repository holding a scoped App token; the
-recommended shape remains `propose` plus the control repository's central
-sweep.
+recommended shape remains `propose` plus the control repository's manual
+upstream sweep workflow.
 
 Set the repository variable that flips propose to file **after** a trial run:
 
@@ -189,26 +191,29 @@ network, so the recommended shape is:
 1. **Consumers stay in `propose`.** They have no cross-repository credential, so
    `upstream file` records the proposal in the tracking comment and labels the
    source issue `upstream:proposal`. Nothing leaves the repository.
-2. **The control repository runs `upstream sweep`** (`opencode-defaults.yml` sweep job, every
-   30 minutes). It holds the single App key, searches `owner:` for
-   `upstream:proposal`, and files each proposal with the same writes `file`
-   performs. The link moves to `pending` and the source label flips to
-   `upstream:pending`, which receivers and the watcher understand.
+2. **The control repository runs the manual `opencode-upstream-sweep.yml`
+   maintenance workflow** (`workflow_dispatch`; dry-run by default). It holds
+   the single App key, searches `owner:` for `upstream:proposal`, and files each
+   proposal with the same writes `file` performs. The link moves to `pending`
+   and the source label flips to `upstream:pending`, which receivers and the
+   manual poller understand.
 
 The guarantees carry over unchanged: the write allowlist is applied per link,
 filing is idempotent (state + label stop a second pass), and a `sensitive` link
 is never filed by any actor, even centrally. Run with `--dry-run` first; it
 reports the counts it would write and touches nothing.
 
-`upstream sweep` is the remaining cross-repository write, deliberately kept
-narrowed to the configured allowlist and the control repository's App token.
-It would only be replaced by per-target `upstream.proposal.<target>` topics and
-receiver-side local filing if that routing complexity becomes worthwhile.
+The manual `opencode-upstream-sweep.yml` workflow is the remaining
+cross-repository write, deliberately kept narrowed to the configured allowlist
+and the control repository's App token. It would only be replaced by per-target
+`upstream.proposal.<target>` topics and receiver-side local filing if that
+routing complexity becomes worthwhile.
 
 Onboarding a repository for the loop is therefore: install the App on the
 owner, use the `propose` mode, carry the `upstream:proposal` and
-`upstream:pending` labels, add the receiver workflows, and enable the watcher
-through the defaults caller (or add the sparse watcher standalone). See
+`upstream:pending` labels, and add the receiver workflows. A repository that
+needs a poll for a third-party upstream can install the manual fallback
+workflow (`examples/upstream-watch.yml`) or a documented explicit schedule. See
 [`new-repository.md`](new-repository.md).
 
 ### 5. Create labels
@@ -254,9 +259,11 @@ no-op, so the workflow needs no conditional step.
 `poll` only reads open source issues carrying `upstream:pending`. It never
 comments on the upstream issue. Without an App token it reuses `GITHUB_TOKEN`
 (reads public upstream issues, dispatches in this repository) and logs a
-warning; pass `--token-env` to read a different variable. It remains the sparse
+warning; pass `--token-env` to read a different variable. It is the manual
 fallback for third-party upstreams and missed events; transfers are still
-followed by the poller.
+followed by the poller. `upstream-watch.yml` declares no schedule of its own;
+it runs from manual `workflow_dispatch` or an explicit repository-owned
+scheduled caller.
 
 `receive` reads an `upstream.issue.changed` event envelope (the full
 `repository_dispatch` event JSON or the data object), scans local source issues
@@ -293,9 +300,9 @@ Upstream state transitions:
 | Upstream | Source state | Action |
 |---|---|---|
 | open | `pending` | wait |
-| closed, completed (`state_reason=completed`) | `resolved` | receive event or sparse poll: label, comment, dispatch |
-| closed, not planned | `wontfix` | receive event or sparse poll: label; human decides |
-| transferred (301) | `transferred` | poll follows the new repository, keeps watching |
+| closed, completed (`state_reason=completed`) | `resolved` | receive event or manual poll: label, comment, dispatch |
+| closed, not planned | `wontfix` | receive event or manual poll: label; human decides |
+| transferred (301) | `transferred` | manual poll follows the new repository, keeps watching |
 | deleted / issues disabled / archived | `unavailable` | `upstream:needs-human` |
 | reopened after resolved | `pending` | receive event flips back; poll also flips; prior restarts still count against the cap |
 
@@ -321,8 +328,8 @@ finished.
   never edited on the digest body.
 - Receiver commands use only the local `GITHUB_TOKEN`; the publisher token is
   narrowed to the manifest subscribers for its topic and never written to
-  `GITHUB_ENV` or artifacts. The central sweep's App token is the one remaining
-  cross-repository issue credential and is step-scoped.
+  `GITHUB_ENV` or artifacts. The manual `opencode-upstream-sweep.yml` App token
+  is the one remaining cross-repository issue credential and is step-scoped.
 - Upstream issues are filed once and never edited by the poller or receiver.
   Updates happen only when the same source issue reports materially new
   evidence; receivers only write local source comments, labels, and workflow
@@ -336,7 +343,7 @@ finished.
 | `403` when filing | App not installed on the target repo, or `Issues` permission missing. Run `upstream doctor`. |
 | No propose comment | The model did not write `upstream.json` (no findings) or the run failed before the publish step. Check the run artifact. |
 | Receiver not running | Receiver workflow is missing on the subscriber's default branch, the sender guard rejected the publisher, or `OPENCODE_CI_PAUSED` is set. Check `repo-connect doctor --live`. |
-| Watcher does not restart | Source issue lacks `upstream:pending`, the tracking comment was deleted, or `maxRestarts` was reached (`upstream:needs-human`). |
+| Manual poll does not restart | Source issue lacks `upstream:pending`, the tracking comment was deleted, or `maxRestarts` was reached (`upstream:needs-human`). |
 | Labels missing | Run `opencode-ci upstream init`; label creation needs `issues: write` on the source repo. |
 | Duplicate upstream issue | The hidden marker was removed by an edit. Close the duplicate; the next run adopts the surviving issue by `key`. |
 
@@ -356,6 +363,6 @@ gh workflow run opencode-release-publish.yml \
 ```
 
 Both publish deterministic event ids; receiver state transitions and digest
-markers are idempotent, so repeated replays do nothing. The sparse `upstream
-poll` schedule remains the automatic fallback for missed events and
-third-party upstreams.
+markers are idempotent, so repeated replays do nothing. There is no scheduled
+upstream poll; run the manual fallback workflow (`examples/upstream-watch.yml`)
+when a missed event or third-party upstream needs reconciliation.
