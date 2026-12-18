@@ -78,8 +78,8 @@ func RunChecks(ctx context.Context, dir string, checks []string, log *logx.Logge
 	for _, command := range checks {
 		cmd := exec.CommandContext(ctx, "sh", "-c", command)
 		cmd.Dir = dir
-		raw, err := cmd.CombinedOutput()
-		res := CheckResult{Command: command, Passed: err == nil, Output: trimOutput(string(raw))}
+		raw, err := runCombined(cmd)
+		res := CheckResult{Command: command, Passed: err == nil, Output: trimOutput(raw)}
 		out = append(out, res)
 		if log != nil {
 			log.Info("check finished", "command", command, "passed", res.Passed)

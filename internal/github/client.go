@@ -67,6 +67,17 @@ func (u User) IsBot() bool {
 	return u.Type == "Bot" || strings.HasSuffix(u.Login, "[bot]")
 }
 
+// HasLabel reports whether the issue carries the named label
+// (case-insensitively).
+func (i Issue) HasLabel(name string) bool {
+	for _, l := range i.Labels {
+		if strings.EqualFold(l.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
 // IssueRequest is the writable issue shape.
 type IssueRequest struct {
 	Title  string   `json:"title"`

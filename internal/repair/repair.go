@@ -164,7 +164,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 		}
 		c := candidate{issue: issue, latest: latest, attempts: attempts, workflow: workflowFile(issue.Body)}
 		switch {
-		case hasLabel(issue, opts.NeedsHumanLabel):
+		case issue.HasLabel(opts.NeedsHumanLabel):
 			c.skipReason = "needs-human"
 		case skippedWorkflow(c.workflow, opts.SkipWorkflows):
 			c.skipReason = "workflow " + c.workflow + " is skipped"
@@ -290,15 +290,6 @@ func skippedWorkflow(workflow string, skip []string) bool {
 			continue
 		}
 		if strings.EqualFold(workflow, s) || strings.EqualFold(base, path.Base(s)) {
-			return true
-		}
-	}
-	return false
-}
-
-func hasLabel(issue github.Issue, name string) bool {
-	for _, l := range issue.Labels {
-		if strings.EqualFold(l.Name, name) {
 			return true
 		}
 	}

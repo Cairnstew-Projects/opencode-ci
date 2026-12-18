@@ -104,7 +104,7 @@ every-other-day cadence; `docs` runs on `docs-day` (weekly by default).
 
 ## Spread schedules
 
-The six repositories use distinct minute/hour slots so scheduled model work
+The seven repositories use distinct minute/hour slots so scheduled model work
 and watchers do not collide:
 
 | Repo | Daily cron (UTC) | Watch cron (UTC, sparse reconcile) | Sweep cron (UTC) | Docs day | Harden anchor |
@@ -115,9 +115,10 @@ and watchers do not collide:
 | `Cairnstew-Projects/ticker-news-signals` | `49 21 * * *` | `55 21 * * *` | — | Thursday | 2026-12-13 |
 | `Cairnstew-Projects/researcher-python` | `3 23 * * *` | `9 23 * * *` | — | Friday | 2026-12-14 |
 | `Cairnstew-Projects/Cairnstew-Projects.github.io` | `17 22 * * *` | `23 22 * * *` | — | Saturday | 2026-12-15 |
+| `Cairnstew-Projects/paper-handler` | `7 0 * * *` | `13 0 * * *` | — | Sunday | 2026-12-16 |
 
 `opencode-ci` has `enable-implement: false` (no feature/implement runs); the
-other five enable it. Only `opencode-ci` sets `enable-sweep: true` because it
+other six enable it. Only `opencode-ci` sets `enable-sweep: true` because it
 holds the App installation token.
 
 The central `network.yml` fan-out and `upstream-watch.yml` schedule are no

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -217,10 +218,20 @@ func (r *Runner) Execute(ctx context.Context, job Job) (res Result) {
 
 func (r *Runner) openPullRequest(ctx context.Context, job Job, body string) (*github.PullRequest, error) {
 	base := "main"
-	if info, err := r.API.GetRepo(ctx, job.Repo); err == nil && strings.TrimSpace(info.DefaultBranch) != "" {
+	info, err := r.API.GetRepo(ctx, job.Repo)
+	if err != nil {
+		return nil, fmt.Errorf("get repo default branch: %w", err)
+	}
+	if info != nil && strings.TrimSpace(info.DefaultBranch) != "" {
 		base = info.DefaultBranch
 	}
-	if existing, err := r.API.FindOpenPullRequest(ctx, job.Repo, job.Owner, job.Branch, base); err == nil && existing != nil {
+	existing, err := r.API.FindOpenPullRequest(ctx, job.Repo, job.Owner, job.Branch, base)
+	if err != nil {
+		// Guessing "no existing PR" here would create a duplicate on a
+		// transient lookup failure; surface the error instead.
+		return nil, fmt.Errorf("find open pull request: %w", err)
+	}
+	if existing != nil {
 		return existing, nil
 	}
 	return r.API.CreatePullRequest(ctx, job.Repo, github.PullRequestRequest{
@@ -238,10 +249,18 @@ func (r *Runner) remoteBase() string {
 	return "https://github.com"
 }
 
-// guardWorkDir refuses a path that is clearly not a scratch directory.
+// guardWorkDir refuses a path that is clearly not a scratch directory. The
+// caller removes this path recursively, so paths that clean to a root or a
+// parent traversal must be rejected before cleanup.
 func guardWorkDir(dir string) error {
-	dir = strings.TrimSpace(dir)
-	if dir == "" || dir == "/" || dir == "." || dir == ".." {
+	raw := strings.TrimSpace(dir)
+	if raw == "" {
+		return fmt.Errorf("refusing to use %q as a work dir", dir)
+	}
+	clean := filepath.Clean(raw)
+	if clean == "." || clean == ".." || clean == string(filepath.Separator) ||
+		strings.HasPrefix(clean, ".."+string(filepath.Separator)) ||
+		filepath.Dir(clean) == clean {
 		return fmt.Errorf("refusing to use %q as a work dir", dir)
 	}
 	return nil

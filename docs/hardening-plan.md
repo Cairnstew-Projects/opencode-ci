@@ -1,6 +1,6 @@
 # Unattended-operation hardening plan
 
-Status: P0 implementation in progress. Goal: leave the six repositories running
+Status: P0 implementation in progress. Goal: leave the seven repositories running
 for long periods without silent stops, stuck PRs, or unbounded blast radius.
 Each section lists the gap, the hardening, and the acceptance check.
 
@@ -21,7 +21,7 @@ external alert.
 - [ ] External monitor/watchdog on the heartbeat (issue/check) so a broken
   health workflow itself alerts.
 
-**Acceptance:** one scheduled run reports PASS/FAIL for all six repos; a stale
+**Acceptance:** one scheduled run reports PASS/FAIL for all seven repos; a stale
 or disabled workflow, open failure issue, and missing variable each produce a
 red run and an alert issue; optional webhook receives the summary.
 
@@ -73,7 +73,7 @@ personally owned/public with broad grants; tokens are inconsistently scoped;
 caller variables drift across repos.
 
 **Plan**
-- [ ] Create/provision an org-owned App for org repos (all six, including the
+- [ ] Create/provision an org-owned App for org repos (all seven, including the
   site).
 - [x] Request explicit `permission-*` scopes and `repositories:` on every
   `create-github-app-token`; set `OPENCODE_UPSTREAM_REPOS` on every org repo.

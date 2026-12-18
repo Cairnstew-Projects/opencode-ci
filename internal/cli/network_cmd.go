@@ -239,8 +239,7 @@ func (a *app) cmdNetworkCheck(args []string) int {
 		fmt.Fprintln(a.stderr, "opencode-ci network check: no token in GITHUB_TOKEN/OPENCODE_CI_GITHUB_TOKEN")
 		return 1
 	}
-	a.gh.Mask(token)
-	a.log.AddSecret(token)
+	a.registerSecret(token)
 	client := github.NewClient(token)
 	ctx := context.Background()
 
@@ -417,8 +416,7 @@ func (a *app) cmdNetworkRun(args []string) int {
 		fmt.Fprintln(a.stderr, "opencode-ci network run: no token in GITHUB_TOKEN/OPENCODE_CI_GITHUB_TOKEN")
 		return 1
 	}
-	a.gh.Mask(token)
-	a.log.AddSecret(token)
+	a.registerSecret(token)
 
 	nr := &network.Runner{
 		Git:            network.Git{Log: a.log},

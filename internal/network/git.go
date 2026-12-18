@@ -63,8 +63,8 @@ func (g Git) run(ctx context.Context, dir, token string, args ...string) (string
 	cmd := exec.CommandContext(ctx, g.bin(), args...)
 	cmd.Dir = dir
 	cmd.Env = g.env(token)
-	out, err := cmd.CombinedOutput()
-	text := strings.TrimSpace(string(out))
+	out, err := runCombined(cmd)
+	text := strings.TrimSpace(out)
 	if err != nil {
 		// The token never reaches argv, but a failing git can echo the config
 		// value, so the caller's secret list is the second line of defence.

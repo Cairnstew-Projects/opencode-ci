@@ -23,9 +23,9 @@ be detected.
   App token requests `Pull requests: Read` so the stale-PR check is real.
 - Manual run: `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`.
 
-The health report covers the six org repositories managed by the central App
+The health report covers the seven org repositories managed by the central App
 installation (`opencode-ci`, `tickerkit`, `ticker-ml`, `ticker-news-signals`,
-`researcher-python`, `Cairnstew-Projects.github.io`): workflow enabled, last
+`researcher-python`, `Cairnstew-Projects.github.io`, `paper-handler`): workflow enabled, last
 successful scheduled run, caller workflow drift, open
 `ci-failure`/`needs-human` issues, stale `opencode/*` PRs, production
 environment protection, and the weekly canary. The health workflow also runs
@@ -170,7 +170,7 @@ outside this repository.
 ## Branch and environment protection checks
 
 ```bash
-for r in opencode-ci tickerkit ticker-ml ticker-news-signals researcher-python Cairnstew-Projects.github.io; do
+for r in opencode-ci tickerkit ticker-ml ticker-news-signals researcher-python Cairnstew-Projects.github.io paper-handler; do
   echo "== $r =="
   gh api "repos/Cairnstew-Projects/$r/rulesets" \
     --jq '.[] | "\(.name) enforcement=\(.enforcement) target=\(.target)"'
@@ -182,7 +182,7 @@ done
 Expected: every branch ruleset requires a PR, linear history, block force
 push/delete, and the repository's CI checks; each `production` environment has
 a custom branch policy for the default branch (`main`, or `master` for
-`researcher-python`) plus release tags where applicable. `pr-review`
+`researcher-python` and `paper-handler`) plus release tags where applicable. `pr-review`
 environments stay unprotected so PR-event jobs can use the PR credential.
 
 ## Local/CI drift checks

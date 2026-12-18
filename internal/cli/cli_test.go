@@ -278,6 +278,15 @@ func TestConfigCommand(t *testing.T) {
 	}
 }
 
+func TestSanitizeIDRejectsPathComponents(t *testing.T) {
+	for _, in := range []string{".", "..", " ../.. "} {
+		got := sanitizeID(in)
+		if got == "" || got == "." || got == ".." || strings.ContainsAny(got, `/\`) {
+			t.Fatalf("sanitizeID(%q) = %q, want a safe single path component", in, got)
+		}
+	}
+}
+
 func TestReadAllLimited(t *testing.T) {
 	data := strings.Repeat("x", 100)
 	got, err := readAllLimited(strings.NewReader(data), 10)
@@ -373,6 +382,24 @@ func TestFailuresListSkipsItsOwnWorkflow(t *testing.T) {
 	}
 	if !strings.Contains(out, `"found": 0`) {
 		t.Fatalf("the sweep must not report on itself: %s", out)
+	}
+}
+
+func TestUpstreamStatusRegistersToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer srv.Close()
+	t.Setenv("GITHUB_ACTIONS", "true")
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+	t.Setenv("GH_TOKEN", "super-secret-status-token")
+
+	code, out, stderr := runCLI(t, "upstream", "status", "--repo", "o/r", "--issue", "1")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	if !strings.Contains(out, "::add-mask::super-secret-status-token") {
+		t.Fatalf("token was not registered for masking: %s", out)
 	}
 }
 
