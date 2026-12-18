@@ -12,11 +12,11 @@ set -euo pipefail
 manifest="${REPO_CONNECT_MANIFEST:-repo-connect.toml}"
 topic=""
 csv=false
-include_control=true
+include_control=
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --manifest) manifest="${2:?}"; shift 2 ;;
-    --topic) topic="${2:?}"; include_control=false; shift 2 ;;
+    --topic) topic="${2:?}"; shift 2 ;;
     --include-control) include_control=true; shift ;;
     --csv) csv=true; shift ;;
     -h|--help)
@@ -26,6 +26,11 @@ while [ "$#" -gt 0 ]; do
     *) echo "repo-list: unknown argument $1" >&2; exit 2 ;;
   esac
 done
+# Default: the org-wide inventory includes the control repository; a single
+# topic scope (used for publisher tokens) excludes it unless asked for.
+if [ -z "$include_control" ]; then
+  if [ -n "$topic" ]; then include_control=false; else include_control=true; fi
+fi
 
 MANIFEST="$manifest" TOPIC="$topic" INCLUDE_CONTROL="$include_control" \
 EXTRA_REPOS="${EXTRA_REPOS:-}" CSV="$csv" python3 - <<'PY'
@@ -76,7 +81,7 @@ for t in topics:
         continue
     for sub in t.get("subscribers", []):
         add(sub)
-if not wanted and os.environ["INCLUDE_CONTROL"] == "true":
+if os.environ["INCLUDE_CONTROL"] == "true":
     add(f"{org}/opencode-ci")
 for extra in os.environ.get("EXTRA_REPOS", "").replace(",", " ").split():
     add(extra)
