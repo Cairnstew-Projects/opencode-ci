@@ -110,7 +110,7 @@ jobs:
           permission-issues: read
 
       - name: Poll upstream issues
-        uses: Cairnstew-Projects/opencode-ci/upstream@v0.7.2
+        uses: Cairnstew-Projects/opencode-ci/upstream@main
         with:
           mode: poll
           config: ${{ inputs.config }}
