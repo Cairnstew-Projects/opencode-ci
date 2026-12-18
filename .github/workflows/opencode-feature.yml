@@ -1,17 +1,18 @@
 name: opencode feature
 
-# Every UTC day: survey the project, recommend new features, and
-# implement the single best small candidate. The result is a reviewable pull
-# request; nothing merges automatically.
+# Survey the project, recommend new features, and implement the single best
+# small candidate. The result is a reviewable pull request; nothing merges
+# automatically. The caller owns any schedule and passes `mode: apply`
+# explicitly; manual dispatches default to `plan`.
 #
-# Cadence: a daily cron (22:17 UTC); the usage gate below still applies.
+# The usage gate below still applies.
 #
 # Auth: OIDC via the `production` environment credential
 # (client id sk_f59bb5b6-8a53-4604-86f1-79016403ee75).
 #
 # Safety:
 #   * usage gate before any paid step;
-#   * `plan` by default on manual dispatch, `apply` on the schedule;
+#   * `plan` by default, `apply` only when explicitly requested by the caller;
 #   * `.github/`, `.opencode-ci.json`, and `prompts/` are restored;
 #   * ruff + offline pytest run before a PR is opened;
 #   * the PR is opened with a token that has `contents: write` (PAT, else App
@@ -95,7 +96,7 @@ jobs:
       actions: write
       id-token: write
     env:
-      FEATURE_MODE: ${{ github.event_name == 'schedule' && 'apply' || inputs.mode }}
+      FEATURE_MODE: ${{ inputs.mode || 'plan' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

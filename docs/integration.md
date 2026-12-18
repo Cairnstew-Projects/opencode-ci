@@ -9,7 +9,7 @@ your problem.
 | **A. Gate only** | You already run an agent some other way and only want the budget check. | One action step. |
 | **B. Action directly** | You need a diff, custom context, a PR comment, or a commit. | The action plus ordinary workflow steps around it. |
 | **C. Reusable workflow** | You want the least YAML and no extra steps. | One `uses:` job. |
-| **C+. Default builtins** | You want every opencode-ci builtin and watcher, customised through inputs. | One `uses:` call to `opencode-defaults.yml` in `opencode-ci.yml`. See [`defaults.md`](defaults.md). |
+| **C+. Default builtins** | You want every opencode-ci builtin and watcher, customised through inputs. | One `uses:` call to `opencode-defaults.yml` in `opencode-ci.yml` (add explicit `opencode-scheduled.yml` if scheduled work is wanted). See [`defaults.md`](defaults.md). |
 
 > **Scope:** the gate reads the **OpenCode Go** usage endpoint
 > (`https://opencode.ai/zen/go/v1/usage`). It protects an OpenCode Go
@@ -245,8 +245,9 @@ on the source issue.
   subscriber copies `examples/upstream-receive.yml` (calling `opencode-ci
   upstream receive`) to handle closes/reopens locally. `examples/release-digest.yml`
   appends `repo.released` updates to the local digest. The reusable
-  `examples/upstream-watch.yml` sparse poll remains as the third-party/missed
-  event fallback. Plus `examples/upstream-setup.yml` for labels and diagnostics.
+  `examples/upstream-watch.yml` manual poll remains the third-party/missed
+  event fallback (no schedule). Plus `examples/upstream-setup.yml` for labels
+  and diagnostics.
 - Commands: `opencode-ci upstream file|poll|receive|digest receive|status|init|doctor`.
 
 Cross-repository writes require `Issues: Read and write` on the App installation
@@ -285,10 +286,13 @@ See [`action.yml`](../action.yml). The most useful ones:
 ## 4. Reusable workflow (least YAML)
 
 For the complete built-in set — issue triage/fix, PR review, implement, harden,
-docs, failure sweep, watchers, gate — call
-`Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@<tag>` once. It is
-what every repository in this setup uses; see [`defaults.md`](defaults.md) and
-[`examples/repo-defaults.yml`](../examples/repo-defaults.yml).
+docs, explicit failures/ci-review, gate — call
+`Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@<tag>`
+once from an event caller. Scheduled productive work, if wanted, is a separate
+explicit repository-owned workflow with a visible `on.schedule` calling the
+router with fixed `task: daily` and `mode: apply`; see
+[`defaults.md`](defaults.md), [`examples/repo-defaults.yml`](../examples/repo-defaults.yml),
+and [`examples/repo-scheduled.yml`](../examples/repo-scheduled.yml).
 
 Use the single-purpose `opencode.yml` reusable below when you do **not** need
 extra steps (no diff generation, no comment) and only want one ad-hoc run.
@@ -535,10 +539,11 @@ from the response artifact and runs the project's checkers.
     context: ${{ steps.harden.outputs.response_file }}
 ```
 
-The default builtins workflow runs `harden` on an anchored every-other-day
-schedule and passes its response to `verify`, opening a PR for review; manual
-dispatch still defaults to `plan`. See
-[`examples/harden-project.yml`](../examples/harden-project.yml) and
+The explicit scheduled caller runs `harden` (`mode: apply`) on an anchored
+every-other-day cadence and passes its response to `verify`, opening a PR for
+review; manual dispatch still defaults to `plan`. See
+[`examples/repo-scheduled.yml`](../examples/repo-scheduled.yml),
+[`examples/harden-project.yml`](../examples/harden-project.yml), and
 [`harden.md`](harden.md).
 
 To customise, commit `prompts/<name>.md` in the target project and set

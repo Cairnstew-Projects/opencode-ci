@@ -1,12 +1,13 @@
-# Watch upstream issues filed by `issue-fix` and restart the source issue when
-# one resolves. There is no webhook: this is a scheduled poll over open issues
-# carrying the `upstream:pending` label.
+# Manual fallback poller for upstream issues filed by `issue-fix`.
+# Event-driven receiver workflows (`examples/upstream-receive.yml`) are the
+# primary path; run this workflow manually when a third-party upstream needs
+# checking or an event was missed. No schedule is attached by default.
 #
-# The watcher itself lives in the reusable workflow, so this file is the whole
-# configuration. It also encodes the duplicate protection: a concurrency group
-# that cancels an in-flight poll, a guard that ignores issue-driven events (so
-# the comments and labels the poll writes cannot re-trigger it), and a poller
-# that persists its attempt counter before dispatching.
+# The watcher itself lives in the reusable workflow. It encodes duplicate
+# protection: a concurrency group that cancels an in-flight poll, a guard that
+# only accepts manual dispatches (so the comments and labels the poll writes
+# cannot re-trigger it), and a poller that persists its attempt counter before
+# dispatching.
 #
 # Credentials:
 # - none required: reads public upstream issues and dispatches this repository's
@@ -17,9 +18,6 @@
 name: opencode upstream watch
 
 on:
-  schedule:
-    # GitHub may delay scheduled runs; 30 minutes keeps API traffic low.
-    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -29,7 +27,7 @@ permissions:
 
 jobs:
   watch:
-    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@v0.7.2
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@main
     secrets: inherit
     # with:
     #   config: .opencode-ci.json

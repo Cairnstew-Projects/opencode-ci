@@ -1,8 +1,9 @@
 # CI failure sweep
 
-Scheduled automation goes red quietly. A nightly job can fail for a week before
-anyone reads the Actions tab, and a workflow that fails only on `schedule` is
-easy to miss entirely.
+Explicitly scheduled automation goes red quietly. A nightly job can fail for a
+week before anyone reads the Actions tab, and a workflow that fails only on
+`schedule` is easy to miss entirely. `failures` is therefore an explicit opt-in
+workflow, never a hidden part of the defaults daily route.
 
 `opencode-ci failures` turns the last window of failed Actions runs into a
 deterministic digest and, optionally, into deduplicated issues. It separates
@@ -46,10 +47,10 @@ and grouping by head branch would file one issue per branch. Add
 ## Window
 
 `--since` is a rolling duration (default `24h`, configurable as
-`failures.since`). A daily schedule with a 24h window overlaps the previous
-pass by minutes or hours. That is intentional: the sweep is idempotent because
-it records the newest run id in each issue, so an overlapping pass skips a
-group it has already reported.
+`failures.since`). An explicit daily schedule with a 24h window overlaps the
+previous pass by minutes or hours. That is intentional: the sweep is
+idempotent because it records the newest run id in each issue, so an
+overlapping pass skips a group it has already reported.
 
 The run listing is capped by `failures.maxRuns` (default 300, maximum 2000)
 per failure conclusion. When the cap is hit, the digest says so and **nothing is
@@ -99,8 +100,9 @@ and spin. Every guard below exists because of that:
   (`OPENCODE_FAILURE_REPAIR=true`) and bounded: one dispatch per repository per
   day, one per latest failed run id, a `needs-human` escalation at the attempt
   cap, and automation workflows (`opencode-failures.yml`, `opencode-ci.yml`,
-  `opencode-health.yml`) are always skipped. Its attempt markers are bot-only, so a human comment
-  cannot suppress or forge a repair.
+  `opencode-health.yml`, `opencode-janitor.yml`, `opencode-scheduled.yml`,
+  `opencode-upstream-sweep.yml`) are always skipped. Its attempt markers are
+  bot-only, so a human comment cannot suppress or forge a repair.
 - **The sweep always ignores its own workflow.** `failures.Collect` excludes the
   workflow named by `GITHUB_WORKFLOW_REF`/`GITHUB_WORKFLOW` in addition to
   `failures.excludeWorkflows`. A broken sweep stays a red Actions run; it does
@@ -167,7 +169,7 @@ before a commit.
 | Daily cap | At most one dispatch per repository per UTC day. |
 | Run dedupe | Each failed run id is attempted at most once per issue. |
 | Attempt cap | After `--max-attempts` (default 2) on a new failed run, add `needs-human` and stop. |
-| Skip list | `needs-human` issues and `opencode-failures.yml`/`opencode-ci.yml`/`opencode-health.yml` are never dispatched. |
+| Skip list | `needs-human` issues and `opencode-{failures,ci,health,janitor,scheduled,upstream-sweep}.yml` are never dispatched. |
 | Markers | Attempts are recorded only from bot comments (`<!-- opencode-ci:repair ... -->`). |
 
 ## Configuration
@@ -204,10 +206,15 @@ before a commit.
 | `excludeWorkflows` | `[]` | Names, paths, or basenames to ignore. |
 | `closeResolved` | `true` | Close an issue when its workflow passes again. |
 
-## Wiring a schedule
+## Wiring an explicit schedule
 
-[`examples/ci-failures.yml`](../examples/ci-failures.yml) is the complete
-workflow. The important parts:
+There is no hidden daily failure route in `opencode-defaults.yml`. A repository
+chooses its own trigger: an explicit purpose-named scheduled workflow (allowed
+in the runbook explicit-schedule allowlist), manual `workflow_dispatch`, or a
+loop-safe `workflow_run` handler that excludes the sweep itself and caps its
+own restarts. [`examples/ci-failures.yml`](../examples/ci-failures.yml) is the
+complete explicit-schedule example; it can also be dispatched manually. The
+important parts:
 
 ```yaml
 permissions:
@@ -235,9 +242,10 @@ permissions:
     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-`workflow_dispatch` defaults to `dry_run: true`; the schedule files issues. The
-optional triage step runs the [`ci-review`](../internal/prompt/builtin/ci-review.md)
-prompt over the digest, gated first so a tight budget turns it into a no-op.
+`workflow_dispatch` defaults to `dry_run: true`; the explicit schedule runs
+with `dry_run: false` and files issues. The optional triage step runs the
+[`ci-review`](../internal/prompt/builtin/ci-review.md) prompt over the digest,
+gated first so a tight budget turns it into a no-op.
 
 ## Outputs and exit codes
 

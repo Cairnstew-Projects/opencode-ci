@@ -1,0 +1,63 @@
+name: opencode scheduled
+
+# Explicit daily schedule for this repository's productive model work
+# (harden/verify and weekly docs; implement is disabled in opencode-ci).
+# The time-based cadence is visible in this file and deliberately calls the
+# defaults router with fixed explicit task/mode inputs. See docs/runbook.md
+# for the explicit-schedule allowlist.
+
+on:
+  schedule:
+    - cron: "11 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+  id-token: write
+
+concurrency:
+  group: opencode-scheduled
+  cancel-in-progress: false
+
+jobs:
+  opencode:
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
+    secrets: inherit
+    with:
+      task: daily
+      mode: apply
+      enable-implement: false
+      implement-template: "implement"
+      oidc-client-id: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"
+      pr-oidc-client-id: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"
+      pr-environment: "pr-review"
+      setup-python: ""
+      setup-uv: false
+      setup: ""
+      checks: |
+        go build ./...
+        go vet ./...
+        go test ./...
+      add-paths: |
+        cmd
+        internal
+        docs
+        examples
+        schema
+        action.yml
+        flake.nix
+        flake.lock
+        go.mod
+        justfile
+        README.md
+        AGENTS.md
+        .gitignore
+      context: |
+        README.md
+        AGENTS.md
+      harden-anchor: "2026-12-11"
+      docs-cadence: weekly
+      docs-day: Monday

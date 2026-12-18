@@ -1,0 +1,60 @@
+name: opencode upstream sweep
+
+# Explicit manual maintenance workflow for filing upstream proposals recorded
+# by propose-mode consumers. It is not scheduled; run it with workflow_dispatch
+# (dry-run by default) when proposals need central filing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report proposals without filing them."
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: opencode-upstream-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    if: vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Resolve repository scope from repo-connect.toml
+        id: scope
+        run: echo "repos=$(bash scripts/repo-list.sh --csv)" >> "$GITHUB_OUTPUT"
+
+      - name: Mint App token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repos }}
+          permission-issues: write
+
+      - name: Sweep proposals
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: upstream
+          extra-args: sweep --owner ${{ github.repository_owner }} --json ${{ inputs.dry_run && '--dry-run' || '' }}
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}

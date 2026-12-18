@@ -1,11 +1,11 @@
 name: opencode harden
 
-# Scheduled hardening + modularization run.
+# Hardening + modularization run.
 #
-# Cadence: GitHub cron cannot express "every 2 days" (`*/2` on day-of-month
-# resets at month boundaries), so a daily cron plus an anchored parity check
-# runs exactly every other UTC day. The anchor is 2026-12-11, the day this
-# workflow landed, so the first scheduled run is today.
+# Cadence: the caller owns the explicit schedule and passes `mode: apply`.
+# A schedule-driven call still runs the anchored every-other-day parity check
+# below; GitHub cron cannot express "every 2 days" (`*/2` on day-of-month
+# resets at month boundaries). The anchor is 2026-12-11.
 #
 # Auth: OIDC via the `production` environment credential
 # (client id sk_f59bb5b6-8a53-4604-86f1-79016403ee75). The job declares
@@ -13,7 +13,8 @@ name: opencode harden
 #
 # Safety envelope:
 #   * the usage gate runs before any paid step;
-#   * `harden` runs in `apply` mode, `verify` in `fix` mode;
+#   * `harden` runs in the explicitly requested mode (the scheduled caller
+#     passes `apply`), `verify` in `fix` mode;
 #   * `.github/` and `.opencode-ci.json` are restored, never shipped;
 #   * the repo's own checks run before a PR is opened;
 #   * the PR is opened for review; nothing merges automatically.
@@ -136,7 +137,7 @@ jobs:
       actions: write
       id-token: write
     env:
-      HARDEN_MODE: ${{ github.event_name == 'schedule' && 'apply' || inputs.mode }}
+      HARDEN_MODE: ${{ inputs.mode || 'plan' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

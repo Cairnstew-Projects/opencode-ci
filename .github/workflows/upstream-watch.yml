@@ -1,32 +1,23 @@
 name: opencode upstream watch (reusable)
 
-# Watch upstream issues filed by an `issue-fix` run and restart the source issue
-# when one resolves. There is no webhook: this is a poll over open issues that
-# carry the `upstream:pending` label.
+# Manual fallback poller for upstream issues filed by an `issue-fix` run.
+# Event-driven `upstream receive` is the primary path for owner-controlled
+# upstream issues; use this poller by explicit workflow_dispatch when a
+# third-party upstream needs checking or an event was missed.
 #
-# This repository runs it on a schedule for its own issues. Other repositories
-# call it (the caller supplies the schedule):
-#
-#   name: opencode upstream watch
-#   on:
-#     schedule: [{cron: "*/30 * * * *"}]
-#     workflow_dispatch:
-#   permissions: {contents: read, issues: write, actions: write}
-#   jobs:
-#     watch:
-#       uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@v0.7.2
-#       secrets: inherit
+# A repository that wants a scheduled fallback must own that schedule in a
+# separately named workflow file (an explicit allowlisted exception); this
+# reusable workflow no longer accepts or infers a hidden schedule.
 #
 # Credentials are optional. Without an App installation the poller reads public
 # upstream issues and dispatches this repository's restart workflow with
 # `GITHUB_TOKEN`; install the App to read private upstream issues or file them.
 #
 # Duplicate protection, in three layers:
-#   * `concurrency` cancels an in-flight poll before starting the next one, so
-#     two overlapping schedules cannot both dispatch a restart;
-#   * the job refuses every event except `schedule` and a manual dispatch that
-#     is not itself a restart, so the comments and labels this workflow writes
-#     can never re-trigger it (an `issues:` trigger in a caller is ignored);
+#   * `concurrency` cancels an in-flight poll before starting the next one;
+#   * the job refuses every event except a manual dispatch that is not itself a
+#     restart, so the comments and labels this workflow writes can never
+#     re-trigger it (an `issues:` trigger in a caller is ignored);
 #   * the poller persists the attempt counter before dispatching and skips any
 #     link that is no longer pending, so a re-run is idempotent.
 
@@ -87,14 +78,14 @@ concurrency:
 jobs:
   watch:
     name: poll upstream issues
-    # Scheduled or manual only. `!github.event.inputs.upstream` is true for both
-    # an absent input and an empty one, and false for a restarted run, which is
-    # the only input shape that carries it.
+    # Manual dispatch only. `!github.event.inputs.upstream` is true for an
+    # absent or empty input and false for a restarted run, which is the only
+    # input shape that carries it.
     if: |
       vars.OPENCODE_CI_PAUSED != 'true' &&
       vars.OPENCODE_CI_PAUSED != '1' &&
-      (github.event_name == 'schedule' ||
-       (github.event_name == 'workflow_dispatch' && !github.event.inputs.upstream))
+      github.event_name == 'workflow_dispatch' &&
+      !github.event.inputs.upstream
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -39,10 +39,17 @@ var (
 
 // DefaultSkipWorkflows lists the automation workflows a repair must never
 // dispatch for: a fixer editing the automation that triggers it can disable
-// its own guard or loop. The health workflow is self-referential (it alerts
-// on failure-sweep issues), so it is included too.
+// its own guard or loop. The health/janitor/scheduled maintenance workflows
+// are self-referential or timer-driven, so they are included too.
 func DefaultSkipWorkflows() []string {
-	return []string{"opencode-failures.yml", "opencode-ci.yml", "opencode-health.yml"}
+	return []string{
+		"opencode-failures.yml",
+		"opencode-ci.yml",
+		"opencode-health.yml",
+		"opencode-janitor.yml",
+		"opencode-scheduled.yml",
+		"opencode-upstream-sweep.yml",
+	}
 }
 
 // Store is the slice of the GitHub API the dispatcher needs.

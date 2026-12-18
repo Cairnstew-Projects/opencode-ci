@@ -1,5 +1,7 @@
-# Example one-call caller. Copy to .github/workflows/opencode-ci.yml and
-# replace the cron slots, OIDC ids, setup/checks, and enable flags.
+# Example event and explicit-dispatch caller. Copy to
+# .github/workflows/opencode-ci.yml and replace the OIDC ids, setup/checks,
+# and enable flags. Scheduled model work lives in a separate explicit workflow
+# (see examples/repo-scheduled.yml); this caller carries no cron routing.
 name: opencode ci
 
 on:
@@ -9,9 +11,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  schedule:
-    - cron: "23 19 * * *"
-    - cron: "29 19 * * *"
   workflow_dispatch:
     inputs:
       task:
@@ -29,8 +28,6 @@ on:
             failures,
             ci-review,
             fix-ci,
-            upstream-watch,
-            upstream-sweep,
             gate,
           ]
         default: gate
@@ -80,10 +77,7 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
     secrets: inherit
     with:
-      daily-cron: "23 19 * * *"
-      watch-cron: "29 19 * * *"
       enable-implement: true
-      enable-sweep: false
       enable-gate-on-push: true
       implement-template: feature
       oidc-client-id: sk_replace_me

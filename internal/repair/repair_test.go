@@ -135,6 +135,9 @@ func TestRunSkipsAutomationWorkflows(t *testing.T) {
 		".github/workflows/opencode-failures.yml",
 		".github/workflows/opencode-ci.yml",
 		".github/workflows/opencode-health.yml",
+		".github/workflows/opencode-janitor.yml",
+		".github/workflows/opencode-scheduled.yml",
+		".github/workflows/opencode-upstream-sweep.yml",
 	} {
 		store := newFakeStore(issue(9, wf, 100, "ci-failure"))
 		res, err := Run(context.Background(), Options{Repo: "o/r", Now: testNow, Store: store})

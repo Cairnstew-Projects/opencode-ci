@@ -296,16 +296,18 @@ The project treats prompts as code:
   per failing workflow, escalates after a comment cap, and closes on recovery.
   It never dispatches a workflow, so it cannot feed itself. See
   [`docs/failures.md`](docs/failures.md).
-- **Default builtins setup**: a repository enables every builtin and watcher
-  with one `uses:` call to `opencode-defaults.yml`, declares its events and
-  spread cron slots, and overrides a single action through inputs or a local
-  prompt. See [`docs/defaults.md`](docs/defaults.md).
+- **Default builtins setup**: a repository enables every builtin with one
+  `uses:` call to `opencode-defaults.yml` for GitHub events and explicit
+  dispatches. Scheduled model work, when wanted, is a separate purpose-named
+  workflow with a visible `on.schedule` and fixed `task: daily` / `mode: apply`;
+  no cron strings are routed through the reusable workflow. See
+  [`docs/defaults.md`](docs/defaults.md).
 - **Scaffold a new one** with `opencode-ci prompt new <name>`; it writes a
   lint-clean skeleton. See [`docs/prompts.md`](docs/prompts.md).
 - **A hardening runner**: `harden` surveys a project, hardens and modularizes
   it in verified phases, and hands off to `verify`, which runs the project's own
-  checkers. Manual dispatch defaults to plan; the defaults workflow runs the
-  pair on its anchored every-other-day schedule. See
+  checkers. Manual dispatch defaults to plan; an explicit scheduled caller
+  runs the pair on its anchored every-other-day cadence with `mode: apply`. See
   [`docs/harden.md`](docs/harden.md).
 - **A CI preamble** that forbids questions, unrelated edits and gratuitous
   refactors, and requires verification commands.

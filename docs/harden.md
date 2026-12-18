@@ -1,10 +1,11 @@
 # Project hardening runner
 
-`harden` and `verify` are built-in templates for a two-stage project run. The
-one-call defaults workflow runs `harden` on its anchored every-other-day
-schedule and chains `verify` automatically, opening a pull request for review.
-You can also start a run with `workflow_dispatch` (manual defaults to `plan`),
-review the artifacts, and decide what to keep.
+`harden` and `verify` are built-in templates for a two-stage project run. An
+explicit scheduled caller (for example `examples/repo-scheduled.yml`) runs
+`harden` with `mode: apply` on its anchored every-other-day check and chains
+`verify` automatically, opening a pull request for review. You can also start a
+run with `workflow_dispatch` (manual defaults to `plan`), review the artifacts,
+and decide what to keep.
 
 ## Why two stages
 
@@ -36,12 +37,13 @@ Other variables: `scope` (focus area; blank means the whole project).
 The prompts are written to be safe to run unattended, but the workflow still
 owns the blast radius:
 
-- **Schedule is opt-in and anchored.** The defaults workflow routes harden on
-  the daily cron only on the anchored every-other-day cadence
-  (`harden-anchor`); `enable-harden: false` removes it. Manual dispatch defaults
-  to `plan`.
-- **Plan by default.** No edits and no pull request until `apply` is chosen; a
-  scheduled run selects `apply`.
+- **Schedule is explicit opt-in and anchored.** A repository-owned scheduled
+  workflow calls the defaults router with `task: daily` only on the anchored
+  every-other-day cadence (`harden-anchor`); `enable-harden: false` removes it.
+  The defaults router never accepts cron strings or infers `apply` from a
+  schedule event. Manual dispatch defaults to `plan`.
+- **Plan by default.** No edits and no pull request until `apply` is chosen;
+  the explicit scheduled caller passes `mode: apply` itself.
 - **One branch, one PR.** `apply` opens a pull request for review; nothing
   merges automatically. In the defaults flow the PR is then dispatched to
   `pr-review` through `opencode-ci.yml`.

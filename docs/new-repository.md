@@ -10,11 +10,12 @@ Copy this into the onboarding PR description and tick it off.
 ```markdown
 - [ ] App installation covers the repository (run the canary or `repo-connect doctor --live`)
 - [ ] `.github/workflows/opencode-ci.yml` added from `examples/repo-defaults.yml`
-- [ ] Daily/watch crons (and docs day) set to a slot spread from the other repos
+- [ ] If scheduled model work is wanted, purpose-named `.github/workflows/opencode-scheduled.yml` added from `examples/repo-scheduled.yml` (no crons in the event caller)
 - [ ] OIDC client ids, `setup`, `checks`, `add-paths`, and `enable-*` flags set
 - [ ] Target has a CI workflow on `pull_request` so generated PRs get checks
 - [ ] Subscriber added to `repo-connect.toml` for `upstream.issue.changed` / `repo.released`
 - [ ] Receiver workflows committed from `examples/upstream-receive.yml` and `examples/release-digest.yml`
+- [ ] If a periodic failure sweep is wanted, copied explicitly from `examples/ci-failures.yml` (it is not in the defaults daily route)
 - [ ] No per-action workflow, secret, or variable was copied into the target
 - [ ] Upstream labels exist (`opencode-ci upstream init --repo owner/name`)
 - [ ] Upstream mode left at `propose`; filing happens centrally
@@ -34,9 +35,10 @@ write`, `Pull requests: Read and write`, `Issues: Read and write`, `Metadata:
 Read`. Publisher workflows need `Contents: write` on subscribers to call
 `repository_dispatch`; subscriber receivers write their own labels, comments
 and local dispatches with the local `GITHUB_TOKEN`. `Issues: write` is needed
-only by the control repository's central `upstream sweep` (the documented
-cross-repo exception) and direct `mode=file` filing. Every mint names explicit
-`permission-*` scopes and `repositories:`.
+only by the control repository's manual `opencode-upstream-sweep.yml`
+maintenance workflow (the documented cross-repo exception) and direct
+`mode=file` filing. Every mint names explicit `permission-*` scopes and
+`repositories:`.
 
 ### Manifest entry
 
@@ -55,7 +57,8 @@ subscribers = [..., "Cairnstew-Projects/your-repo"]
 The manifest is the pub/sub subscriber scope, not the full org inventory:
 `scripts/repo-list.sh` adds the control repository (`opencode-ci`) and any
 `EXTRA_REPOS` explicitly for health, janitor and sweep. Validate the manifest
-with `repo-connect validate --manifest repo-connect.toml`.
+with `repo-connect validate --manifest repo-connect.toml`. Non-subscriber org
+repositories can be added explicitly through `EXTRA_REPOS`.
 
 ### Receiver workflows
 
@@ -70,16 +73,24 @@ to the publisher App/bot; when unset the receiver requires a bot sender.
 ## 2. Defaults caller
 
 Copy [`examples/repo-defaults.yml`](../examples/repo-defaults.yml) to
-`.github/workflows/opencode-ci.yml`, set the repository's cron slots (daily and
-watcher; `sweep-cron` only in the control repository), OIDC client ids,
-`setup`/`checks`, and enable flags. That single `uses:` call applies issue
-triage/fix, PR review, implement/feature, harden/verify, docs, the failure
-sweep + `ci-review`, and the sparse upstream watcher. See
-[`defaults.md`](defaults.md) for every input and the spread-schedule table.
+`.github/workflows/opencode-ci.yml`, set OIDC client ids, `setup`/`checks`,
+and enable flags. That event caller applies issue triage/fix, PR review, push
+gate, and explicit `workflow_dispatch` tasks. It has no cron inputs or
+`on.schedule`; `opencode-defaults.yml` never matches `github.event.schedule`.
+
+If the repository wants scheduled model work, also copy
+[`examples/repo-scheduled.yml`](../examples/repo-scheduled.yml) to
+`.github/workflows/opencode-scheduled.yml`, pick a slot spread from the other
+repositories, and keep the fixed explicit `task: daily` / `mode: apply` inputs.
+See [`defaults.md`](defaults.md) for every input. A failure sweep is an explicit
+opt-in (for example from `examples/ci-failures.yml`) rather than part of the
+daily route.
 
 Do not copy the per-action workflows into the repository. Override a template
 with `*-template` or `prompts/<name>.md`, or disable one `enable-*` flag and add
-a local workflow for just that action.
+a local workflow for just that action. Scheduled workflows that remain are
+repository-owned, purpose-named files with a visible `on.schedule` and an entry
+in the [`runbook`](runbook.md) explicit-schedule allowlist.
 
 ### Toolchain and checks
 
@@ -99,20 +110,22 @@ a cross-repository credential.
 1. `.opencode-ci.json` keeps `"upstream": {"enabled": true, "mode": "propose"}`.
    `propose` is deliberate: the consumer records the finding and labels its
    source issue `upstream:proposal`.
-2. The `upstream sweep` job in the control repository's `opencode-defaults.yml` (every 30 min) turns those
-   proposals into filed upstream issues, using the single App key, and relabels
-   the source issue `upstream:pending`.
+2. The control repository's manual `opencode-upstream-sweep.yml` maintenance
+   workflow turns those proposals into filed upstream issues, using the single
+   App key, and relabels the source issue `upstream:pending`. It is not
+   scheduled; run it with `workflow_dispatch` (dry-run by default).
 3. When owned upstream issues close/reopen, the upstream repository's
    `opencode-upstream-publish.yml` publishes `upstream.issue.changed` over
    repo-connect; the consumer's `upstream-receive.yml` calls `upstream receive`
    locally, updates its tracking comment/labels, and dispatches `opencode-ci.yml`
    with `task=issue-fix` and `upstream=<state>` when a link resolves.
-4. The sparse `upstream-watch.yml` poll remains as a fallback for third-party
-   upstreams and missed events.
+4. `upstream-watch.yml` remains a manual fallback poll for third-party
+   upstreams and missed events. Event-driven receivers are the primary path; no
+   schedule is attached by default.
 
-`upstream sweep` is the only remaining cross-repository issue write; it would
-only be replaced by per-target proposal topics and receiver-side local filing if
-that routing complexity is justified.
+The manual `opencode-upstream-sweep.yml` workflow is the only remaining
+cross-repository issue write; it would only be replaced by per-target proposal
+topics and receiver-side local filing if that routing complexity is justified.
 
 ## 4. Verify
 
@@ -140,6 +153,8 @@ target's CI running on it.
 ## Offboarding
 
 Remove the repository from `repo-connect.toml` subscriber lists, delete its
-receiver workflows (`upstream-receive.yml`, `release-digest.yml`) and
-`.github/workflows/opencode-ci.yml`, and close any open `opencode/*` pull
-requests/branches. It no longer needs tokens or variables.
+receiver workflows (`upstream-receive.yml`, `release-digest.yml`),
+`.github/workflows/opencode-ci.yml`, and any explicit
+`.github/workflows/opencode-scheduled.yml` (plus opted-in failures/other
+scheduled workflows), and close any open `opencode/*` pull requests/branches.
+It no longer needs tokens or variables.
