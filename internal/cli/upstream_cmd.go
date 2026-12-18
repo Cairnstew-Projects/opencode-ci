@@ -17,7 +17,7 @@ const (
 
 func (a *app) cmdUpstream(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprint(a.stderr, "opencode-ci upstream: want file|init|status|poll|notify|backfill|broadcast|sweep|doctor\n")
+		fmt.Fprint(a.stderr, "opencode-ci upstream: want file|init|status|poll|receive|digest|sweep|doctor\n")
 		return 2
 	}
 	switch args[0] {
@@ -29,12 +29,14 @@ func (a *app) cmdUpstream(args []string) int {
 		return a.cmdUpstreamStatus(args[1:])
 	case "poll":
 		return a.cmdUpstreamPoll(args[1:])
-	case "notify":
-		return a.cmdUpstreamNotify(args[1:])
-	case "backfill":
-		return a.cmdUpstreamBackfill(args[1:])
-	case "broadcast":
-		return a.cmdUpstreamBroadcast(args[1:])
+	case "receive":
+		return a.cmdUpstreamReceive(args[1:])
+	case "digest":
+		if len(args) < 2 || args[1] != "receive" {
+			fmt.Fprintln(a.stderr, "opencode-ci upstream digest: want receive")
+			return 2
+		}
+		return a.cmdUpstreamDigestReceive(args[2:])
 	case "doctor":
 		return a.cmdUpstreamDoctor(args[1:])
 	case "sweep":
@@ -45,9 +47,8 @@ func (a *app) cmdUpstream(args []string) int {
   opencode-ci upstream init   [--repo OWNER/NAME]
   opencode-ci upstream status --issue N [--json]
   opencode-ci upstream poll   [--dry-run] [--json]
-  opencode-ci upstream notify [--repo OWNER/NAME] [--issue N] [--dry-run] [--json]
-  opencode-ci upstream backfill [--owner O] [--repo OWNER/NAME]... [--dry-run] [--json]
-  opencode-ci upstream broadcast [--repo OWNER/NAME] [--tag TAG] [--sha SHA] [--dry-run] [--json]
+  opencode-ci upstream receive [--event PATH] [--repo OWNER/NAME] [--dry-run] [--json]
+  opencode-ci upstream digest receive [--event PATH] [--repo OWNER/NAME] [--dry-run] [--json]
   opencode-ci upstream sweep  [--owner O] [--repo OWNER/NAME]... [--dry-run] [--json]
   opencode-ci upstream doctor [--json]
 `)

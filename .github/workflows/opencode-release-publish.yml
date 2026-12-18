@@ -1,0 +1,124 @@
+name: opencode release publish
+
+# Publish a release digest event to subscribers over repo-connect. The
+# workflow_dispatch inputs replay a missed release without waiting for GitHub's
+# event delivery; receivers stay idempotent on the deterministic event id.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish."
+        required: true
+        type: string
+      sha:
+        description: "Optional commit SHA (alternative dedupe key)."
+        type: string
+        default: ""
+      url:
+        description: "Release URL (default: the repository release URL)."
+        type: string
+        default: ""
+      title:
+        description: "Release title."
+        type: string
+        default: ""
+      summary:
+        description: "Short release summary."
+        type: string
+        default: ""
+      dry_run:
+        description: "Print the publish plan without dispatching."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-release-publish-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: |
+      vars.OPENCODE_CI_PAUSED != 'true' &&
+      vars.OPENCODE_CI_PAUSED != '1' &&
+      (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build event payload
+        id: build
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TAG_INPUT: ${{ inputs.tag }}
+          SHA_INPUT: ${{ inputs.sha }}
+          URL_INPUT: ${{ inputs.url }}
+          TITLE_INPUT: ${{ inputs.title }}
+          SUMMARY_INPUT: ${{ inputs.summary }}
+        run: |
+          set -euo pipefail
+          payload="$RUNNER_TEMP/release-payload.json"
+          if [ "$EVENT_NAME" = "release" ]; then
+            tag="$(jq -r '.release.tag_name // ""' "$GITHUB_EVENT_PATH")"
+            sha="$(jq -r '.release.target_commitish // ""' "$GITHUB_EVENT_PATH")"
+            url="$(jq -r '.release.html_url // ""' "$GITHUB_EVENT_PATH")"
+            title="$(jq -r '.release.name // ""' "$GITHUB_EVENT_PATH")"
+            summary="$(jq -r '(.release.body // "")[0:2000]' "$GITHUB_EVENT_PATH")"
+            title="${title:-$tag}"
+          else
+            tag="$TAG_INPUT"
+            sha="$SHA_INPUT"
+            url="${URL_INPUT:-https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}}"
+            title="${TITLE_INPUT:-$tag}"
+            summary="$(printf '%s' "$SUMMARY_INPUT" | jq -Rrs '.[0:2000]')"
+          fi
+          [ -n "$tag" ] || { echo "::error::release tag is required"; exit 1; }
+          jq -n --arg tag "$tag" --arg sha "$sha" --arg url "$url" --arg title "$title" --arg summary "$summary" \
+            '{tag:$tag, sha:$sha, url:$url, title:$title, summary:$summary}' > "$payload"
+          repo_slug="${GITHUB_REPOSITORY//\//-}"
+          safe_tag="$(printf '%s' "$tag" | tr -c 'A-Za-z0-9._-' '-')"
+          echo "event_id=release-${repo_slug}-${safe_tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve subscriber scope
+        id: scope
+        run: echo "repos=$(bash scripts/repo-list.sh --topic repo.released --csv)" >> "$GITHUB_OUTPUT"
+
+      - name: Mint App token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.scope.outputs.repos }}
+          permission-contents: write
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install repo-connect
+        run: python3 -m pip install --quiet "git+https://github.com/Cairnstew-Projects/repo-connect@30e2c4f1404a6bcf85e16743add08045cdb68d58"
+
+      - name: Publish repo.released
+        env:
+          REPO_CONNECT_TOKEN: ${{ steps.app.outputs.token }}
+          EVENT_ID: ${{ steps.build.outputs.event_id }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+          payload="$RUNNER_TEMP/release-payload.json"
+          repo-connect validate --manifest repo-connect.toml
+          args=(--manifest repo-connect.toml --source "$GITHUB_REPOSITORY" --event-id "$EVENT_ID")
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          repo-connect publish repo.released "${args[@]}" --payload "@${payload}"

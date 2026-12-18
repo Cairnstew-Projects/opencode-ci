@@ -10,7 +10,6 @@ your problem.
 | **B. Action directly** | You need a diff, custom context, a PR comment, or a commit. | The action plus ordinary workflow steps around it. |
 | **C. Reusable workflow** | You want the least YAML and no extra steps. | One `uses:` job. |
 | **C+. Default builtins** | You want every opencode-ci builtin and watcher, customised through inputs. | One `uses:` call to `opencode-defaults.yml` in `opencode-ci.yml`. See [`defaults.md`](defaults.md). |
-| **D. Central network** | You maintain several repositories and want no per-repository workflow, secret, or variable at all. | One entry in the control repository's `network.targets`. |
 
 > **Scope:** the gate reads the **OpenCode Go** usage endpoint
 > (`https://opencode.ai/zen/go/v1/usage`). It protects an OpenCode Go
@@ -241,14 +240,14 @@ on the source issue.
 - Setup and the fresh-project checklist: [`upstream.md`](upstream.md).
 - Filing and linking: `examples/issue-fix.yml` (the "Publish upstream findings"
   step, pinned to `Cairnstew-Projects/opencode-ci/upstream@vX`).
-- Watching and restarting: a reusable workflow, so the caller is a handful of
-  lines — `examples/upstream-watch.yml` calls
-  `Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@vX.Y.Z` on a
-  `schedule` (no webhook). It cancels an in-flight poll, ignores issue-driven
-  events, and makes a re-run idempotent, so it cannot duplicate itself. Without
-  an App token it polls with `GITHUB_TOKEN`. Plus `examples/upstream-setup.yml`
-  for labels and diagnostics.
-- Commands: `opencode-ci upstream file|poll|status|init|doctor`.
+- Event-driven tracking and restarting: the publisher workflow in the upstream
+  repository dispatches `upstream.issue.changed` via repo-connect, and each
+  subscriber copies `examples/upstream-receive.yml` (calling `opencode-ci
+  upstream receive`) to handle closes/reopens locally. `examples/release-digest.yml`
+  appends `repo.released` updates to the local digest. The reusable
+  `examples/upstream-watch.yml` sparse poll remains as the third-party/missed
+  event fallback. Plus `examples/upstream-setup.yml` for labels and diagnostics.
+- Commands: `opencode-ci upstream file|poll|receive|digest receive|status|init|doctor`.
 
 Cross-repository writes require `Issues: Read and write` on the App installation
 and two values in the consumer repository: `OPENCODE_CI_APP_PRIVATE_KEY` (secret)
@@ -330,12 +329,9 @@ Inputs include `command`, `prompt*`, `vars`, `context`, `diff`, `model`,
 For diff-based review, use the action directly (§3): a reusable-workflow call
 cannot add a "build diff" step before the called workflow.
 
-Level D inverts the direction: instead of every repository running its own
-workflow, one control repository clones, runs, checks, and opens pull requests
-against the others with a single App installation token. That is the only model
-with no per-repository credential — and it is what clears GitHub's approval gate
-on bot-authored pull requests. See [`network.md`](network.md) for the model and
-[`new-repository.md`](new-repository.md) for the onboarding checklist.
+Event fan-out across repositories is now repo-connect pub/sub driven
+(`repo-connect.toml`) with local receivers; see [`upstream.md`](upstream.md)
+and [`new-repository.md`](new-repository.md).
 
 ---
 

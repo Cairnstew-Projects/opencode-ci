@@ -23,10 +23,10 @@ be detected.
   App token requests `Pull requests: Read` so the stale-PR check is real.
 - Manual run: `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`.
 
-The health report covers the seven org repositories managed by the central App
-installation (`opencode-ci`, `tickerkit`, `ticker-ml`, `ticker-news-signals`,
-`researcher-python`, `Cairnstew-Projects.github.io`, `paper-handler`): workflow enabled, last
-successful scheduled run, caller workflow drift, open
+The health report covers the org repositories resolved from `repo-connect.toml`
+plus the explicit control repository (`opencode-ci`, `tickerkit`, `ticker-ml`,
+`ticker-news-signals`, `researcher-python`, `Cairnstew-Projects.github.io`,
+`paper-handler`): workflow enabled, last successful scheduled run, caller workflow drift, open
 `ci-failure`/`needs-human` issues, stale `opencode/*` PRs, production
 environment protection, and the weekly canary. The health workflow also runs
 `scripts/janitor.sh`, which closes stale conflicting
@@ -36,8 +36,8 @@ Dependabot branches, and squash-merges green Dependabot PRs.
 ## Emergency pause (kill switch)
 
 Set `OPENCODE_CI_PAUSED=true` as a repository or organization variable. Every
-defaults-routed job and the direct upstream watch/notify/broadcast jobs exit
-with a notice instead of running; no workflow edit is needed.
+defaults-routed job, the publisher workflows, and the subscriber receiver
+workflows exit with a notice instead of running; no workflow edit is needed.
 
 ```bash
 # One repository
@@ -59,9 +59,9 @@ The health report alerts while a repository is paused.
 ## Weekly canary and game-day checks
 
 `opencode-canary.yml` runs Monday 03:13 UTC (spend-free): OIDC exchange + usage
-gate, App token mint + workflow read, `upstream doctor`, and an `upstream
-broadcast --dry-run`. The health report alerts if no successful canary ran in
-8 days. Manual run:
+gate, App token mint + workflow read, `upstream doctor`, and repo-connect
+`validate`, `route`, `doctor --live`, and offline `simulate` checks. The health
+report alerts if no successful canary ran in 8 days. Manual run:
 
 ```bash
 gh workflow run opencode-canary.yml -R Cairnstew-Projects/opencode-ci
@@ -70,10 +70,13 @@ gh workflow run opencode-canary.yml -R Cairnstew-Projects/opencode-ci
 Spend-incurring game-day checks are manual and budget-gated:
 
 ```bash
-# ci-review / upstream notify dry runs (choose a real issue/PR)
+# ci-review dry run, and replay a missed upstream issue event
 gh workflow run opencode-ci.yml -R Cairnstew-Projects/opencode-ci -f task=ci-review
-gh workflow run opencode-ci.yml -R Cairnstew-Projects/opencode-ci \
-  -f task=upstream-notify -f issue-number=<closed-upstream-issue>
+gh workflow run opencode-upstream-publish.yml -R Cairnstew-Projects/opencode-ci \
+  -f issue=<number> -f action=closed -f state_reason=completed
+# Replay a missed release digest event
+gh workflow run opencode-release-publish.yml -R Cairnstew-Projects/opencode-ci \
+  -f tag=v1.2.3 -f url=<release-url> -f title="Release 1.2.3"
 
 # PR review smoke test: open a scratch PR (or pick an open PR) and dispatch
 gh workflow run opencode-ci.yml -R Cairnstew-Projects/ticker-ml \
@@ -137,8 +140,8 @@ manual GitHub UI step:
 2. Install it on the org repositories.
 3. Update `OPENCODE_CI_APP_ID` and the `OPENCODE_CI_APP_PRIVATE_KEY` secret
    (and any other App secret name in callers) in every repository.
-4. Run `opencode-canary.yml`, `opencode-reconcile.yml --dry-run` and
-   `opencode-health.yml`; then remove the old App installation and key.
+4. Run `opencode-canary.yml`, and `opencode-health.yml`; then remove the old
+   App installation and key.
 
 Recovery if the personal owner account is unavailable: a GitHub organization
 owner must create a replacement org-owned App following the steps above and

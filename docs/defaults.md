@@ -9,12 +9,11 @@ on:
   issues: { types: [opened, reopened, labeled, closed] }
   pull_request: { types: [opened, synchronize, reopened, ready_for_review] }
   push: { branches: [main] }
-  release: { types: [published] }
   schedule:
     - cron: "23 19 * * *"   # daily
     - cron: "29 19 * * *"   # sparse reconciliation poll
   workflow_dispatch:
-    inputs: { task: { type: choice, options: [gate, issue-fix, triage, pr-review, review, implement, harden, docs, failures, ci-review, fix-ci, upstream-watch, upstream-notify, upstream-backfill, upstream-broadcast, upstream-sweep], default: gate }, upstream-tag: { type: string, default: "" } }
+    inputs: { task: { type: choice, options: [gate, issue-fix, triage, pr-review, review, implement, harden, docs, failures, ci-review, fix-ci, upstream-watch, upstream-sweep], default: gate } }
 
 permissions:
   contents: write
@@ -42,7 +41,6 @@ jobs:
         uv run python -m pytest -m "not live"
       docs-day: Tuesday
       task: ${{ inputs.task }}
-      upstream-tag: ${{ inputs.upstream-tag }}
 ```
 
 A complete caller is [`examples/repo-defaults.yml`](../examples/repo-defaults.yml).
@@ -55,15 +53,14 @@ live in opencode-ci.
 |---|---|
 | `issues` opened/reopened | `issue-fix` in `review` mode (read-only triage); `OPENCODE_ISSUE_AUTOFIX=true` selects `fix` |
 | `issues` labeled `opencode-fix` | `issue-fix` in `fix` mode |
-| `issues` closed | upstream notifier (`upstream-notify`): apply the closed upstream issue's outcome to downstream dependents; never `issue-fix` |
-| `issues` reopened | `upstream-notify` flips resolved dependents back to pending (and `issue-fix` runs as before) |
-| `release` published | `upstream-broadcast`: append a deduped release note to subscriber digest issues when `enable-broadcast: true` |
+| `issues` closed/reopened | the publisher workflow (`opencode-upstream-publish.yml`) dispatches `upstream.issue.changed` via repo-connect; subscriber receiver workflows apply the outcome locally (the defaults caller itself only runs `issue-fix` on reopened) |
+| `release` published | the publisher workflow (`opencode-release-publish.yml`) dispatches `repo.released` via repo-connect; subscriber digest receivers append locally |
 | `pull_request` | `pr-review-fix` (same-repo, non-draft PRs; reviews, fixes, merges when clean) |
 | `schedule` = `daily-cron` | `implement` (if enabled), `harden`→`verify` (every other day or per cadence), `docs` (weekly, `docs-day`), `failures` sweep + `ci-review` (budget-gated) |
 | `schedule` = `watch-cron` | sparse reconciliation poll (`upstream-watch`); owned closes/reopens are event-driven |
 | `schedule` = `sweep-cron` | `upstream sweep` only when `enable-sweep: true` (control repository only; requires the App token) |
 | `push` to main | `gate` when `enable-gate-on-push: true` (budget check, no model spend) |
-| `workflow_dispatch` | any task: `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `failures`, `ci-review`, `fix-ci`, `upstream-watch`, `upstream-notify`, `upstream-backfill`, `upstream-broadcast`, `upstream-sweep`, `gate` |
+| `workflow_dispatch` | any task: `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `failures`, `ci-review`, `fix-ci`, `upstream-watch`, `upstream-sweep`, `gate` |
 
 The plan job reads `github.event.schedule` and compares it with the
 `daily-cron`/`watch-cron`/`sweep-cron` inputs, so the crons are routed
@@ -75,10 +72,12 @@ every-other-day cadence; `docs` runs on `docs-day` (weekly by default).
 
 - **Enable/disable a feature**: the `enable-*` inputs (`enable-issue`,
   `enable-pr-review`, `enable-implement`, `enable-harden`, `enable-docs`,
-  `enable-failures`, `enable-watch`, `enable-notify`, `enable-broadcast`,
-  `enable-backfill`, `enable-sweep`, `enable-gate-on-push`).
+  `enable-failures`, `enable-watch`, `enable-sweep`, `enable-gate-on-push`).
   `enable-sweep` requires the control repository's App token and is off by
   default; callers without it leave it `false` and omit `sweep-cron`.
+  `enable-notify`, `enable-broadcast`, `enable-backfill`, and `upstream-tag`
+  are accepted as deprecated no-op inputs for one release so existing callers
+  do not fail at workflow-call time; new callers should omit them.
 - **Override a template**: pass a name to `*-template` (for example
   `implement-template: feature` uses the repo's `prompts/feature.md`), or add
   `prompts/<name>.md` locally — local templates shadow builtins automatically.
@@ -121,11 +120,11 @@ and watchers do not collide:
 other six enable it. Only `opencode-ci` sets `enable-sweep: true` because it
 holds the App installation token.
 
-The central `network.yml` fan-out and `upstream-watch.yml` schedule are no
-longer scheduled in `opencode-ci`: per-repository defaults own the schedules,
-and the central network remains available as a manual dispatch tool. That
-removes the duplicate implement/harden runs the network and the per-repo
-workflows were both doing.
+The central network fan-out has been retired: per-repository defaults own all
+model jobs. The `upstream-watch.yml` schedule is also left to callers (it is a
+sparse fallback for third-party upstreams and missed events), and the
+`repo-connect.toml` manifest plus publisher/receiver workflows own event
+fan-out. See [`upstream.md`](upstream.md).
 
 ## Dispatch-only builtins
 

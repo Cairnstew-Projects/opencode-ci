@@ -11,8 +11,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  release:
-    types: [published]
   schedule:
     - cron: "11 18 * * *"
     - cron: "17 18 * * *"
@@ -22,7 +20,7 @@ on:
       task:
         description: "Task to run"
         type: choice
-        options: [issue-fix, triage, pr-review, review, harden, docs, failures, ci-review, fix-ci, upstream-watch, upstream-notify, upstream-backfill, upstream-broadcast, upstream-sweep, gate]
+        options: [issue-fix, triage, pr-review, review, harden, docs, failures, ci-review, fix-ci, upstream-watch, upstream-sweep, gate]
         default: gate
       mode:
         description: "Task mode (plan/apply/review/fix)"
@@ -53,10 +51,6 @@ on:
         description: "Upstream outcome (issue-fix)"
         type: string
         default: ""
-      upstream-tag:
-        description: "Tag for upstream-broadcast"
-        type: string
-        default: ""
 
 permissions:
   contents: write
@@ -79,7 +73,6 @@ jobs:
       sweep-cron: "3,33 * * * *"
       enable-implement: false
       enable-sweep: true
-      enable-backfill: true
       enable-gate-on-push: true
       implement-template: "implement"
       oidc-client-id: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"
@@ -120,4 +113,3 @@ jobs:
       pr-base: ${{ inputs.pr-base }}
       run-id: ${{ inputs.run-id }}
       upstream: ${{ inputs.upstream }}
-      upstream-tag: ${{ inputs.upstream-tag }}

@@ -16,9 +16,8 @@ internal/
   runner/                 opencode process execution, artifacts, NDJSON parsing
   prompt/                 frontmatter + text/template, built-ins, scaffold, lint rules
   github/                 GITHUB_OUTPUT, step summary, annotations, masks
-  upstream/               cross-repository proposal validation, filing, tracking
+  upstream/               upstream proposal validation, filing, tracking, local event receivers
   failures/               failed-run digest, issue dedupe, loop-safe filing
-  network/                multi-repository fan-out, checks, and pull requests
   logx/                   structured, redacting logger
   version/                build identity
 prompts -> internal/prompt/builtin
@@ -46,10 +45,22 @@ once and inherits every action:
   opencode-failures.yml   reusable: failed-run sweep + ci-review
   opencode-manual.yml     reusable: dispatch-only triage/review/fix-ci
   opencode-gate.yml       reusable: budget gate only
-  upstream-watch.yml      reusable: upstream issue poller
+  upstream-watch.yml      reusable: sparse upstream issue poller fallback
+  opencode-upstream-publish.yml  repo-connect publisher for upstream.issue.changed
+  opencode-release-publish.yml   repo-connect publisher for repo.released
   opencode-ci.yml         this repository's caller (control settings)
-  network.yml             manual multi-repo fan-out (no schedule)
 ```
+
+`repo-connect.toml` at the repository root is the org pub/sub manifest. It maps
+each topic (`upstream.issue.changed`, `repo.released`) to subscriber
+repositories and declares its inline event schema. `scripts/repo-list.sh`
+derives token scopes and the org repository inventory from it (plus the
+explicit control repository); the manifest is not inferred from a hardcoded
+list. Subscriber repositories carry the small receiver workflows from
+`examples/upstream-receive.yml` and `examples/release-digest.yml`; receivers use
+only their local `GITHUB_TOKEN` and the local `upstream receive` / `upstream
+digest receive` commands. The central `upstream sweep` remains as the single
+documented cross-repository issue write.
 
 `opencode-defaults.yml` has a small `plan` job that maps the trigger
 (`issues`, `pull_request`, `push`, `schedule` slot, or `workflow_dispatch` task)

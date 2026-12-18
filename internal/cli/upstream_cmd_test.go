@@ -193,13 +193,9 @@ func TestUpstreamSweepHonoursMaxLinksPerIssue(t *testing.T) {
 	}
 }
 
-func TestUpstreamNotifyEndToEnd(t *testing.T) {
+func TestUpstreamReceiveEndToEnd(t *testing.T) {
 	up := "o/up"
 	src := "o/src"
-	depBody := upstream.RenderDependents(upstream.Dependents{Version: 1, Dependents: []upstream.Dependent{{
-		Repo: src, Issue: 1, Key: "upstream-feature",
-		Workflow: "opencode-ci.yml", Mode: "fix",
-	}}}, "")
 	trBody := upstream.RenderTracking(upstream.Tracking{Version: 1, Attempts: 0, MaxRestarts: 3, Links: []upstream.TrackedLink{{
 		Repo: up, Number: 5, Key: "upstream-feature", State: upstream.StatePending,
 	}}}, upstream.Source{Repo: src, Issue: 1}, "")
@@ -207,10 +203,14 @@ func TestUpstreamNotifyEndToEnd(t *testing.T) {
 	var dispatchedInputs map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+up+"/issues/5":
-			_ = json.NewEncoder(w).Encode(map[string]any{"number": 5, "state": "closed", "state_reason": "completed"})
-		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+up+"/issues/5/comments":
-			_ = json.NewEncoder(w).Encode([]github.Comment{{ID: 9, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: depBody}})
+		case r.Method == http.MethodGet && r.URL.Path == "/search/issues":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"items": []map[string]any{{
+					"number": 1, "state": "open",
+					"repository_url": "https://api.github.com/repos/" + src,
+				}},
+			})
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+src+"/issues/1/comments":
 			_ = json.NewEncoder(w).Encode([]github.Comment{{ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: trBody}})
 		case r.Method == http.MethodPatch && r.URL.Path == "/repos/"+src+"/issues/comments/1":
@@ -239,18 +239,35 @@ func TestUpstreamNotifyEndToEnd(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	eventFile := writeFile(t, t.TempDir(), "event.json", `{
+	  "action": "upstream.issue.changed",
+	  "client_payload": {
+	    "id": "evt-1",
+	    "topic": "upstream.issue.changed",
+	    "source": "`+up+`",
+	    "sent_at": "2026-12-18T12:00:00Z",
+	    "data": {
+	      "upstream": "`+up+`",
+	      "issue": 5,
+	      "action": "closed",
+	      "state_reason": "completed",
+	      "title": "bug",
+	      "url": "https://github.com/`+up+`/issues/5",
+	      "updated_at": "2026-12-18T12:00:00Z"
+	    }
+	  }
+	}`)
 	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
 	t.Setenv("GH_TOKEN", "local-token")
-	t.Setenv("UPSTREAM_TOKEN", "app-token")
-	t.Setenv("GITHUB_REPOSITORY", up)
+	t.Setenv("GITHUB_REPOSITORY", src)
 	t.Setenv("GITHUB_EVENT_PATH", "")
 
 	var out, errb bytes.Buffer
-	code := Run([]string{"upstream", "notify", "--issue", "5"}, &out, &errb)
+	code := Run([]string{"upstream", "receive", "--event", eventFile}, &out, &errb)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	if !strings.Contains(out.String(), "state=resolved dependents=1 resolved=1") || !strings.Contains(out.String(), "restarted=1") {
+	if !strings.Contains(out.String(), "state=closed") || !strings.Contains(out.String(), "resolved=1") || !strings.Contains(out.String(), "restarted=1") {
 		t.Fatalf("unexpected output: %s", out.String())
 	}
 	if dispatchedInputs["upstream"] != "resolved:"+up+"#5" || dispatchedInputs["issue-number"] != "1" || dispatchedInputs["mode"] != "fix" {
@@ -258,7 +275,7 @@ func TestUpstreamNotifyEndToEnd(t *testing.T) {
 	}
 }
 
-func TestUpstreamBroadcastEndToEnd(t *testing.T) {
+func TestUpstreamDigestReceiveEndToEnd(t *testing.T) {
 	var commentBody string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -285,21 +302,33 @@ func TestUpstreamBroadcastEndToEnd(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	eventFile := writeFile(t, t.TempDir(), "event.json", `{
+	  "action": "repo.released",
+	  "client_payload": {
+	    "id": "evt-2",
+	    "topic": "repo.released",
+	    "source": "o/up",
+	    "sent_at": "2026-12-18T12:00:00Z",
+	    "data": {
+	      "tag": "v1.2.3",
+	      "url": "https://github.com/o/up/releases/tag/v1.2.3",
+	      "title": "Release 1.2.3",
+	      "summary": "Changes",
+	      "sha": "abc123"
+	    }
+	  }
+	}`)
 	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
 	t.Setenv("GH_TOKEN", "local-token")
-	t.Setenv("UPSTREAM_TOKEN", "app-token")
-	t.Setenv("GITHUB_REPOSITORY", "o/up")
+	t.Setenv("GITHUB_REPOSITORY", "o/sub")
 	t.Setenv("GITHUB_EVENT_PATH", "")
-	cfg := writeFile(t, t.TempDir(), ".opencode-ci.json", `{
-	  "upstream": {"subscriptions": [{"repo": "o/sub", "upstream": "o/up", "events": ["release"]}]}
-	}`)
 
 	var out, errb bytes.Buffer
-	code := Run([]string{"upstream", "broadcast", "--config", cfg, "--tag", "v1.2.3", "--title", "Release 1.2.3"}, &out, &errb)
+	code := Run([]string{"upstream", "digest", "receive", "--event", eventFile}, &out, &errb)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	if !strings.Contains(out.String(), "subscribers=1") || !strings.Contains(out.String(), "posted=1") {
+	if !strings.Contains(out.String(), "digests-created=1") || !strings.Contains(out.String(), "posted=1") {
 		t.Fatalf("unexpected output: %s", out.String())
 	}
 	if !strings.Contains(commentBody, "v1.2.3") || !strings.Contains(commentBody, "Release 1.2.3") {

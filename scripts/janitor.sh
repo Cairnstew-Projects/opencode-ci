@@ -15,17 +15,11 @@ stale_hours="${JANITOR_STALE_HOURS:-24}"
 now="$(date -u +%s)"
 stale_cutoff=$((now - stale_hours * 3600))
 
-repos=(
-  Cairnstew-Projects/opencode-ci
-  Cairnstew-Projects/tickerkit
-  Cairnstew-Projects/ticker-ml
-  Cairnstew-Projects/ticker-news-signals
-  Cairnstew-Projects/researcher-python
-  Cairnstew-Projects/Cairnstew-Projects.github.io
-  Cairnstew-Projects/paper-handler
-)
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -n "${JANITOR_REPOS:-}" ]; then
   read -r -a repos <<< "${JANITOR_REPOS//,/ }"
+else
+  mapfile -t repos < <(bash "$script_dir/repo-list.sh")
 fi
 
 closed=0

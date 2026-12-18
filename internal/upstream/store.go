@@ -12,11 +12,10 @@ import (
 // Comment and issue markers. They are HTML comments so they are invisible in
 // rendered Markdown; the CLI treats them as the source of truth.
 const (
-	MarkerLinks      = "<!-- opencode-upstream-links -->"
-	MarkerDependents = "<!-- opencode-upstream-dependents -->"
-	MarkerUpdates    = "<!-- opencode-upstream-updates -->"
-	markerUpstream   = "<!-- opencode-ci:upstream"
-	manageBaseURL    = "https://github.com/Cairnstew-Projects/opencode-ci"
+	MarkerLinks    = "<!-- opencode-upstream-links -->"
+	MarkerUpdates  = "<!-- opencode-upstream-updates -->"
+	markerUpstream = "<!-- opencode-ci:upstream"
+	manageBaseURL  = "https://github.com/Cairnstew-Projects/opencode-ci"
 )
 
 // Link states.
@@ -239,141 +238,4 @@ func UpstreamMarker(l Link, source Source) string {
 // HasUpstreamMarker reports whether body already carries this link's marker.
 func HasUpstreamMarker(body, key string) bool {
 	return strings.Contains(body, "opencode-ci:upstream") && strings.Contains(body, "key="+key+" ")
-}
-
-// Dependent is one downstream source issue waiting on an upstream issue. It is
-// persisted in the reverse-index comment on the upstream issue so an issue
-// event can notify every dependent repository without polling.
-type Dependent struct {
-	Repo     string `json:"repo"`
-	Issue    int    `json:"issue"`
-	Key      string `json:"key,omitempty"`
-	Workflow string `json:"workflow,omitempty"`
-	Ref      string `json:"ref,omitempty"`
-	Mode     string `json:"mode,omitempty"`
-	FiledAt  string `json:"filedAt,omitempty"`
-}
-
-// Dependents is the reverse index stored on the upstream issue comment.
-type Dependents struct {
-	Version    int         `json:"v"`
-	Dependents []Dependent `json:"dependents"`
-}
-
-// ParseDependents finds the dependents comment and its JSON block.
-func ParseDependents(comments []github.Comment) (Dependents, *github.Comment, error) {
-	return parseDependents(comments, false)
-}
-
-// ParseDependentsTrusted is ParseDependents restricted to bot-authored
-// comments. The notifier acts on this index with a cross-repository token, and
-// anybody can comment on a public issue with a forged marker.
-func ParseDependentsTrusted(comments []github.Comment) (Dependents, *github.Comment, error) {
-	return parseDependents(comments, true)
-}
-
-func parseDependents(comments []github.Comment, botsOnly bool) (Dependents, *github.Comment, error) {
-	c, data, err := markerJSONBlock(comments, MarkerDependents, "dependents comment", botsOnly)
-	if err != nil {
-		return Dependents{}, c, err
-	}
-	if c == nil {
-		return Dependents{Version: 1}, nil, nil
-	}
-	var d Dependents
-	if err := json.Unmarshal(data, &d); err != nil {
-		return Dependents{}, c, fmt.Errorf("upstream: parse dependents comment: %w", err)
-	}
-	if d.Version != 1 {
-		return Dependents{}, c, fmt.Errorf("upstream: dependents comment version %d is not supported", d.Version)
-	}
-	sortDependents(d.Dependents)
-	return d, c, nil
-}
-
-func dependentsMatch(a, b Dependent) bool {
-	return strings.EqualFold(a.Repo, b.Repo) && a.Issue == b.Issue && a.Key == b.Key
-}
-
-func sortDependents(deps []Dependent) {
-	sort.Slice(deps, func(a, b int) bool {
-		ra, rb := strings.ToLower(deps[a].Repo), strings.ToLower(deps[b].Repo)
-		if ra != rb {
-			return ra < rb
-		}
-		if deps[a].Issue != deps[b].Issue {
-			return deps[a].Issue < deps[b].Issue
-		}
-		return deps[a].Key < deps[b].Key
-	})
-}
-
-// Upsert merges one dependent by (repo, issue, key), preserving existing
-// non-empty dispatch metadata. It reports whether the index changed.
-func (d *Dependents) Upsert(dep Dependent) bool {
-	if d.Version == 0 {
-		d.Version = 1
-	}
-	for i := range d.Dependents {
-		if !dependentsMatch(d.Dependents[i], dep) {
-			continue
-		}
-		cur := &d.Dependents[i]
-		changed := false
-		for _, field := range []struct {
-			dst *string
-			src string
-		}{
-			{&cur.Workflow, dep.Workflow},
-			{&cur.Ref, dep.Ref},
-			{&cur.Mode, dep.Mode},
-			{&cur.FiledAt, dep.FiledAt},
-		} {
-			if field.src != "" && *field.dst != field.src {
-				*field.dst = field.src
-				changed = true
-			}
-		}
-		if changed {
-			sortDependents(d.Dependents)
-		}
-		return changed
-	}
-	d.Dependents = append(d.Dependents, dep)
-	sortDependents(d.Dependents)
-	return true
-}
-
-// RenderDependents renders the upstream-issue reverse-index comment: a human
-// summary plus the machine block the notifier reads.
-func RenderDependents(d Dependents, baseURL string) string {
-	if d.Version == 0 {
-		d.Version = 1
-	}
-	deps := append([]Dependent(nil), d.Dependents...)
-	sortDependents(deps)
-
-	var b strings.Builder
-	b.WriteString(MarkerDependents)
-	b.WriteString("\n### Downstream dependents\n\n")
-	if len(deps) == 0 {
-		b.WriteString("_None._\n")
-	} else {
-		b.WriteString("| Repository | Issue | Key |\n|---|---|---|\n")
-		for _, dep := range deps {
-			issue := "—"
-			if dep.Issue > 0 {
-				issue = fmt.Sprintf("[#%d](https://github.com/%s/issues/%d)", dep.Issue, dep.Repo, dep.Issue)
-			}
-			fmt.Fprintf(&b, "| `%s` | %s | `%s` |\n", dep.Repo, issue, dep.Key)
-		}
-	}
-	b.WriteString("\n```json\n")
-	data, _ := json.MarshalIndent(d, "", "  ")
-	b.Write(data)
-	b.WriteString("\n```\n")
-	if baseURL != "" {
-		fmt.Fprintf(&b, "\n_Managed by [opencode-ci](%s); this comment is updated in place._\n", baseURL)
-	}
-	return b.String()
 }
