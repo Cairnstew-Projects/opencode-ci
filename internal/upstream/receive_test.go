@@ -89,6 +89,25 @@ func TestReceiveResolvesPendingAndDispatches(t *testing.T) {
 	}
 }
 
+// SyncLabels ranks upstream:needs-human above pending and resolved, so an
+// issue carrying another needs-human link is labelled only needs-human. The
+// receiver must still scan it or its pending link can never resolve.
+func TestReceiveScansNeedsHumanLabelledIssues(t *testing.T) {
+	base := newFake()
+	seedReceive(t, base, "o/src", 1, StatePending, "", 0)
+	f := &receiveFake{fakeAPI: base, results: map[string][]github.Issue{
+		LabelNeedsHuman: {listIssue(1)},
+	}}
+	var dispatched []string
+	res, err := Receive(context.Background(), receiveOpts(f, issueEvent("closed", "completed"), &dispatched))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Resolved != 1 || res.Restarted != 1 || len(dispatched) != 1 {
+		t.Fatalf("needs-human issue was skipped: res=%+v dispatched=%v", res, dispatched)
+	}
+}
+
 func TestReceiveWontfixNoDispatch(t *testing.T) {
 	base := newFake()
 	seedReceive(t, base, "o/src", 1, StatePending, "", 0)

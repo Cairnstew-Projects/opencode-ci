@@ -5,7 +5,11 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-mapfile -t repos < <(bash "$script_dir/repo-list.sh")
+if ! repo_list="$(bash "$script_dir/repo-list.sh")" || [ -z "$repo_list" ]; then
+  echo "health-check: failed to resolve repositories from repo-connect.toml" >&2
+  exit 1
+fi
+mapfile -t repos <<<"$repo_list"
 required_vars=(OPENCODE_ISSUE_AUTOFIX OPENCODE_ISSUE_AUTOMERGE OPENCODE_PR_AUTOMERGE OPENCODE_UPSTREAM_ALLOW OPENCODE_UPSTREAM_MODE)
 since="$(date -u -d '30 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
 stale_since="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"

@@ -19,7 +19,11 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -n "${JANITOR_REPOS:-}" ]; then
   read -r -a repos <<< "${JANITOR_REPOS//,/ }"
 else
-  mapfile -t repos < <(bash "$script_dir/repo-list.sh")
+  if ! repo_list="$(bash "$script_dir/repo-list.sh")" || [ -z "$repo_list" ]; then
+    echo "janitor: failed to resolve repositories from repo-connect.toml" >&2
+    exit 1
+  fi
+  mapfile -t repos <<<"$repo_list"
 fi
 
 closed=0

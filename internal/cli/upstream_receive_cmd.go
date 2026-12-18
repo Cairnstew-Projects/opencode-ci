@@ -194,19 +194,31 @@ func (a *app) cmdUpstreamDigestReceive(args []string) int {
 		fmt.Fprintln(a.stderr, "opencode-ci upstream digest receive: --repo or GITHUB_REPOSITORY is required")
 		return 2
 	}
-	envelopeSource, data, err := eventPayload(*eventPath, "repo.released")
-	if err != nil {
-		fmt.Fprintf(a.stderr, "opencode-ci upstream digest receive: %v\n", err)
-		return 2
-	}
-	event, err := upstream.ParseReleaseEvent(data)
-	if err != nil {
-		// Manual replay with flags can supply the event without a file.
-		if *tag == "" && *sha == "" {
+	var envelopeSource string
+	var data []byte
+	var err error
+	// Manual replay with flags can supply the event without a file.
+	if *eventPath != "" || os.Getenv("GITHUB_EVENT_PATH") != "" {
+		envelopeSource, data, err = eventPayload(*eventPath, "repo.released")
+		if err != nil {
 			fmt.Fprintf(a.stderr, "opencode-ci upstream digest receive: %v\n", err)
 			return 2
 		}
-		event = upstream.ReleaseEvent{}
+	}
+	if len(data) == 0 && *tag == "" && *sha == "" {
+		fmt.Fprintln(a.stderr, "opencode-ci upstream digest receive: event file is required (--event or GITHUB_EVENT_PATH), or supply --tag/--sha")
+		return 2
+	}
+	var event upstream.ReleaseEvent
+	if len(data) > 0 {
+		event, err = upstream.ParseReleaseEvent(data)
+		if err != nil {
+			if *tag == "" && *sha == "" {
+				fmt.Fprintf(a.stderr, "opencode-ci upstream digest receive: %v\n", err)
+				return 2
+			}
+			event = upstream.ReleaseEvent{}
+		}
 	}
 	if *tag != "" {
 		event.Tag = *tag

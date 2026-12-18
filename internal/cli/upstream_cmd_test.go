@@ -335,3 +335,35 @@ func TestUpstreamDigestReceiveEndToEnd(t *testing.T) {
 		t.Fatalf("comment body=%q", commentBody)
 	}
 }
+
+// Manual replay flags must work without a GITHUB_EVENT_PATH or --event file.
+func TestUpstreamDigestReceiveFlagsWithoutEventFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/repos/o/sub/issues" {
+			_ = json.NewEncoder(w).Encode([]github.Issue{})
+			return
+		}
+		t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+	t.Setenv("GH_TOKEN", "local-token")
+	t.Setenv("GITHUB_REPOSITORY", "o/sub")
+	t.Setenv("GITHUB_EVENT_PATH", "")
+
+	var out, errb bytes.Buffer
+	code := Run([]string{
+		"upstream", "digest", "receive",
+		"--repo", "o/sub", "--upstream", "o/up",
+		"--tag", "v1.2.3", "--url", "https://github.com/o/up/releases/tag/v1.2.3",
+		"--dry-run",
+	}, &out, &errb)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "digests-created=1") || !strings.Contains(out.String(), "posted=1") {
+		t.Fatalf("unexpected output: %s", out.String())
+	}
+}

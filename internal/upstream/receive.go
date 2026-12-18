@@ -108,7 +108,10 @@ func Receive(ctx context.Context, opts ReceiveOptions) (ReceiveResult, error) {
 	}
 	res.State = opts.Event.Action
 
-	labels := []string{LabelPending, LabelResolved}
+	// SyncLabels keeps one lifecycle label with needs-human ranked above
+	// pending and resolved, so an issue carrying it can still hold a pending or
+	// resolved link. Scan it too or those links can never transition.
+	labels := []string{LabelPending, LabelResolved, LabelNeedsHuman}
 	seen := map[int]bool{}
 	var issues []github.Issue
 	for _, label := range labels {
