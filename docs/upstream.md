@@ -261,8 +261,9 @@ comments on the upstream issue. Without an App token it reuses `GITHUB_TOKEN`
 (reads public upstream issues, dispatches in this repository) and logs a
 warning; pass `--token-env` to read a different variable. It is the manual
 fallback for third-party upstreams and missed events; transfers are still
-followed by the poller. `upstream-watch.yml` has no schedule and only accepts
-manual `workflow_dispatch` runs.
+followed by the poller. `upstream-watch.yml` declares no schedule of its own;
+it runs from manual `workflow_dispatch` or an explicit repository-owned
+scheduled caller.
 
 `receive` reads an `upstream.issue.changed` event envelope (the full
 `repository_dispatch` event JSON or the data object), scans local source issues

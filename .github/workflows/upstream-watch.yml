@@ -7,7 +7,8 @@ name: opencode upstream watch (reusable)
 #
 # A repository that wants a scheduled fallback must own that schedule in a
 # separately named workflow file (an explicit allowlisted exception); this
-# reusable workflow no longer accepts or infers a hidden schedule.
+# reusable workflow declares no schedule of its own and accepts that explicit
+# caller's schedule event.
 #
 # Credentials are optional. Without an App installation the poller reads public
 # upstream issues and dispatches this repository's restart workflow with
@@ -15,9 +16,10 @@ name: opencode upstream watch (reusable)
 #
 # Duplicate protection, in three layers:
 #   * `concurrency` cancels an in-flight poll before starting the next one;
-#   * the job refuses every event except a manual dispatch that is not itself a
-#     restart, so the comments and labels this workflow writes can never
-#     re-trigger it (an `issues:` trigger in a caller is ignored);
+#   * the job refuses every event except an explicit schedule from a caller
+#     workflow or a manual dispatch that is not itself a restart, so the
+#     comments and labels this workflow writes can never re-trigger it (an
+#     `issues:` trigger in a caller is ignored);
 #   * the poller persists the attempt counter before dispatching and skips any
 #     link that is no longer pending, so a re-run is idempotent.
 
@@ -78,14 +80,14 @@ concurrency:
 jobs:
   watch:
     name: poll upstream issues
-    # Manual dispatch only. `!github.event.inputs.upstream` is true for an
-    # absent or empty input and false for a restarted run, which is the only
-    # input shape that carries it.
+    # Explicit schedule or manual dispatch only. `!github.event.inputs.upstream`
+    # is true for an absent or empty input and false for a restarted run, which
+    # is the only input shape that carries it.
     if: |
       vars.OPENCODE_CI_PAUSED != 'true' &&
       vars.OPENCODE_CI_PAUSED != '1' &&
-      github.event_name == 'workflow_dispatch' &&
-      !github.event.inputs.upstream
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && !github.event.inputs.upstream))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

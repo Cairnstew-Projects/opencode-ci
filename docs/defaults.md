@@ -10,7 +10,9 @@ on:
   pull_request: { types: [opened, synchronize, reopened, ready_for_review] }
   push: { branches: [main] }
   workflow_dispatch:
-    inputs: { task: { type: choice, options: [issue-fix, triage, pr-review, review, implement, harden, docs, failures, ci-review, fix-ci, gate], default: gate } }
+    inputs:
+      task: { type: choice, options: [issue-fix, triage, pr-review, review, implement, harden, docs, failures, ci-review, fix-ci, gate], default: gate }
+      mode: { type: choice, options: [plan, apply, review, fix], default: plan }
 
 permissions:
   contents: write
@@ -151,8 +153,9 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
 
 ## Watchers and upstream events
 
-`upstream-watch.yml` is a manual fallback poller only; it is not a defaults job
-and has no schedule. Event-driven receiver workflows
+`upstream-watch.yml` is a manual fallback poller; it is not a defaults job and
+declares no schedule of its own (it accepts manual `workflow_dispatch` or an
+explicit repository-owned scheduled caller). Event-driven receiver workflows
 (`examples/upstream-receive.yml` and `examples/release-digest.yml`) are the
 primary path for owner-controlled upstreams and releases. If a repository needs
 a scheduled poll fallback for a third-party upstream, it must add a clearly

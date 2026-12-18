@@ -5,9 +5,9 @@
 #
 # The watcher itself lives in the reusable workflow. It encodes duplicate
 # protection: a concurrency group that cancels an in-flight poll, a guard that
-# only accepts manual dispatches (so the comments and labels the poll writes
-# cannot re-trigger it), and a poller that persists its attempt counter before
-# dispatching.
+# accepts explicit manual/scheduled callers (so the comments and labels the
+# poll writes cannot re-trigger it), and a poller that persists its attempt
+# counter before dispatching.
 #
 # Credentials:
 # - none required: reads public upstream issues and dispatches this repository's
