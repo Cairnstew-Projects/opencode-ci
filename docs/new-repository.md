@@ -1,24 +1,22 @@
 # Adding a repository
 
 A new repository adopts the one-call default caller
-([`opencode-ci.yml`](defaults.md)) and an App installation. It does not need a
-per-action workflow, a secret, or a variable. The central network remains a
-manual fallback for repositories that have not adopted the caller.
+([`opencode-ci.yml`](defaults.md)), the App installation, and the two small
+repo-connect receiver workflows. It does not need a per-action workflow or a
+central fan-out entry; per-repository defaults own scheduling.
 
 Copy this into the onboarding PR description and tick it off.
 
 ```markdown
-- [ ] App installation covers the repository (`network check` → `app: covered`)
+- [ ] App installation covers the repository (run the canary or `repo-connect doctor --live`)
 - [ ] `.github/workflows/opencode-ci.yml` added from `examples/repo-defaults.yml`
 - [ ] Daily/watch crons (and docs day) set to a slot spread from the other repos
 - [ ] OIDC client ids, `setup`, `checks`, `add-paths`, and `enable-*` flags set
 - [ ] Target has a CI workflow on `pull_request` so generated PRs get checks
-- [ ] `network.targets` entry added if the manual fan-out should include it
-- [ ] `network run --dry-run --target <repo>` resolves one target
-- [ ] First real run: PR opened by `opencode-ci[bot]`, CI running on it
+- [ ] Subscriber added to `repo-connect.toml` for `upstream.issue.changed` / `repo.released`
+- [ ] Receiver workflows committed from `examples/upstream-receive.yml` and `examples/release-digest.yml`
 - [ ] No per-action workflow, secret, or variable was copied into the target
 - [ ] Upstream labels exist (`opencode-ci upstream init --repo owner/name`)
-- [ ] Upstream watcher enabled through the defaults caller (`enable-watch: true`)
 - [ ] Upstream mode left at `propose`; filing happens centrally
 ```
 
@@ -31,81 +29,72 @@ and future repository the account owns — that is the low-maintenance default.
 Switch to *Only select repositories* only if you deliberately want to exclude
 one.
 
-Permissions: `Actions: Read and write`, `Contents: Read and write`,
-`Pull requests: Read and write`, `Issues: Read and write`, `Metadata: Read`.
-`Issues` is what makes the upstream loop work: the control repository files
-proposals on behalf of consumers and labels their source issues (`upstream
-sweep`); Actions dispatches restarted workflows. Every mint names explicit
-`permission-*` scopes and `repositories:`; it is granted once on the App — a
-consumer never needs its own credential.
+Permissions: `Actions: Read` (optional verify/doctor), `Contents: Read and
+write`, `Pull requests: Read and write`, `Issues: Read and write`, `Metadata:
+Read`. Publisher workflows need `Contents: write` on subscribers to call
+`repository_dispatch`; subscriber receivers write their own labels, comments
+and local dispatches with the local `GITHUB_TOKEN`. `Issues: write` is needed
+only by the control repository's central `upstream sweep` (the documented
+cross-repo exception) and direct `mode=file` filing. Every mint names explicit
+`permission-*` scopes and `repositories:`.
 
-> Raising a permission on the App's settings page is not enough: the
-> installation keeps the old set until the account accepts the review.
+### Manifest entry
 
-## 2. Target entry
+Add the repository to the relevant topics in `repo-connect.toml`:
 
-In the control repository's `.opencode-ci.json`:
+```toml
+[[topics]]
+name = "upstream.issue.changed"
+subscribers = [..., "Cairnstew-Projects/your-repo"]
 
-```json
-{
-  "network": {
-    "enabled": true,
-    "targets": [
-      { "repo": "Cairnstew-Projects/your-repo" },
-      { "repo": "Cairnstew-Projects/other", "template": "implement" }
-    ]
-  }
-}
+[[topics]]
+name = "repo.released"
+subscribers = [..., "Cairnstew-Projects/your-repo"]
 ```
 
-| Field | Default | When to set it |
-|---|---|---|
-| `repo` | — | Always. `owner/name`, no wildcards. |
-| `template` | `harden` | `implement`, `docs`, `fix-ci` for a different kind of run. |
-| `checks` | autodetected | The ecosystem is not detected, or you want stricter commands. |
-| `disabled` | `false` | Temporarily skip a target without deleting it. |
+The manifest is the pub/sub subscriber scope, not the full org inventory:
+`scripts/repo-list.sh` adds the control repository (`opencode-ci`) and any
+`EXTRA_REPOS` explicitly for health, janitor and sweep. Validate the manifest
+with `repo-connect validate --manifest repo-connect.toml`.
 
-Nothing else is per-repository. Budget, templates, and the ledger stay central.
+### Receiver workflows
 
-## 3. Toolchain and checks
+Copy [`examples/upstream-receive.yml`](../examples/upstream-receive.yml) and
+[`examples/release-digest.yml`](../examples/release-digest.yml) into the new
+repository's `.github/workflows/` on the default branch. They trigger on
+`repository_dispatch`, validate the envelope with the pinned repo-connect
+receiver action, and call the local CLI commands with the repository's own
+token. Optionally set `OPENCODE_REPO_CONNECT_SENDER` to pin `github.event.sender`
+to the publisher App/bot; when unset the receiver requires a bot sender.
 
-The runner autodetects from the checkout and **keeps only the checks whose tool
-is installed**, because one runner cannot carry every toolchain:
+## 2. Defaults caller
 
-| Marker in the target | Checks run | Runner needs |
-|---|---|---|
-| `go.mod` | `go build ./...`, `go test ./...` | Go (the action sets it up) |
-| `pyproject.toml` + `uv.lock` | `uv run --locked python -m pytest -q` | `uv` (the workflow installs it) |
-| `pyproject.toml` | `python3 -m pytest -q` | Python |
-| `package.json` with `scripts.test` | `npm test --silent` | npm (preinstalled) |
-| `flake.nix` | `nix flake check --no-build` | `nix` — **not** preinstalled, so this check is dropped unless you install Nix in the control workflow |
+Copy [`examples/repo-defaults.yml`](../examples/repo-defaults.yml) to
+`.github/workflows/opencode-ci.yml`, set the repository's cron slots (daily and
+watcher; `sweep-cron` only in the control repository), OIDC client ids,
+`setup`/`checks`, and enable flags. That single `uses:` call applies issue
+triage/fix, PR review, implement/feature, harden/verify, docs, the failure
+sweep + `ci-review`, and the sparse upstream watcher. See
+[`defaults.md`](defaults.md) for every input and the spread-schedule table.
 
-If detection ends up with nothing, the run **refuses to push**:
+Do not copy the per-action workflows into the repository. Override a template
+with `*-template` or `prompts/<name>.md`, or disable one `enable-*` flag and add
+a local workflow for just that action.
 
-```
-no checks available for this repository; set network.allowUnchecked or list
-network.targets[].checks
-```
+### Toolchain and checks
 
-Set `checks: ["make test"]` (explicit commands, run in the checkout) or, as a
-last resort, `network.allowUnchecked: true`. An unverified PR is worse than no
-PR, which is why that flag is off by default.
+Set `setup`, `setup-python`/`setup-uv`, and `checks` for the repository's
+toolchain (for example `go vet ./...` / `go test ./...` for Go, or `uv sync` /
+`uv run pytest` for Python). The checks run before a generated PR is opened.
+If a repository's CI is missing, add a `pull_request` workflow so automation
+PRs receive checks.
 
-## 4. The target's own CI
-
-The generated PR is opened with the App token so the target's **own** CI runs on
-it. Make sure the repository has a workflow triggered by `pull_request`, or the
-PR arrives with no checks and nothing gates the merge.
-
-Branch protection is optional. If `main` is protected with required checks, the
-bot PR simply cannot merge until they pass — which is the intended shape.
-
-## 4a. The upstream loop
+## 3. The upstream loop
 
 The point of the network: a repository that hits a bug in a dependency files an
 issue in the dependency's repository, then **pauses its own issue/PR work** until
-the dependency fixes it. A consumer enables this with three lines of config and
-two labels — never a credential.
+the dependency fixes it. A consumer enables this with config and labels — never
+a cross-repository credential.
 
 1. `.opencode-ci.json` keeps `"upstream": {"enabled": true, "mode": "propose"}`.
    `propose` is deliberate: the consumer records the finding and labels its
@@ -113,74 +102,44 @@ two labels — never a credential.
 2. The `upstream sweep` job in the control repository's `opencode-defaults.yml` (every 30 min) turns those
    proposals into filed upstream issues, using the single App key, and relabels
    the source issue `upstream:pending`.
-3. The reusable watcher (`upstream-watch.yml`, called by the defaults workflow)
-   polls the filed upstream issues. While one is open the consumer's issue
-   workflow skips its paid run; when the upstream issue closes, the watcher
-   dispatches `opencode-ci.yml` with `task=issue-fix` and `upstream=<state>`,
-   which restarts the fix loop and opens the PR.
+3. When owned upstream issues close/reopen, the upstream repository's
+   `opencode-upstream-publish.yml` publishes `upstream.issue.changed` over
+   repo-connect; the consumer's `upstream-receive.yml` calls `upstream receive`
+   locally, updates its tracking comment/labels, and dispatches `opencode-ci.yml`
+   with `task=issue-fix` and `upstream=<state>` when a link resolves.
+4. The sparse `upstream-watch.yml` poll remains as a fallback for third-party
+   upstreams and missed events.
 
-The App therefore needs `Issues: Read and write` (granted once, on the
-installation), and the consumer needs no secret. A consumer that *does* hold an
-App key can set `mode: file` and skip the sweep — it then files directly.
+`upstream sweep` is the only remaining cross-repository issue write; it would
+only be replaced by per-target proposal topics and receiver-side local filing if
+that routing complexity is justified.
 
-## 5. Verify
-
-```bash
-# From the control repository, before spending anything:
-opencode-ci network check                 # app: covered for every target
-opencode-ci network run --dry-run         # plan only, no clone, no spend
-opencode-ci network run --target Cairnstew-Projects/your-repo   # one real target
-```
-
-In Actions the same thing is a dry-run dispatch:
+## 4. Verify
 
 ```bash
-gh workflow run network.yml -f dry_run=true -f target=Cairnstew-Projects/your-repo
+# From the control repository, spend-free:
+bash scripts/repo-list.sh --topic upstream.issue.changed --csv
+repo-connect validate --manifest repo-connect.toml
+repo-connect doctor --manifest repo-connect.toml --live --token "$GH_TOKEN"
 ```
 
-The first real run should produce:
-
-- a branch `opencode/<template>-<UTC run id>` in the target,
-- a pull request authored by `opencode-ci[bot]`,
-- the target's CI **running** on that PR, not held for approval.
-
-`network run` prints one JSON object per target with `status` (`pushed`,
-`unchanged`, `skipped`, `failed`), `checks`, `pullUrl`, and `model`.
-
-## 6. The one-call default setup
-
-Copy [`examples/repo-defaults.yml`](../examples/repo-defaults.yml) to
-`.github/workflows/opencode-ci.yml`, set the repository's cron slots (daily and
-watcher; `sweep-cron` only in the control repository), OIDC client ids,
-`setup`/`checks`, and enable flags. That single `uses:` call applies issue
-triage/fix, PR review, implement/feature, harden/verify, docs, the failure
-sweep + `ci-review`, the upstream watcher, and the optional sweep. See
-[`defaults.md`](defaults.md) for every input and the spread-schedule table.
-
-Do not copy the per-action workflows into the repository. Override a template
-with `*-template` or `prompts/<name>.md`, or disable one `enable-*` flag and add
-a local workflow for just that action.
-
-The central network fan-out remains available as a manual dispatch tool for
-repositories that have not adopted the caller; it is no longer scheduled in the
-control repository, so it cannot overlap the per-repository defaults.
+The canary workflow runs the same checks weekly. The first real run should
+produce a branch and pull request authored by `opencode-ci[bot]` with the
+target's CI running on it.
 
 ## Troubleshooting
 
 | Symptom | Cause |
 |---|---|
-| Push rejected with 403 | The App token was minted without `owner`, so it covers the control repository only. `network check` reports `app: missing` |
-| `app: missing` for every target | The App is not installed on those repositories, or the installation still needs the permission review accepted |
-| `no checks available` | Nothing was detected, or the toolchain is absent on the runner |
+| Receiver did not run | Missing receiver workflow on the default branch, sender guard rejected the publisher, or `OPENCODE_CI_PAUSED` is set |
 | PR shows red X, "required approval" | The PR was opened with `GITHUB_TOKEN` instead of the installation token |
 | `unchanged` every run | The template produced nothing committable, or the agent only edited protected paths (`.github/`, `prompts/`, `.opencode-ci.json`, `opencode.json`) — those are restored and never shipped |
 | Run blocked with exit 20 | The usage gate blocked it. That is the budget doing its job |
+| `repo-connect doctor --live` fails | Manifest subscriber missing from the App installation, or receiver workflow missing/wrong topic |
 
 ## Offboarding
 
-```json
-{ "repo": "Cairnstew-Projects/old-repo", "disabled": true }
-```
-
-Then close any open `opencode/*` pull requests and delete those branches. The
-target keeps nothing: there was no configuration to remove.
+Remove the repository from `repo-connect.toml` subscriber lists, delete its
+receiver workflows (`upstream-receive.yml`, `release-digest.yml`) and
+`.github/workflows/opencode-ci.yml`, and close any open `opencode/*` pull
+requests/branches. It no longer needs tokens or variables.

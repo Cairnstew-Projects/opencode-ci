@@ -84,10 +84,8 @@ while iterating.
 [`docs/integration.md`](docs/integration.md) for the step-by-step setup
 (gate-only, action-direct with diffs/comments, reusable workflow, OIDC/secret
 auth, ledger caching, and troubleshooting). To report and track issues in
-owner-controlled upstream repositories, start with
-[`docs/upstream.md`](docs/upstream.md). To maintain many repositories from one
-schedule and one credential — no per-repository workflow or secret — start with
-[`docs/network.md`](docs/network.md).
+owner-controlled upstream repositories with repo-connect event fan-out, start
+with [`docs/upstream.md`](docs/upstream.md).
 
 ### Authentication: OIDC (recommended) vs a stored key
 
@@ -332,9 +330,8 @@ See [`docs/efficiency.md`](docs/efficiency.md).
 | `opencode-ci run` | Gate → select model → run opencode → record artifacts. |
 | `opencode-ci report` | Summarise an NDJSON event stream. |
 | `opencode-ci prompt list/new/render/lint` | List, scaffold, render, or lint prompt templates. |
-| `opencode-ci upstream file/init/status/poll/sweep/doctor` | Validate, file, and track cross-repository issue reports. |
+| `opencode-ci upstream file/init/status/poll/receive/digest/sweep/doctor` | Validate, file, track, and locally receive upstream issue/release events. |
 | `opencode-ci failures list/file` | Digest recent failed Actions runs; file deduplicated issues. |
-| `opencode-ci network list/check/run` | Maintain several repositories from one schedule and credential. |
 | `opencode-ci config` | Print the effective configuration. |
 
 Shared flags: `--config`, `--key`, `--key-file`, `--key-env`, `--api-url`,
@@ -418,11 +415,12 @@ nix flake check --no-build
 Layout and design notes: [`docs/architecture.md`](docs/architecture.md).
 Configuration reference: [`docs/configuration.md`](docs/configuration.md).
 Authoring prompts and actions: [`docs/prompts.md`](docs/prompts.md).
-Maintaining many repositories from one place: [`docs/network.md`](docs/network.md),
-with the onboarding checklist in [`docs/new-repository.md`](docs/new-repository.md).
+Onboarding a repository and the repo-connect pub/sub model:
+[`docs/new-repository.md`](docs/new-repository.md) and
+[`docs/upstream.md`](docs/upstream.md).
 Watching scheduled CI drift: [`docs/failures.md`](docs/failures.md).
 Enabling everything in one call: [`docs/defaults.md`](docs/defaults.md).
-Operating the hardened network (kill switch, rotation, rollback, canary):
+Operating the automation org (kill switch, rotation, rollback, canary):
 [`docs/runbook.md`](docs/runbook.md).
 
 ## License

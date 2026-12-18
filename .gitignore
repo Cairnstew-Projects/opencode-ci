@@ -6,8 +6,6 @@
 # Runtime artifacts (never commit prompts that may contain source/secrets)
 /.opencode-ci/
 
-# Local `network run` checkouts (a clone of each target)
-/opencode-network/
 
 # Local credentials (GitHub App private keys, PATs) — never commit
 /.secrets/

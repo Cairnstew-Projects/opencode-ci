@@ -6,7 +6,7 @@ description: >
 
 inputs:
   mode:
-    description: "file, init, status, poll, notify, backfill, broadcast, sweep, or doctor."
+    description: "file, init, status, poll, receive, digest, or doctor."
     required: false
     default: file
   spec:
@@ -14,7 +14,11 @@ inputs:
     required: false
     default: ""
   issue:
-    description: "Issue number (source for file, upstream for notify; default GITHUB_EVENT_PATH)."
+    description: "Issue number (source for file; default GITHUB_EVENT_PATH)."
+    required: false
+    default: ""
+  event:
+    description: "Event JSON path for receive/digest (default: GITHUB_EVENT_PATH)."
     required: false
     default: ""
   write-mode:
@@ -26,7 +30,7 @@ inputs:
     required: false
     default: ""
   token:
-    description: "GitHub App installation token for cross-repository writes (upstream for file/sweep, downstream for notify)."
+    description: "GitHub App installation token for cross-repository writes (upstream for file)."
     required: false
     default: ""
   github-token:
@@ -54,35 +58,35 @@ inputs:
     required: false
     default: "false"
   dispatch-workflow:
-    description: "Workflow file dispatched when a link resolves (mode=poll|notify)."
+    description: "Workflow file dispatched when a link resolves (mode=poll|receive)."
     required: false
     default: ""
   dispatch-ref:
-    description: "Ref for the dispatched workflow (empty = default branch; mode=poll|notify)."
+    description: "Ref for the dispatched workflow (empty = default branch; mode=poll|receive)."
     required: false
     default: ""
   dispatch-mode:
-    description: "Mode input for the restarted run (review|fix; mode=poll|notify)."
+    description: "Mode input for the restarted run (review|fix; mode=poll|receive)."
     required: false
     default: ""
   tag:
-    description: "Upstream release tag or ref (mode=broadcast)."
+    description: "Upstream release tag or ref (mode=digest override)."
     required: false
     default: ""
   sha:
-    description: "Upstream commit SHA (mode=broadcast, alternative to tag)."
+    description: "Upstream commit SHA (mode=digest override, alternative to tag)."
     required: false
     default: ""
   url:
-    description: "Link to the release or commit (mode=broadcast)."
+    description: "Link to the release or commit (mode=digest override)."
     required: false
     default: ""
   title:
-    description: "Update title (mode=broadcast)."
+    description: "Update title (mode=digest override)."
     required: false
     default: ""
   summary:
-    description: "Short update summary (mode=broadcast)."
+    description: "Short update summary (mode=digest override)."
     required: false
     default: ""
 
@@ -115,23 +119,26 @@ outputs:
     description: "Workflow dispatches attempted (mode=poll)."
     value: ${{ steps.run.outputs.restarted }}
   needs_human:
-    description: "Links that need a human (mode=poll|notify)."
+    description: "Links that need a human (mode=poll|receive)."
     value: ${{ steps.run.outputs.needs_human }}
   state:
-    description: "Upstream outcome applied by mode=notify."
+    description: "Upstream event action applied by mode=receive."
     value: ${{ steps.run.outputs.state }}
-  dependents:
-    description: "Downstream dependents found by mode=notify."
-    value: ${{ steps.run.outputs.dependents }}
   wontfix:
-    description: "Links marked wontfix (mode=notify)."
+    description: "Links marked wontfix (mode=receive)."
     value: ${{ steps.run.outputs.wontfix }}
-  subscribers:
-    description: "Digest subscribers processed (mode=broadcast)."
-    value: ${{ steps.run.outputs.subscribers }}
   posted:
-    description: "Digest updates posted (mode=broadcast)."
+    description: "Digest updates posted (mode=digest)."
     value: ${{ steps.run.outputs.posted }}
+  digests_created:
+    description: "Digest issues created (mode=digest)."
+    value: ${{ steps.run.outputs.digests_created }}
+  scanned:
+    description: "Source issues scanned (mode=receive)."
+    value: ${{ steps.run.outputs.scanned }}
+  reopened:
+    description: "Links flipped back to pending (mode=receive)."
+    value: ${{ steps.run.outputs.reopened }}
 
 runs:
   using: composite
@@ -166,6 +173,7 @@ runs:
         INPUT_MODE: ${{ inputs.mode }}
         INPUT_SPEC: ${{ inputs.spec }}
         INPUT_ISSUE: ${{ inputs.issue }}
+        INPUT_EVENT: ${{ inputs.event }}
         INPUT_WRITE_MODE: ${{ inputs.write-mode }}
         INPUT_REPO: ${{ inputs.repo }}
         INPUT_CONFIG: ${{ inputs.config }}
@@ -220,10 +228,10 @@ runs:
             if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
             if [ "$INPUT_JSON" = "true" ]; then args+=(--json); fi
             ;;
-          notify)
-            args=(upstream notify)
+          receive)
+            args=(upstream receive)
             if [ -n "$INPUT_REPO" ]; then args+=(--repo "$INPUT_REPO"); fi
-            if [ -n "$INPUT_ISSUE" ]; then args+=(--issue "$INPUT_ISSUE"); fi
+            if [ -n "$INPUT_EVENT" ]; then args+=(--event "$INPUT_EVENT"); fi
             if [ -n "$INPUT_DISPATCH_WORKFLOW" ]; then args+=(--dispatch-workflow "$INPUT_DISPATCH_WORKFLOW"); fi
             if [ -n "$INPUT_DISPATCH_REF" ]; then args+=(--dispatch-ref "$INPUT_DISPATCH_REF"); fi
             if [ -n "$INPUT_DISPATCH_MODE" ]; then args+=(--dispatch-mode "$INPUT_DISPATCH_MODE"); fi
@@ -231,24 +239,15 @@ runs:
             if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
             if [ "$INPUT_JSON" = "true" ]; then args+=(--json); fi
             ;;
-          backfill)
-            args=(upstream backfill)
+          digest)
+            args=(upstream digest receive)
             if [ -n "$INPUT_REPO" ]; then args+=(--repo "$INPUT_REPO"); fi
-            if [ -n "$INPUT_LABEL" ]; then args+=(--label "$INPUT_LABEL"); fi
-            if [ -n "$INPUT_MAX" ] && [ "$INPUT_MAX" != "0" ]; then args+=(--max "$INPUT_MAX"); fi
-            if [ -n "$INPUT_CONFIG" ]; then args+=(--config "$INPUT_CONFIG"); fi
-            if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
-            if [ "$INPUT_JSON" = "true" ]; then args+=(--json); fi
-            ;;
-          broadcast)
-            args=(upstream broadcast)
-            if [ -n "$INPUT_REPO" ]; then args+=(--repo "$INPUT_REPO"); fi
+            if [ -n "$INPUT_EVENT" ]; then args+=(--event "$INPUT_EVENT"); fi
             if [ -n "$INPUT_TAG" ]; then args+=(--tag "$INPUT_TAG"); fi
             if [ -n "$INPUT_SHA" ]; then args+=(--sha "$INPUT_SHA"); fi
             if [ -n "$INPUT_URL" ]; then args+=(--url "$INPUT_URL"); fi
             if [ -n "$INPUT_TITLE" ]; then args+=(--title "$INPUT_TITLE"); fi
             if [ -n "$INPUT_SUMMARY" ]; then args+=(--summary "$INPUT_SUMMARY"); fi
-            if [ -n "$INPUT_CONFIG" ]; then args+=(--config "$INPUT_CONFIG"); fi
             if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
             if [ "$INPUT_JSON" = "true" ]; then args+=(--json); fi
             ;;
@@ -259,7 +258,7 @@ runs:
             if [ "$INPUT_JSON" = "true" ]; then args+=(--json); fi
             ;;
           *)
-            echo "upstream: unknown mode '$INPUT_MODE' (want file|init|status|poll|notify|backfill|broadcast|doctor)" >&2
+            echo "upstream: unknown mode '$INPUT_MODE' (want file|init|status|poll|receive|digest|doctor)" >&2
             exit 2
             ;;
         esac

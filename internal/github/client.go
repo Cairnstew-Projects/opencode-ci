@@ -758,7 +758,7 @@ func (c *Client) CloseIssue(ctx context.Context, repo string, number int, reason
 	return &issue, nil
 }
 
-// PullRequest is the subset of a pull request the network runner needs.
+// PullRequest is the subset of a pull request used by repository helpers.
 type PullRequest struct {
 	Number  int    `json:"number"`
 	HTMLURL string `json:"html_url"`

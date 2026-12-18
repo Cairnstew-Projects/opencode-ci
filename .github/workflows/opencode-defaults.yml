@@ -43,12 +43,15 @@ on:
         type: boolean
         default: true
       enable-notify:
+        description: "Deprecated no-op; upstream issue events use repo-connect."
         type: boolean
         default: true
       enable-broadcast:
+        description: "Deprecated no-op; releases use repo-connect."
         type: boolean
         default: true
       enable-backfill:
+        description: "Deprecated no-op; the reverse-index backfill is retired."
         type: boolean
         default: false
       enable-sweep:
@@ -161,6 +164,7 @@ on:
         type: string
         default: ""
       upstream-tag:
+        description: "Deprecated no-op; release publication uses the repo-connect publisher."
         type: string
         default: ""
 
@@ -181,9 +185,6 @@ jobs:
       run_failures: ${{ steps.p.outputs.run_failures }}
       run_manual: ${{ steps.p.outputs.run_manual }}
       run_watch: ${{ steps.p.outputs.run_watch }}
-      run_notify: ${{ steps.p.outputs.run_notify }}
-      run_backfill: ${{ steps.p.outputs.run_backfill }}
-      run_broadcast: ${{ steps.p.outputs.run_broadcast }}
       run_sweep: ${{ steps.p.outputs.run_sweep }}
       run_gate: ${{ steps.p.outputs.run_gate }}
       manual_task: ${{ steps.p.outputs.manual_task }}
@@ -206,9 +207,6 @@ jobs:
           ENABLE_DOCS: ${{ inputs.enable-docs }}
           ENABLE_FAILURES: ${{ inputs.enable-failures }}
           ENABLE_WATCH: ${{ inputs.enable-watch }}
-          ENABLE_NOTIFY: ${{ inputs.enable-notify }}
-          ENABLE_BROADCAST: ${{ inputs.enable-broadcast }}
-          ENABLE_BACKFILL: ${{ inputs.enable-backfill }}
           ENABLE_SWEEP: ${{ inputs.enable-sweep }}
           ENABLE_GATE: ${{ inputs.enable-gate-on-push }}
           DOCS_CADENCE: ${{ inputs.docs-cadence }}
@@ -270,17 +268,6 @@ jobs:
           if [ "$watch" = "true" ] && [ "$ENABLE_WATCH" = "true" ]; then run_watch=true; fi
           if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-watch" ] && [ "$ENABLE_WATCH" = "true" ]; then run_watch=true; fi
 
-          run_notify=false
-          if [ "$EVENT" = "issues" ] && { [ "$ISSUE_ACTION" = "closed" ] || [ "$ISSUE_ACTION" = "reopened" ]; } && [ "$ENABLE_NOTIFY" = "true" ]; then run_notify=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-notify" ] && [ "$ENABLE_NOTIFY" = "true" ]; then run_notify=true; fi
-
-          run_backfill=false
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-backfill" ] && [ "$ENABLE_BACKFILL" = "true" ]; then run_backfill=true; fi
-
-          run_broadcast=false
-          if [ "$EVENT" = "release" ] && [ "$ENABLE_BROADCAST" = "true" ]; then run_broadcast=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-broadcast" ] && [ "$ENABLE_BROADCAST" = "true" ]; then run_broadcast=true; fi
-
           sweep=false
           if [ "$EVENT" = "schedule" ] && [ -n "$SWEEP_CRON" ] && [ "$SCHEDULE" = "$SWEEP_CRON" ]; then sweep=true; fi
           run_sweep=false
@@ -298,7 +285,6 @@ jobs:
             printf '::notice title=opencode paused::Repository or organization variable OPENCODE_CI_PAUSED is set; no jobs will run.\n'
             run_issue=false; run_pr=false; run_implement=false; run_harden=false
             run_docs=false; run_failures=false; run_manual=false; run_watch=false
-            run_notify=false; run_backfill=false; run_broadcast=false
             run_sweep=false; run_gate=false
           fi
 
@@ -311,9 +297,6 @@ jobs:
           emit run_manual "$run_manual"
           emit manual_task "$manual_task"
           emit run_watch "$run_watch"
-          emit run_notify "$run_notify"
-          emit run_backfill "$run_backfill"
-          emit run_broadcast "$run_broadcast"
           emit run_sweep "$run_sweep"
           emit run_gate "$run_gate"
           emit issue_template "$issue_template"
@@ -483,64 +466,6 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@main
     secrets: inherit
 
-  notify:
-    needs: plan
-    if: needs.plan.outputs.run_notify == 'true'
-    permissions:
-      contents: read
-      issues: write
-      actions: write
-    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-notify.yml@main
-    secrets: inherit
-    with:
-      issue: ${{ github.event_name == 'issues' && format('{0}', github.event.issue.number) || inputs.issue-number }}
-
-  backfill:
-    needs: plan
-    if: needs.plan.outputs.run_backfill == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Mint App token
-        id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
-        with:
-          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
-          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
-          permission-issues: write
-      - name: Backfill dependents index
-        uses: Cairnstew-Projects/opencode-ci@main
-        with:
-          command: upstream
-          extra-args: backfill --owner ${{ github.repository_owner }} --json
-          oidc: false
-          install-opencode: false
-          upload-artifacts: false
-        env:
-          UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}
-
-  broadcast:
-    needs: plan
-    if: needs.plan.outputs.run_broadcast == 'true'
-    permissions:
-      contents: read
-      issues: write
-    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-broadcast.yml@main
-    secrets: inherit
-    with:
-      tag: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.upstream-tag }}
-      url: ${{ github.event_name == 'release' && github.event.release.html_url || '' }}
-      title: ${{ github.event_name == 'release' && github.event.release.name || '' }}
-      summary: ${{ github.event_name == 'release' && github.event.release.body || '' }}
-
   sweep:
     needs: plan
     if: needs.plan.outputs.run_sweep == 'true'
@@ -553,6 +478,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Resolve repository scope from repo-connect.toml
+        id: scope
+        run: echo "repos=$(bash scripts/repo-list.sh --csv)" >> "$GITHUB_OUTPUT"
       - name: Mint App token
         id: app
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
@@ -560,7 +488,7 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
+          repositories: ${{ steps.scope.outputs.repos }}
           permission-issues: write
       - name: Sweep proposals
         uses: Cairnstew-Projects/opencode-ci@main

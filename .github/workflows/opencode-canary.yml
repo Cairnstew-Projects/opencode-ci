@@ -4,7 +4,8 @@ name: opencode canary
 # 1. OIDC credential exchange + usage API gate (no model run);
 # 2. App token mint and repository/workflow read;
 # 3. upstream doctor (App installation coverage + allowlist + labels);
-# 4. upstream broadcast dry-run (no writes).
+# 4. repo-connect validate, route, doctor --live, and an offline simulate
+#    (no model spend, no dispatch writes).
 #
 # The central health workflow alerts if no successful canary ran in 8 days.
 # Model-spending game-day checks (notify, PR review) stay manual; see
@@ -56,6 +57,10 @@ jobs:
           upload-artifacts: false
           exit-on: never
 
+      - name: Resolve repository scope from repo-connect.toml
+        id: scope
+        run: echo "repos=$(bash scripts/repo-list.sh --csv)" >> "$GITHUB_OUTPUT"
+
       - name: Mint App token
         id: app
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
@@ -63,10 +68,10 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python,Cairnstew-Projects.github.io,paper-handler
+          repositories: ${{ steps.scope.outputs.repos }}
           permission-actions: read
           permission-contents: read
-          permission-issues: write
+          permission-issues: read
           permission-metadata: read
 
       - name: Verify App token
@@ -81,7 +86,7 @@ jobs:
             exit 1
           fi
 
-      - name: Upstream doctor and broadcast dry-run
+      - name: Upstream doctor
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}
@@ -89,4 +94,26 @@ jobs:
         run: |
           set -euo pipefail
           "$OPENCODE_CI_BIN" upstream doctor --json
-          "$OPENCODE_CI_BIN" upstream broadcast             --repo "$GITHUB_REPOSITORY"             --to Cairnstew-Projects/tickerkit             --event canary             --tag canary-check             --title "canary check"             --summary "Spend-free broadcast dry-run"             --dry-run --json
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install repo-connect
+        run: python3 -m pip install --quiet "git+https://github.com/Cairnstew-Projects/repo-connect@30e2c4f1404a6bcf85e16743add08045cdb68d58"
+
+      - name: repo-connect validate, route, doctor, simulate
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo-connect validate --manifest repo-connect.toml --json
+          repo-connect route upstream.issue.changed --manifest repo-connect.toml
+          repo-connect route repo.released --manifest repo-connect.toml
+          repo-connect doctor --manifest repo-connect.toml --live --token "$APP_TOKEN" --json
+          repo-connect simulate upstream.issue.changed --manifest repo-connect.toml \
+            --payload '{"upstream":"Cairnstew-Projects/opencode-ci","issue":1,"action":"closed","state_reason":"completed","title":"canary","url":"https://github.com/Cairnstew-Projects/opencode-ci/issues/1","updated_at":"2026-12-18T00:00:00Z"}' --json
+          repo-connect simulate repo.released --manifest repo-connect.toml \
+            --payload '{"tag":"canary-check","url":"https://github.com/Cairnstew-Projects/opencode-ci/releases/tag/canary-check","title":"canary check","summary":"Spend-free simulation","sha":""}' --json

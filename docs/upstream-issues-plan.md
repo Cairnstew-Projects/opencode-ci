@@ -1,3 +1,5 @@
+> **Superseded (2026-12-18):** cross-repository event delivery now uses repo-connect (`repo-connect.toml`, receiver workflows and `upstream receive`/`digest receive`). The polling/reverse-index details below are historical; see [`upstream.md`](upstream.md) and [`repo-connect-plan.md`](repo-connect-plan.md).
+
 # Upstream issue reporting — implementation plan
 
 Status: P0-P3 implemented; P4 partial (init/doctor/setup workflow exist, the

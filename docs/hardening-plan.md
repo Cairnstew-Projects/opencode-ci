@@ -76,7 +76,7 @@ caller variables drift across repos.
 - [ ] Create/provision an org-owned App for org repos (all seven, including the
   site).
 - [x] Request explicit `permission-*` scopes and `repositories:` on every
-  `create-github-app-token`; set `OPENCODE_UPSTREAM_REPOS` on every org repo.
+  `create-github-app-token`; derive subscriber scopes from `repo-connect.toml`.
 - [x] Protect `production` environment to `main`/`v*`; keep `pr-review`
   branch-appropriate; document OIDC/App rotation and break-glass in
   `docs/runbook.md`.
@@ -136,7 +136,7 @@ best-effort.
 - [x] Distinguish upstream `403` (error/retry) from `404/410` (unavailable) in
   `upstream poll`.
 - [ ] Durable budget ledger/lock and serialized model jobs across repos.
-- [x] Scheduled weekly `upstream backfill` + broadcast release reconciliation.
+- [x] Scheduled weekly `upstream backfill` + broadcast release reconciliation. (Retired 2026-12-18 by repo-connect fan-out and receiver idempotency; manual publisher replay replaces it.)
 
 **Acceptance:** regression tests cover 403 rate-limit retry, usage retry,
 multi-page comments, and poll 403; budget lock prevents concurrent overspend.
@@ -148,8 +148,9 @@ multi-page comments, and poll 403; budget lock prevents concurrent overspend.
   bad-reusable rollback, and branch/environment protection checks
   (`docs/runbook.md`).
 - [x] Periodic game-day/canary: OIDC exchange, App mint, upstream doctor and
-  broadcast dry-run in the weekly spend-free `opencode-canary.yml`; notify and
-  PR review smoke tests documented as manual game-day steps in `docs/runbook.md`.
+  repo-connect validate/doctor/simulate in the weekly spend-free
+  `opencode-canary.yml`; publisher replay and PR review smoke tests documented
+  as manual game-day steps in `docs/runbook.md`.
 - [x] Refresh stale docs (architecture credential claims, example pins, App
   permission comments).
 

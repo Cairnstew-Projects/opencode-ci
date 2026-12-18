@@ -4,15 +4,12 @@
 # when any alert is present so the workflow run is visibly red.
 set -euo pipefail
 
-repos=(
-  Cairnstew-Projects/opencode-ci
-  Cairnstew-Projects/tickerkit
-  Cairnstew-Projects/ticker-ml
-  Cairnstew-Projects/ticker-news-signals
-  Cairnstew-Projects/researcher-python
-  Cairnstew-Projects/Cairnstew-Projects.github.io
-  Cairnstew-Projects/paper-handler
-)
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if ! repo_list="$(bash "$script_dir/repo-list.sh")" || [ -z "$repo_list" ]; then
+  echo "health-check: failed to resolve repositories from repo-connect.toml" >&2
+  exit 1
+fi
+mapfile -t repos <<<"$repo_list"
 required_vars=(OPENCODE_ISSUE_AUTOFIX OPENCODE_ISSUE_AUTOMERGE OPENCODE_PR_AUTOMERGE OPENCODE_UPSTREAM_ALLOW OPENCODE_UPSTREAM_MODE)
 since="$(date -u -d '30 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
 stale_since="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
@@ -54,9 +51,6 @@ for repo in "${repos[@]}"; do
     else
       ok "required variables present"
     fi
-    if ! grep -qx 'OPENCODE_UPSTREAM_REPOS' <<<"$vars"; then
-      warn "OPENCODE_UPSTREAM_REPOS unset (App token spans all installed repositories)"
-    fi
     if grep -qx 'OPENCODE_CI_PAUSED' <<<"$vars"; then
       paused="$(GH_TOKEN="$vars_token" gh variable get OPENCODE_CI_PAUSED -R "$repo" 2>/dev/null | tr -d '[:space:]' || true)"
       if [ "$paused" = "true" ] || [ "$paused" = "1" ]; then alert "OPENCODE_CI_PAUSED is set"; fi
@@ -77,7 +71,6 @@ for repo in "${repos[@]}"; do
     grep -qF 'uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@' <<<"$caller" || drift+=("defaults workflow not called")
     for needle in \
       'types: [opened, reopened, labeled, closed]' \
-      'types: [published]' \
       'pr-environment:' \
       'task: ${{ inputs.task }}' \
       'mode: ${{ inputs.mode }}' \
@@ -86,8 +79,7 @@ for repo in "${repos[@]}"; do
       'pr-number: ${{ inputs.pr-number }}' \
       'pr-base: ${{ inputs.pr-base }}' \
       'run-id: ${{ inputs.run-id }}' \
-      'upstream: ${{ inputs.upstream }}' \
-      'upstream-tag: ${{ inputs.upstream-tag }}'; do
+      'upstream: ${{ inputs.upstream }}'; do
       grep -qF -- "$needle" <<<"$caller" || drift+=("missing ${needle}")
     done
     cron_count="$(grep -cE '^[[:space:]]*- cron:' <<<"$caller" || true)"

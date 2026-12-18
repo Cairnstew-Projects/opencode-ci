@@ -20,7 +20,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  scope:
+    name: resolve repo scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      repos: ${{ steps.list.outputs.repos }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Resolve repositories from repo-connect.toml
+        id: list
+        run: echo "repos=$(bash scripts/repo-list.sh --csv)" >> "$GITHUB_OUTPUT"
+
   health:
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -39,7 +55,7 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python,Cairnstew-Projects.github.io,paper-handler
+          repositories: ${{ needs.scope.outputs.repos }}
           permission-actions: read
           permission-issues: write
           permission-contents: read
@@ -55,6 +71,7 @@ jobs:
 
   janitor:
     name: pr janitor
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -74,7 +91,7 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python,Cairnstew-Projects.github.io,paper-handler
+          repositories: ${{ needs.scope.outputs.repos }}
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write

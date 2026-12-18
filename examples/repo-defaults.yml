@@ -9,8 +9,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  release:
-    types: [published]
   schedule:
     - cron: "23 19 * * *"
     - cron: "29 19 * * *"
@@ -32,9 +30,7 @@ on:
             ci-review,
             fix-ci,
             upstream-watch,
-            upstream-notify,
-            upstream-backfill,
-            upstream-broadcast,
+            upstream-sweep,
             gate,
           ]
         default: gate
@@ -65,10 +61,6 @@ on:
         default: ""
       upstream:
         description: "Upstream outcome (issue-fix)"
-        type: string
-        default: ""
-      upstream-tag:
-        description: "Tag for upstream-broadcast"
         type: string
         default: ""
 
@@ -119,4 +111,3 @@ jobs:
       pr-base: ${{ inputs.pr-base }}
       run-id: ${{ inputs.run-id }}
       upstream: ${{ inputs.upstream }}
-      upstream-tag: ${{ inputs.upstream-tag }}
