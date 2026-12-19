@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - name: Resolve repositories from repo-connect.toml
         id: list
-        run: echo "repos=$(bash scripts/repo-list.sh --csv)" >> "$GITHUB_OUTPUT"
+        run: echo "repos=$(bash scripts/repo-list.sh --names --csv)" >> "$GITHUB_OUTPUT"
 
   janitor:
     name: pr janitor

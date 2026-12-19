@@ -146,8 +146,9 @@ The publisher workflows are `opencode-upstream-publish.yml` (issues
 event; receivers are idempotent, so replay is safe.
 
 The publisher token is narrowed to the manifest subscribers for that topic via
-`scripts/repo-list.sh --topic <topic> --csv` (fed to
-`actions/create-github-app-token`'s `repositories:` input). Health, janitor and
+`scripts/repo-list.sh --topic <topic> --names --csv` (fed to
+`actions/create-github-app-token`'s `repositories:` input, which expects bare
+repository names under its `owner:` input). Health, janitor and
 the manual upstream sweep use the default `scripts/repo-list.sh` inventory, which is
 the manifest subscribers plus the explicit control repository (and any
 `EXTRA_REPOS`), not inferred from pub/sub alone.

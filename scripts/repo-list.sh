@@ -5,6 +5,9 @@
 # explicit EXTRA_REPOS) — the inventory used by health, janitor, and sweep.
 # --topic NAME: subscribers of one topic only (publisher token scopes).
 # --include-control with --topic adds the control repository explicitly.
+# --names: output bare repository names (no owner prefix) for
+# actions/create-github-app-token's `repositories:` input, which resolves each
+# entry under its own `owner:` input.
 #
 # Output: newline-separated owner/name, or comma-separated with --csv.
 set -euo pipefail
@@ -12,6 +15,7 @@ set -euo pipefail
 manifest="${REPO_CONNECT_MANIFEST:-repo-connect.toml}"
 topic=""
 csv=false
+names=false
 include_control=
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -19,6 +23,7 @@ while [ "$#" -gt 0 ]; do
     --topic) topic="${2:?}"; shift 2 ;;
     --include-control) include_control=true; shift ;;
     --csv) csv=true; shift ;;
+    --names) names=true; shift ;;
     -h|--help)
       echo "usage: $0 [--manifest PATH] [--topic NAME] [--include-control] [--csv]" >&2
       exit 0
@@ -33,7 +38,7 @@ if [ -z "$include_control" ]; then
 fi
 
 MANIFEST="$manifest" TOPIC="$topic" INCLUDE_CONTROL="$include_control" \
-EXTRA_REPOS="${EXTRA_REPOS:-}" CSV="$csv" python3 - <<'PY'
+EXTRA_REPOS="${EXTRA_REPOS:-}" CSV="$csv" NAMES="$names" python3 - <<'PY'
 import os
 import sys
 import tomllib
@@ -87,5 +92,7 @@ for extra in os.environ.get("EXTRA_REPOS", "").replace(",", " ").split():
     add(extra)
 
 sep = "," if os.environ["CSV"] == "true" else "\n"
+if os.environ["NAMES"] == "true":
+    repos = [repo.split("/", 1)[1] for repo in repos]
 print(sep.join(repos))
 PY
