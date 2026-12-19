@@ -84,7 +84,9 @@ jobs:
           repo-connect validate --manifest repo-connect.toml
           repo-connect doctor --manifest repo-connect.toml
           bash scripts/repo-list.sh --csv
+          bash scripts/repo-list.sh --names --csv
           bash scripts/repo-list.sh --topic upstream.issue.changed --csv
+          bash scripts/repo-list.sh --topic upstream.issue.changed --names --csv
           bash scripts/repo-list.sh --topic repo.released --csv
 
   nix:

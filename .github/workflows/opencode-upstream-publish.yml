@@ -93,7 +93,7 @@ jobs:
       - name: Resolve subscriber scope
         if: steps.build.outputs.publish == 'true'
         id: scope
-        run: echo "repos=$(bash scripts/repo-list.sh --topic upstream.issue.changed --csv)" >> "$GITHUB_OUTPUT"
+        run: echo "repos=$(bash scripts/repo-list.sh --topic upstream.issue.changed --names --csv)" >> "$GITHUB_OUTPUT"
 
       - name: Mint App token
         if: steps.build.outputs.publish == 'true'

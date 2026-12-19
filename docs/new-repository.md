@@ -131,7 +131,7 @@ topics and receiver-side local filing if that routing complexity is justified.
 
 ```bash
 # From the control repository, spend-free:
-bash scripts/repo-list.sh --topic upstream.issue.changed --csv
+bash scripts/repo-list.sh --topic upstream.issue.changed --names --csv
 repo-connect validate --manifest repo-connect.toml
 repo-connect doctor --manifest repo-connect.toml --live --token "$GH_TOKEN"
 ```

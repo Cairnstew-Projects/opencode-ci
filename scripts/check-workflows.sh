@@ -114,6 +114,15 @@ for path in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     if re.search(r"(?m)^\s+schedule:\s*$", text):
         if rel not in ALLOWED_SCHEDULED_WORKFLOWS:
             problems.append(f"{rel}: on.schedule is not on the explicit-schedule allowlist")
+    # Regression guard: actions/create-github-app-token resolves each
+    # `repositories:` entry under its `owner:` input, so an owner/name scope
+    # from repo-list.sh becomes owner/owner/name and 404s when minting.
+    if "repositories: ${{" in text:
+        for m in re.finditer(r"repo-list\.sh([^\"')\n]*)", text):
+            if "--names" not in m.group(1):
+                problems.append(
+                    f"{rel}: repo-list.sh scope fed to create-github-app-token must pass --names"
+                )
 for path in sorted(pathlib.Path("examples").glob("*.yml")):
     text = path.read_text()
     rel = str(path)
