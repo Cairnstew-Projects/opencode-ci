@@ -161,6 +161,11 @@ if defaults_path.exists():
     if re.search(r"github\.event_name\s*==\s*['\"]schedule['\"]", defaults_text):
         problems.append(f"{defaults_path}: behaviour derived from github.event_name == 'schedule'")
 
+    if "OPENCODE_AUTOFIX_ENABLED != 'false'" in text:
+        problems.append(
+            f"{path}: unset vars compare equal to 0/false in GitHub expressions; "
+            "gate the autofix default-on switch with !contains(fromJSON('[\"false\",\"0\"]'), ...)"
+        )
 for path in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     text = path.read_text()
     rel = str(path)

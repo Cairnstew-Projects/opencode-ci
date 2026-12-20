@@ -100,7 +100,7 @@ jobs:
     if: >-
       (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
       (github.event_name == 'workflow_dispatch' ||
-       (vars.OPENCODE_AUTOFIX_ENABLED != 'false' && vars.OPENCODE_AUTOFIX_ENABLED != '0')) &&
+       !contains(fromJSON('["false","0"]'), vars.OPENCODE_AUTOFIX_ENABLED)) &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event.issue.state == 'open' &&
        !contains(github.event.issue.labels.*.name, 'needs-human') &&
