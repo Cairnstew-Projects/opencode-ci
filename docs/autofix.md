@@ -41,7 +41,8 @@ the model's workspace, and the protected-path restore keeps `.github/`,
   at most 2 attempts (`--max-attempts`); the next auto run is skipped and the
   issue gets `needs-human`. Human issues fall back to `issue-<n>`.
 - **Rolling daily cap.** At most 3 auto-fix attempts in 24h
-  (`--max-per-day`, `--window-hours`), regardless of fingerprint.
+  (`--max-per-day`, `--window-hours`), regardless of fingerprint. Hitting the
+  cap also trips the breaker and opens the single breaker issue.
 - **Red-merge circuit breaker.** Three consecutive bot merges whose post-merge
   push CI is red trip the breaker. This includes PR-review merges. A single
   open breaker issue labelled `opencode-autofix-breaker,needs-human` is opened

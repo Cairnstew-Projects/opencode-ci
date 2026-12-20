@@ -91,11 +91,12 @@ gh variable delete OPENCODE_CI_PAUSED --org Cairnstew-Projects
 
 The health report alerts while a repository is paused.
 
-For a narrower stop of only the automatic issue/PR fixer, set
+For a narrower stop of the automatic issue/PR/generator paths, set
 `OPENCODE_AUTOFIX_ENABLED=false` (repository or organization variable). The
-issue and PR-review workflows then skip without affecting scheduled work; the
-failure-sweep and manual dispatch paths still exist. Automatic fixes also keep
-their own circuit breaker on the `opencode/autofix-state` branch; an open
+issue, PR-review, and scheduled feature/harden/docs model runs then skip, while
+the failure sweep and manual `workflow_dispatch` paths remain available except
+when `OPENCODE_CI_PAUSED` is set. Automatic fixes also keep their own circuit
+breaker on the `opencode/autofix-state` branch; an open
 `opencode-autofix-breaker` issue means an operator should inspect the state
 branch and clear it before re-enabling. See [`autofix.md`](autofix.md).
 

@@ -159,7 +159,8 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
   `pr-environment`) match each repository's Console credentials.
 - **Emergency pause**: set repository variable `OPENCODE_CI_PAUSED=true` to
   stop every defaults-routed job without editing workflows; set
-  `OPENCODE_AUTOFIX_ENABLED=false` to stop only the automatic issue/PR paths.
+  `OPENCODE_AUTOFIX_ENABLED=false` to stop automatic issue/PR/scheduled
+  generator paths (manual `workflow_dispatch` remains available unless paused).
   The control
   repository's explicit `opencode-health.yml` reports paused repos, open
   failure/needs-human issues, stale automation PRs, and missing variables;

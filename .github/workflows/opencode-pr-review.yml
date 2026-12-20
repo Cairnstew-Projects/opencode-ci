@@ -12,9 +12,10 @@ name: opencode PR review + fix
 # Safety:
 #   * Same-repository, non-draft PRs by trusted authors or bots only; fork PRs
 #     are skipped (no secrets/writable token).
-#   * Human and third-party bot PRs are reviewed automatically from the event;
-#     the opencode-ci generator workflows dispatch a review for their own PRs.
-#     `.github/` and `.opencode-ci.json` are restored before any commit.
+#   * Human, third-party bot and opencode-ci generator PRs are reviewed
+#     automatically from the event; only GITHUB_TOKEN-authored PRs need the
+#     explicit fallback dispatch (their events are suppressed). `.github/` and
+#     `.opencode-ci.json` are restored before any commit.
 #   * ruff + offline pytest run before fixes are committed or the PR is merged.
 #   * Set OPENCODE_PR_AUTOMERGE=false to stop at the review comment.
 #   * OPENCODE_CI_PAUSED / OPENCODE_AUTOFIX_ENABLED stop this job.
@@ -92,7 +93,7 @@ concurrency:
         !(
           contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) ||
           (github.event.pull_request.user.type == 'Bot' &&
-           !contains(fromJSON('["github-actions[bot]","opencode-ci[bot]"]'), github.event.pull_request.user.login))
+           !contains(fromJSON('["github-actions[bot]"]'), github.event.pull_request.user.login))
         ))
       )
       && format('skip-{0}', github.run_id)
@@ -104,7 +105,8 @@ jobs:
   review-fix:
     if: >-
       (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
-      (vars.OPENCODE_AUTOFIX_ENABLED != 'false' && vars.OPENCODE_AUTOFIX_ENABLED != '0') &&
+      (github.event_name == 'workflow_dispatch' ||
+       (vars.OPENCODE_AUTOFIX_ENABLED != 'false' && vars.OPENCODE_AUTOFIX_ENABLED != '0')) &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.pull_request.draft == false &&
         github.event.pull_request.head.repo.full_name == github.repository &&
@@ -112,7 +114,7 @@ jobs:
         !contains(github.event.pull_request.labels.*.name, 'opencode-autofix-breaker') &&
         (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) ||
          (github.event.pull_request.user.type == 'Bot' &&
-          !contains(fromJSON('["github-actions[bot]","opencode-ci[bot]"]'), github.event.pull_request.user.login))
+          !contains(fromJSON('["github-actions[bot]"]'), github.event.pull_request.user.login))
         )))
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -227,21 +229,21 @@ jobs:
           echo "::notice title=autofix PR skipped::${REASON} (needs_human=${NEEDS_HUMAN}, breaker=${BREAKER})"
 
       - name: Set up Python
-        if: steps.gate.outputs.should_run == 'true' && inputs.setup-python != ''
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && inputs.setup-python != ''
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ inputs.setup-python }}
           cache: pip
 
       - name: Set up uv
-        if: steps.gate.outputs.should_run == 'true' && inputs.setup-uv
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && inputs.setup-uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
           enable-cache: true
 
       - name: Prepare project
-        if: steps.gate.outputs.should_run == 'true' && inputs.setup != ''
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && inputs.setup != ''
         run: ${{ inputs.setup }}
 
       - name: Build diff
@@ -467,7 +469,11 @@ jobs:
           fi
 
       - name: Label post-merge CI failure
-        if: steps.merge.outputs.merged == 'true' && steps.main_ci.outputs.ci_state != 'green'
+        if: >-
+          steps.merge.outputs.merged == 'true' &&
+          steps.merge.outputs.merge_sha != '' &&
+          steps.main_ci.outputs.ci_state != '' &&
+          steps.main_ci.outputs.ci_state != 'green'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -475,6 +481,16 @@ jobs:
           gh label create needs-human --color FBCA04 \
             --description "Automation has stopped retrying" >/dev/null 2>&1 || true
           gh pr edit "$PR" --add-label needs-human >/dev/null 2>&1 || true
+          # Reopen any issues auto-closed by `Fixes #<n>` at merge time so
+          # failed post-merge verification does not read as resolved.
+          body="$(gh pr view "$PR" --json body --jq '.body // ""' 2>/dev/null || true)"
+          for n in $(printf '%s\n' "$body" | grep -ioE '(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+' | grep -oE '[0-9]+' | sort -u); do
+            state="$(gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json state --jq '.state' 2>/dev/null || true)"
+            if [ "$state" = "CLOSED" ]; then
+              gh issue reopen "$n" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true
+              gh issue edit "$n" --repo "$GITHUB_REPOSITORY" --add-label needs-human >/dev/null 2>&1 || true
+            fi
+          done
 
       - name: Record autofix merge outcome
         if: steps.merge.outputs.merged == 'true'

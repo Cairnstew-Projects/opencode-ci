@@ -130,7 +130,8 @@ jobs:
     if: >-
       needs.cadence.outputs.should_run == 'true' &&
       (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
-      (vars.OPENCODE_AUTOFIX_ENABLED != 'false' && vars.OPENCODE_AUTOFIX_ENABLED != '0')
+      (github.event_name == 'workflow_dispatch' ||
+       (vars.OPENCODE_AUTOFIX_ENABLED != 'false' && vars.OPENCODE_AUTOFIX_ENABLED != '0'))
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 120
