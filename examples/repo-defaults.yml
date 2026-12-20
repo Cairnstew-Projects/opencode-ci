@@ -1,5 +1,7 @@
-# Example one-call caller. Copy to .github/workflows/opencode-ci.yml and
-# replace the cron slots, OIDC ids, setup/checks, and enable flags.
+# Example event and explicit-dispatch caller. Copy to
+# .github/workflows/opencode-ci.yml and replace the OIDC ids, setup/checks,
+# and enable flags. Scheduled model work lives in a separate explicit workflow
+# (see examples/repo-scheduled.yml); this caller carries no cron routing.
 name: opencode ci
 
 on:
@@ -9,11 +11,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  release:
-    types: [published]
-  schedule:
-    - cron: "23 19 * * *"
-    - cron: "29 19 * * *"
   workflow_dispatch:
     inputs:
       task:
@@ -31,10 +28,6 @@ on:
             failures,
             ci-review,
             fix-ci,
-            upstream-watch,
-            upstream-notify,
-            upstream-backfill,
-            upstream-broadcast,
             gate,
           ]
         default: gate
@@ -67,10 +60,6 @@ on:
         description: "Upstream outcome (issue-fix)"
         type: string
         default: ""
-      upstream-tag:
-        description: "Tag for upstream-broadcast"
-        type: string
-        default: ""
 
 permissions:
   contents: write
@@ -88,10 +77,7 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
     secrets: inherit
     with:
-      daily-cron: "23 19 * * *"
-      watch-cron: "29 19 * * *"
       enable-implement: true
-      enable-sweep: false
       enable-gate-on-push: true
       implement-template: feature
       oidc-client-id: sk_replace_me
@@ -119,4 +105,3 @@ jobs:
       pr-base: ${{ inputs.pr-base }}
       run-id: ${{ inputs.run-id }}
       upstream: ${{ inputs.upstream }}
-      upstream-tag: ${{ inputs.upstream-tag }}

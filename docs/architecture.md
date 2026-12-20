@@ -16,9 +16,8 @@ internal/
   runner/                 opencode process execution, artifacts, NDJSON parsing
   prompt/                 frontmatter + text/template, built-ins, scaffold, lint rules
   github/                 GITHUB_OUTPUT, step summary, annotations, masks
-  upstream/               cross-repository proposal validation, filing, tracking
+  upstream/               upstream proposal validation, filing, tracking, local event receivers
   failures/               failed-run digest, issue dedupe, loop-safe filing
-  network/                multi-repository fan-out, checks, and pull requests
   logx/                   structured, redacting logger
   version/                build identity
 prompts -> internal/prompt/builtin
@@ -37,7 +36,7 @@ once and inherits every action:
 
 ```
 .github/workflows/
-  opencode-defaults.yml   one-call router: events + cron -> per-action jobs
+  opencode-defaults.yml   one-call router: events + explicit tasks -> per-action jobs
   opencode-issue.yml      reusable: issue triage/fix, upstream filing
   opencode-pr-review.yml  reusable: PR review/fix/merge
   opencode-feature.yml    reusable: implement / feature PR
@@ -46,18 +45,36 @@ once and inherits every action:
   opencode-failures.yml   reusable: failed-run sweep + ci-review
   opencode-manual.yml     reusable: dispatch-only triage/review/fix-ci
   opencode-gate.yml       reusable: budget gate only
-  upstream-watch.yml      reusable: upstream issue poller
-  opencode-ci.yml         this repository's caller (control settings)
-  network.yml             manual multi-repo fan-out (no schedule)
+  upstream-watch.yml      reusable: manual upstream issue poller fallback
+  opencode-upstream-publish.yml  repo-connect publisher for upstream.issue.changed
+  opencode-release-publish.yml   repo-connect publisher for repo.released
+  opencode-ci.yml         this repository's event/dispatch caller (control settings)
+  opencode-scheduled.yml  this repository's explicit scheduled caller (task=daily)
+  opencode-health.yml     explicit scheduled health/dead-man report
+  opencode-janitor.yml    explicit scheduled PR janitor
+  opencode-canary.yml     explicit scheduled spend-free canary
+  opencode-upstream-sweep.yml  manual proposal-filing maintenance workflow
 ```
 
-`opencode-defaults.yml` has a small `plan` job that maps the trigger
-(`issues`, `pull_request`, `push`, `schedule` slot, or `workflow_dispatch` task)
-and the `enable-*` inputs onto per-action jobs, so a caller only supplies event
-triggers, cron slots, and repo-specific inputs (`setup`, `checks`, `add-paths`,
-OIDC ids, template names). `examples/repo-defaults.yml` is the canonical caller;
-[`defaults.md`](defaults.md) documents every input and the spread-schedule
-table. The per-action workflows are thin wrappers over the composite action and
+`repo-connect.toml` at the repository root is the org pub/sub manifest. It maps
+each topic (`upstream.issue.changed`, `repo.released`) to subscriber
+repositories and declares its inline event schema. `scripts/repo-list.sh`
+derives token scopes and the org repository inventory from it (plus the
+explicit control repository); the manifest is not inferred from a hardcoded
+list. Subscriber repositories carry the small receiver workflows from
+`examples/upstream-receive.yml` and `examples/release-digest.yml`; receivers use
+only their local `GITHUB_TOKEN` and the local `upstream receive` / `upstream
+digest receive` commands. The manual `opencode-upstream-sweep.yml` maintenance
+workflow remains as the single documented cross-repository issue write.
+
+`opencode-defaults.yml` has a small `plan` job that maps the trigger (GitHub
+events such as `issues`, `pull_request`, or `push`, plus an explicit `task`) and
+the `enable-*` inputs onto per-action jobs. It does not accept cron strings,
+match `github.event.schedule`, or infer behaviour from a schedule event.
+`examples/repo-defaults.yml` is the canonical event/dispatch caller and
+`examples/repo-scheduled.yml` is the explicit scheduled caller (fixed
+`task: daily`, `mode: apply`); [`defaults.md`](defaults.md) documents every
+input. The per-action workflows are thin wrappers over the composite action and
 the built-in templates; they contain no Go logic of their own.
 
 ## Data flow

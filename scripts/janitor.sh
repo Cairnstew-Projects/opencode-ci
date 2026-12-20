@@ -15,17 +15,15 @@ stale_hours="${JANITOR_STALE_HOURS:-24}"
 now="$(date -u +%s)"
 stale_cutoff=$((now - stale_hours * 3600))
 
-repos=(
-  Cairnstew-Projects/opencode-ci
-  Cairnstew-Projects/tickerkit
-  Cairnstew-Projects/ticker-ml
-  Cairnstew-Projects/ticker-news-signals
-  Cairnstew-Projects/researcher-python
-  Cairnstew-Projects/Cairnstew-Projects.github.io
-  Cairnstew-Projects/paper-handler
-)
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -n "${JANITOR_REPOS:-}" ]; then
   read -r -a repos <<< "${JANITOR_REPOS//,/ }"
+else
+  if ! repo_list="$(bash "$script_dir/repo-list.sh")" || [ -z "$repo_list" ]; then
+    echo "janitor: failed to resolve repositories from repo-connect.toml" >&2
+    exit 1
+  fi
+  mapfile -t repos <<<"$repo_list"
 fi
 
 closed=0

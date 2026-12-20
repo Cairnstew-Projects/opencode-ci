@@ -1,3 +1,5 @@
+> **Superseded (2026-12-18):** the reverse-index dependents comment, `upstream notify`, and `upstream broadcast` are retired in favour of repo-connect fan-out and local receivers (`upstream receive`, `upstream digest receive`). See [`upstream.md`](upstream.md) and [`repo-connect-plan.md`](repo-connect-plan.md).
+
 # Event-driven upstream notifications — plan
 
 Status: all three phases implemented (Phase 1 verified live). `docs/upstream.md`

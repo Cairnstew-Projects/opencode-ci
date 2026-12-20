@@ -2,25 +2,32 @@ name: opencode defaults
 
 # One entry point for every opencode-ci builtin and watcher.
 #
-# A repository calls this workflow once and declares its events and cron slots;
-# every action lives here (or in the per-action reusables it calls). Pass the
-# enable-* inputs and template names to customise, or disable one action and
-# add a local workflow that overrides it.
+# A repository calls this workflow once and declares its GitHub events; every
+# action lives here (or in the per-action reusables it calls). Scheduled work
+# is never routed by cron here: an explicit repository-owned workflow calls
+# this workflow with `task: daily` (and `mode: apply`) or another explicit task.
+# Pass the enable-* inputs and template names to customise, or disable one
+# action and add a local workflow that overrides it.
 
 on:
   workflow_call:
     inputs:
+      # Deprecated no-op inputs retained for one release so existing callers
+      # that still pass cron strings do not fail workflow-call validation.
       daily-cron:
+        description: "Deprecated no-op; explicit scheduled workflows call task=daily."
         type: string
         default: ""
       watch-cron:
+        description: "Deprecated no-op; upstream issue events are event-driven."
         type: string
         default: ""
       sweep-cron:
+        description: "Deprecated no-op; use the explicit maintenance workflow."
         type: string
         default: ""
-      # Feature switches. Everything is on except the centrally-owned sweep
-      # and the push gate.
+      # Feature switches. Event/productive actions default on; push gate and
+      # deprecated schedule/watch/sweep inputs are documented no-ops.
       enable-issue:
         type: boolean
         default: true
@@ -40,18 +47,23 @@ on:
         type: boolean
         default: true
       enable-watch:
+        description: "Deprecated no-op; upstream poll is manual or event-driven."
         type: boolean
         default: true
       enable-notify:
+        description: "Deprecated no-op; upstream issue events use repo-connect."
         type: boolean
         default: true
       enable-broadcast:
+        description: "Deprecated no-op; releases use repo-connect."
         type: boolean
         default: true
       enable-backfill:
+        description: "Deprecated no-op; the reverse-index backfill is retired."
         type: boolean
         default: false
       enable-sweep:
+        description: "Deprecated no-op; use the explicit maintenance workflow."
         type: boolean
         default: false
       enable-gate-on-push:
@@ -135,7 +147,7 @@ on:
       docs-day:
         type: string
         default: Monday
-      # Dispatch-only task and arguments.
+      # Explicit task and arguments (workflow_dispatch or explicit scheduled caller).
       task:
         type: string
         default: ""
@@ -161,6 +173,7 @@ on:
         type: string
         default: ""
       upstream-tag:
+        description: "Deprecated no-op; release publication uses the repo-connect publisher."
         type: string
         default: ""
 
@@ -180,11 +193,6 @@ jobs:
       run_docs: ${{ steps.p.outputs.run_docs }}
       run_failures: ${{ steps.p.outputs.run_failures }}
       run_manual: ${{ steps.p.outputs.run_manual }}
-      run_watch: ${{ steps.p.outputs.run_watch }}
-      run_notify: ${{ steps.p.outputs.run_notify }}
-      run_backfill: ${{ steps.p.outputs.run_backfill }}
-      run_broadcast: ${{ steps.p.outputs.run_broadcast }}
-      run_sweep: ${{ steps.p.outputs.run_sweep }}
       run_gate: ${{ steps.p.outputs.run_gate }}
       manual_task: ${{ steps.p.outputs.manual_task }}
       issue_template: ${{ steps.p.outputs.issue_template }}
@@ -194,22 +202,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           ISSUE_ACTION: ${{ github.event.action }}
           PAUSED: ${{ vars.OPENCODE_CI_PAUSED }}
-          SCHEDULE: ${{ github.event.schedule }}
           TASK: ${{ inputs.task }}
-          DAILY_CRON: ${{ inputs.daily-cron }}
-          WATCH_CRON: ${{ inputs.watch-cron }}
-          SWEEP_CRON: ${{ inputs.sweep-cron }}
           ENABLE_ISSUE: ${{ inputs.enable-issue }}
           ENABLE_PR: ${{ inputs.enable-pr-review }}
           ENABLE_IMPLEMENT: ${{ inputs.enable-implement }}
           ENABLE_HARDEN: ${{ inputs.enable-harden }}
           ENABLE_DOCS: ${{ inputs.enable-docs }}
           ENABLE_FAILURES: ${{ inputs.enable-failures }}
-          ENABLE_WATCH: ${{ inputs.enable-watch }}
-          ENABLE_NOTIFY: ${{ inputs.enable-notify }}
-          ENABLE_BROADCAST: ${{ inputs.enable-broadcast }}
-          ENABLE_BACKFILL: ${{ inputs.enable-backfill }}
-          ENABLE_SWEEP: ${{ inputs.enable-sweep }}
           ENABLE_GATE: ${{ inputs.enable-gate-on-push }}
           DOCS_CADENCE: ${{ inputs.docs-cadence }}
           DOCS_DAY: ${{ inputs.docs-day }}
@@ -217,32 +216,24 @@ jobs:
           set -euo pipefail
           emit() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
 
-          daily=false; watch=false
-          if [ "$EVENT" = "schedule" ]; then
-            if [ -n "$DAILY_CRON" ] && [ "$SCHEDULE" = "$DAILY_CRON" ]; then daily=true; fi
-            if [ -n "$WATCH_CRON" ] && [ "$SCHEDULE" = "$WATCH_CRON" ]; then watch=true; fi
-          fi
-
           run_issue=false
           if [ "$EVENT" = "issues" ] && [ "$ISSUE_ACTION" != "closed" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
           # `triage` is a dispatch-only manual task (opencode-manual.yml); only
-          # `issue-fix` is routed to the issue workflow on dispatch.
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "issue-fix" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
+          # `issue-fix` is routed to the issue workflow.
+          if [ "$TASK" = "issue-fix" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
 
           run_pr=false
           if [ "$EVENT" = "pull_request" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "pr-review" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
+          if [ "$TASK" = "pr-review" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
 
           run_implement=false
-          if [ "$daily" = "true" ] && [ "$ENABLE_IMPLEMENT" = "true" ]; then run_implement=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "implement" ] && [ "$ENABLE_IMPLEMENT" = "true" ]; then run_implement=true; fi
+          if { [ "$TASK" = "daily" ] || [ "$TASK" = "implement" ]; } && [ "$ENABLE_IMPLEMENT" = "true" ]; then run_implement=true; fi
 
           run_harden=false
-          if [ "$daily" = "true" ] && [ "$ENABLE_HARDEN" = "true" ]; then run_harden=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "harden" ] && [ "$ENABLE_HARDEN" = "true" ]; then run_harden=true; fi
+          if { [ "$TASK" = "daily" ] || [ "$TASK" = "harden" ]; } && [ "$ENABLE_HARDEN" = "true" ]; then run_harden=true; fi
 
           docs_due=false
-          if [ "$daily" = "true" ] && [ "$ENABLE_DOCS" = "true" ]; then
+          if [ "$TASK" = "daily" ] && [ "$ENABLE_DOCS" = "true" ]; then
             case "$DOCS_CADENCE" in
               daily) docs_due=true ;;
               weekly)
@@ -252,44 +243,20 @@ jobs:
           fi
           run_docs=false
           if [ "$docs_due" = "true" ]; then run_docs=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "docs" ] && [ "$ENABLE_DOCS" = "true" ]; then run_docs=true; fi
+          if [ "$TASK" = "docs" ] && [ "$ENABLE_DOCS" = "true" ]; then run_docs=true; fi
 
           run_failures=false
-          if [ "$daily" = "true" ] && [ "$ENABLE_FAILURES" = "true" ]; then run_failures=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && { [ "$TASK" = "failures" ] || [ "$TASK" = "ci-review" ]; } && [ "$ENABLE_FAILURES" = "true" ]; then run_failures=true; fi
+          if { [ "$TASK" = "failures" ] || [ "$TASK" = "ci-review" ]; } && [ "$ENABLE_FAILURES" = "true" ]; then run_failures=true; fi
 
           run_manual=false
           manual_task=""
-          if [ "$EVENT" = "workflow_dispatch" ]; then
-            case "$TASK" in
-              triage|review|fix-ci) run_manual=true; manual_task="$TASK" ;;
-            esac
-          fi
-
-          run_watch=false
-          if [ "$watch" = "true" ] && [ "$ENABLE_WATCH" = "true" ]; then run_watch=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-watch" ] && [ "$ENABLE_WATCH" = "true" ]; then run_watch=true; fi
-
-          run_notify=false
-          if [ "$EVENT" = "issues" ] && { [ "$ISSUE_ACTION" = "closed" ] || [ "$ISSUE_ACTION" = "reopened" ]; } && [ "$ENABLE_NOTIFY" = "true" ]; then run_notify=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-notify" ] && [ "$ENABLE_NOTIFY" = "true" ]; then run_notify=true; fi
-
-          run_backfill=false
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-backfill" ] && [ "$ENABLE_BACKFILL" = "true" ]; then run_backfill=true; fi
-
-          run_broadcast=false
-          if [ "$EVENT" = "release" ] && [ "$ENABLE_BROADCAST" = "true" ]; then run_broadcast=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-broadcast" ] && [ "$ENABLE_BROADCAST" = "true" ]; then run_broadcast=true; fi
-
-          sweep=false
-          if [ "$EVENT" = "schedule" ] && [ -n "$SWEEP_CRON" ] && [ "$SCHEDULE" = "$SWEEP_CRON" ]; then sweep=true; fi
-          run_sweep=false
-          if [ "$sweep" = "true" ] && [ "$ENABLE_SWEEP" = "true" ]; then run_sweep=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "upstream-sweep" ] && [ "$ENABLE_SWEEP" = "true" ]; then run_sweep=true; fi
+          case "$TASK" in
+            triage|review|fix-ci) run_manual=true; manual_task="$TASK" ;;
+          esac
 
           run_gate=false
           if [ "$EVENT" = "push" ] && [ "$ENABLE_GATE" = "true" ]; then run_gate=true; fi
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TASK" = "gate" ]; then run_gate=true; fi
+          if [ "$TASK" = "gate" ]; then run_gate=true; fi
 
           issue_template="${{ inputs.issue-template }}"
 
@@ -297,9 +264,7 @@ jobs:
           if [ "${PAUSED:-}" = "true" ] || [ "${PAUSED:-}" = "1" ]; then
             printf '::notice title=opencode paused::Repository or organization variable OPENCODE_CI_PAUSED is set; no jobs will run.\n'
             run_issue=false; run_pr=false; run_implement=false; run_harden=false
-            run_docs=false; run_failures=false; run_manual=false; run_watch=false
-            run_notify=false; run_backfill=false; run_broadcast=false
-            run_sweep=false; run_gate=false
+            run_docs=false; run_failures=false; run_manual=false; run_gate=false
           fi
 
           emit run_issue "$run_issue"
@@ -310,11 +275,6 @@ jobs:
           emit run_failures "$run_failures"
           emit run_manual "$run_manual"
           emit manual_task "$manual_task"
-          emit run_watch "$run_watch"
-          emit run_notify "$run_notify"
-          emit run_backfill "$run_backfill"
-          emit run_broadcast "$run_broadcast"
-          emit run_sweep "$run_sweep"
           emit run_gate "$run_gate"
           emit issue_template "$issue_template"
 
@@ -441,7 +401,7 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-failures.yml@main
     secrets: inherit
     with:
-      triage: ${{ github.event_name == 'workflow_dispatch' && inputs.task != 'failures' || github.event_name != 'workflow_dispatch' }}
+      triage: ${{ inputs.task == 'ci-review' }}
       repair: ${{ vars.OPENCODE_FAILURE_REPAIR == 'true' }}
       template: ${{ inputs.ci-review-template }}
       prompt-dir: ${{ inputs.prompt-dir }}
@@ -473,105 +433,6 @@ jobs:
       setup-uv: ${{ inputs.setup-uv }}
       setup: ${{ inputs.setup }}
 
-  watch:
-    needs: plan
-    if: needs.plan.outputs.run_watch == 'true'
-    permissions:
-      contents: read
-      issues: write
-      actions: write
-    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-watch.yml@main
-    secrets: inherit
-
-  notify:
-    needs: plan
-    if: needs.plan.outputs.run_notify == 'true'
-    permissions:
-      contents: read
-      issues: write
-      actions: write
-    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-notify.yml@main
-    secrets: inherit
-    with:
-      issue: ${{ github.event_name == 'issues' && format('{0}', github.event.issue.number) || inputs.issue-number }}
-
-  backfill:
-    needs: plan
-    if: needs.plan.outputs.run_backfill == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Mint App token
-        id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
-        with:
-          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
-          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
-          permission-issues: write
-      - name: Backfill dependents index
-        uses: Cairnstew-Projects/opencode-ci@main
-        with:
-          command: upstream
-          extra-args: backfill --owner ${{ github.repository_owner }} --json
-          oidc: false
-          install-opencode: false
-          upload-artifacts: false
-        env:
-          UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}
-
-  broadcast:
-    needs: plan
-    if: needs.plan.outputs.run_broadcast == 'true'
-    permissions:
-      contents: read
-      issues: write
-    uses: Cairnstew-Projects/opencode-ci/.github/workflows/upstream-broadcast.yml@main
-    secrets: inherit
-    with:
-      tag: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.upstream-tag }}
-      url: ${{ github.event_name == 'release' && github.event.release.html_url || '' }}
-      title: ${{ github.event_name == 'release' && github.event.release.name || '' }}
-      summary: ${{ github.event_name == 'release' && github.event.release.body || '' }}
-
-  sweep:
-    needs: plan
-    if: needs.plan.outputs.run_sweep == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Mint App token
-        id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
-        with:
-          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
-          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
-          permission-issues: write
-      - name: Sweep proposals
-        uses: Cairnstew-Projects/opencode-ci@main
-        with:
-          command: upstream
-          extra-args: sweep --owner ${{ github.repository_owner }} --json
-          oidc: false
-          install-opencode: false
-          upload-artifacts: false
-        env:
-          UPSTREAM_TOKEN: ${{ steps.app.outputs.token }}
 
   gate:
     needs: plan

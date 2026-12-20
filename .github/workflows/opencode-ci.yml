@@ -1,8 +1,7 @@
 name: opencode ci
 
-# One call applies every opencode-ci builtin and watcher. Customise through the
-# inputs below, or disable a feature here and add a local workflow to override
-# that single action.
+# Event and explicit-task caller for this repository. Scheduled work lives in
+# the explicit opencode-scheduled.yml workflow; no cron strings are routed here.
 
 on:
   issues:
@@ -11,18 +10,12 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  release:
-    types: [published]
-  schedule:
-    - cron: "11 18 * * *"
-    - cron: "17 18 * * *"
-    - cron: "3,33 * * * *"
   workflow_dispatch:
     inputs:
       task:
         description: "Task to run"
         type: choice
-        options: [issue-fix, triage, pr-review, review, harden, docs, failures, ci-review, fix-ci, upstream-watch, upstream-notify, upstream-backfill, upstream-broadcast, upstream-sweep, gate]
+        options: [issue-fix, triage, pr-review, review, harden, docs, failures, ci-review, fix-ci, gate]
         default: gate
       mode:
         description: "Task mode (plan/apply/review/fix)"
@@ -53,10 +46,6 @@ on:
         description: "Upstream outcome (issue-fix)"
         type: string
         default: ""
-      upstream-tag:
-        description: "Tag for upstream-broadcast"
-        type: string
-        default: ""
 
 permissions:
   contents: write
@@ -74,12 +63,7 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
     secrets: inherit
     with:
-      daily-cron: "11 18 * * *"
-      watch-cron: "17 18 * * *"
-      sweep-cron: "3,33 * * * *"
       enable-implement: false
-      enable-sweep: true
-      enable-backfill: true
       enable-gate-on-push: true
       implement-template: "implement"
       oidc-client-id: "sk_f59bb5b6-8a53-4604-86f1-79016403ee75"
@@ -120,4 +104,3 @@ jobs:
       pr-base: ${{ inputs.pr-base }}
       run-id: ${{ inputs.run-id }}
       upstream: ${{ inputs.upstream }}
-      upstream-tag: ${{ inputs.upstream-tag }}

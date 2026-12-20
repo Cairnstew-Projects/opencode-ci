@@ -1,14 +1,20 @@
 # Operations runbook
 
 Day-to-day operations for the `Cairnstew-Projects` automation network. The
-central control repository is `Cairnstew-Projects/opencode-ci`; the scheduled
+central control repository is `Cairnstew-Projects/opencode-ci`; the explicit
 health/dead-man workflow and PR janitor live there so a broken caller can still
 be detected.
 
 ## Health and alerts
 
-- Scheduled workflow: `.github/workflows/opencode-health.yml` (daily 04:47 UTC;
-  runs the health checks and the PR janitor).
+- Explicit scheduled health workflow: `.github/workflows/opencode-health.yml`
+  (daily 04:47 UTC; read-only reporting only).
+- Explicit scheduled PR janitor: `.github/workflows/opencode-janitor.yml` (daily
+  04:53 UTC). It is split from health so mutating cleanup can be independently
+  enabled, disabled, and audited.
+- Explicit scheduled productive work: `.github/workflows/opencode-scheduled.yml`
+  (daily 18:11 UTC; calls the defaults router with fixed `task: daily` and
+  `mode: apply`, with `enable-implement: false` in this control repository).
 - Alert issue: open issues labelled `ops:alert` in `opencode-ci`. A single
   issue is updated while alerts persist and closed when the next run is clean.
 - Optional webhook: repository secret `OPENCODE_HEALTH_WEBHOOK` receives the
@@ -23,21 +29,49 @@ be detected.
   App token requests `Pull requests: Read` so the stale-PR check is real.
 - Manual run: `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`.
 
-The health report covers the seven org repositories managed by the central App
-installation (`opencode-ci`, `tickerkit`, `ticker-ml`, `ticker-news-signals`,
-`researcher-python`, `Cairnstew-Projects.github.io`, `paper-handler`): workflow enabled, last
-successful scheduled run, caller workflow drift, open
+The health report covers the org repositories resolved from `repo-connect.toml`
+plus the explicit control repository (`opencode-ci`, `tickerkit`, `ticker-ml`,
+`ticker-news-signals`, `researcher-python`, `Cairnstew-Projects.github.io`,
+`paper-handler`): workflow enabled, event-caller shape and retired-schedule
+drift, optional explicit `opencode-scheduled.yml` shape when present, open
 `ci-failure`/`needs-human` issues, stale `opencode/*` PRs, production
-environment protection, and the weekly canary. The health workflow also runs
-`scripts/janitor.sh`, which closes stale conflicting
-automation PRs, closes stale per-run automation branches, updates behind
-Dependabot branches, and squash-merges green Dependabot PRs.
+environment protection, and the weekly canary. It does not assume every
+repository has crons or a recent scheduled `opencode-ci.yml` run. The separate
+`opencode-janitor.yml` workflow runs `scripts/janitor.sh`, which closes stale
+conflicting automation PRs, closes stale per-run automation branches, updates
+behind Dependabot branches, and squash-merges green Dependabot PRs.
+
+### Explicit schedule allowlist
+
+Only the following repository-owned workflows may declare `on.schedule`;
+`scripts/check-workflows.sh` fails if another workflow or example adds one, or
+if `opencode-defaults.yml` reintroduces cron inputs or `github.event.schedule`
+matching:
+
+- `.github/workflows/opencode-scheduled.yml` — explicit productive daily work
+- `.github/workflows/opencode-health.yml` — read-only health/dead-man report
+- `.github/workflows/opencode-janitor.yml` — PR janitor maintenance
+- `.github/workflows/opencode-canary.yml` — spend-free weekly canary
+- `.github/workflows/security.yml` — weekly secrets/action lint scan
+
+Example templates with a documented explicit schedule:
+`examples/repo-scheduled.yml`, `examples/ci-failures.yml`,
+`examples/nightly-docs.yml`. Examples are copied into a repository only when
+that repository deliberately opts into the schedule.
+
+Optional health heartbeat configuration: set repository variable
+`HEALTH_EXPECTED_WORKFLOWS` to a comma/space-separated list of
+`workflow.yml[:max_hours]` (for example
+`opencode-scheduled.yml:26,opencode-health.yml:26,opencode-janitor.yml:26,opencode-canary.yml:192`)
+to check those explicit schedules for a successful recent run. The canary
+freshness window defaults to 192h and is configurable with
+`HEALTH_CANARY_MAX_AGE_HOURS`.
 
 ## Emergency pause (kill switch)
 
 Set `OPENCODE_CI_PAUSED=true` as a repository or organization variable. Every
-defaults-routed job and the direct upstream watch/notify/broadcast jobs exit
-with a notice instead of running; no workflow edit is needed.
+defaults-routed job, the publisher workflows, and the subscriber receiver
+workflows exit with a notice instead of running; no workflow edit is needed.
 
 ```bash
 # One repository
@@ -59,9 +93,9 @@ The health report alerts while a repository is paused.
 ## Weekly canary and game-day checks
 
 `opencode-canary.yml` runs Monday 03:13 UTC (spend-free): OIDC exchange + usage
-gate, App token mint + workflow read, `upstream doctor`, and an `upstream
-broadcast --dry-run`. The health report alerts if no successful canary ran in
-8 days. Manual run:
+gate, App token mint + workflow read, `upstream doctor`, and repo-connect
+`validate`, `route`, `doctor --live`, and offline `simulate` checks. The health
+report alerts if no successful canary ran in 8 days. Manual run:
 
 ```bash
 gh workflow run opencode-canary.yml -R Cairnstew-Projects/opencode-ci
@@ -70,10 +104,14 @@ gh workflow run opencode-canary.yml -R Cairnstew-Projects/opencode-ci
 Spend-incurring game-day checks are manual and budget-gated:
 
 ```bash
-# ci-review / upstream notify dry runs (choose a real issue/PR)
+# ci-review dry run, manual upstream sweep, and replay missed upstream events
 gh workflow run opencode-ci.yml -R Cairnstew-Projects/opencode-ci -f task=ci-review
-gh workflow run opencode-ci.yml -R Cairnstew-Projects/opencode-ci \
-  -f task=upstream-notify -f issue-number=<closed-upstream-issue>
+gh workflow run opencode-upstream-sweep.yml -R Cairnstew-Projects/opencode-ci -f dry_run=true
+gh workflow run opencode-upstream-publish.yml -R Cairnstew-Projects/opencode-ci \
+  -f issue=<number> -f action=closed -f state_reason=completed
+# Replay a missed release digest event
+gh workflow run opencode-release-publish.yml -R Cairnstew-Projects/opencode-ci \
+  -f tag=v1.2.3 -f url=<release-url> -f title="Release 1.2.3"
 
 # PR review smoke test: open a scratch PR (or pick an open PR) and dispatch
 gh workflow run opencode-ci.yml -R Cairnstew-Projects/ticker-ml \
@@ -82,6 +120,12 @@ gh workflow run opencode-ci.yml -R Cairnstew-Projects/ticker-ml \
 
 Clean up scratch issues/PRs after the exercise. Do not run these from a fork or
 on a workflow file that has not passed CI.
+
+## Manual maintenance and fallback poll
+
+- Upstream proposal filing is manual: `gh workflow run opencode-upstream-sweep.yml -R Cairnstew-Projects/opencode-ci -f dry_run=false` (run with `dry_run=true` first).
+- Upstream polling for missed events or third-party repos is a manual fallback: copy `examples/upstream-watch.yml` and invoke it with `gh workflow run <watch-workflow>.yml -R <repo>`. Event-driven receivers are the primary path.
+- Failure sweeps are explicit per repository: use `examples/ci-failures.yml` (opt-in schedule or manual dispatch) or dispatch `opencode-ci.yml -f task=failures`. `failures`/`ci-review` are not part of a hidden daily route.
 
 ## OIDC credential rotation
 
@@ -94,7 +138,7 @@ the environment-scoped GitHub job exchanges its OIDC token for a one-hour key.
    PR; the shared org client id is currently in each caller's `with:` block.
 3. Run `opencode-canary.yml` (OIDC + usage gate) and a small `gate` run on a
    production caller to verify the exchange.
-4. Revoke the old Console credential after the canary and a scheduled run pass.
+4. Revoke the old Console credential after the canary and an explicit scheduled run pass.
 
 If exchange fails with `invalid_grant`, check the GitHub identity link, the
 environment name, and the client id before rotating again.
@@ -114,9 +158,10 @@ it; `OPENCODE_CI_APP_ID` is a repository variable (org variable if set).
    gh secret set OPENCODE_CI_APP_PRIVATE_KEY --repo OWNER/REPO < app.private-key.pem
    ```
 
-3. Verify with `gh workflow run opencode-canary.yml -R Cairnstew-Projects/opencode-ci`
-   and `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`
-   (janitor App mint).
+3. Verify with `gh workflow run opencode-canary.yml -R Cairnstew-Projects/opencode-ci`,
+   `gh workflow run opencode-health.yml -R Cairnstew-Projects/opencode-ci`, and
+   `gh workflow run opencode-janitor.yml -R Cairnstew-Projects/opencode-ci`
+   (health/janitor App mint).
 4. Delete the old private key in the App settings after those pass. If a job
    reports 401/403, check that the installation has accepted the requested
    permissions (Settings → Applications → the App → Configure).
@@ -137,8 +182,8 @@ manual GitHub UI step:
 2. Install it on the org repositories.
 3. Update `OPENCODE_CI_APP_ID` and the `OPENCODE_CI_APP_PRIVATE_KEY` secret
    (and any other App secret name in callers) in every repository.
-4. Run `opencode-canary.yml`, `opencode-reconcile.yml --dry-run` and
-   `opencode-health.yml`; then remove the old App installation and key.
+4. Run `opencode-canary.yml`, `opencode-health.yml`, and `opencode-janitor.yml`;
+   then remove the old App installation and key.
 
 Recovery if the personal owner account is unavailable: a GitHub organization
 owner must create a replacement org-owned App following the steps above and
@@ -188,7 +233,7 @@ environments stay unprotected so PR-event jobs can use the PR credential.
 ## Local/CI drift checks
 
 ```bash
-bash scripts/check-workflows.sh     # App token scopes + external action SHA pins
+bash scripts/check-workflows.sh     # App token scopes, external SHA pins, explicit-schedule allowlist
 nix run nixpkgs#actionlint -- .github/workflows/*.yml examples/*.yml
 nix run nixpkgs#zizmor -- --min-severity medium .github/workflows examples
 nix run nixpkgs#check-jsonschema -- --schemafile schema/opencode-ci.schema.json \
@@ -196,4 +241,4 @@ nix run nixpkgs#check-jsonschema -- --schemafile schema/opencode-ci.schema.json 
 ```
 
 The same checks run in CI; the central health report also checks caller
-workflow drift across the org repositories.
+workflow drift and the explicit-schedule contract across the org repositories.

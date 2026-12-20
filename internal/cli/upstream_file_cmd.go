@@ -143,10 +143,7 @@ func (a *app) cmdUpstreamFile(args []string) int {
 		SourceAPI:   sourceAPI,
 		// Filing acts with a cross-repository token on a comment the source
 		// repository wrote; only a bot-authored one may drive a write.
-		TrustedTracking:  runMode == "file",
-		DispatchWorkflow: cfg.Upstream.Poll.Workflow,
-		DispatchRef:      cfg.Upstream.Poll.Ref,
-		DispatchMode:     cfg.Upstream.Poll.Mode,
+		TrustedTracking: runMode == "file",
 	})
 	if err != nil {
 		a.gh.Annotate("error", "upstream filing failed", err.Error())

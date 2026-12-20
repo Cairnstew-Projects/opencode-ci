@@ -1,0 +1,65 @@
+name: opencode janitor
+
+# Explicit daily maintenance schedule for the org PR janitor. Split from the
+# read-only health report so mutating cleanup is independently schedulable and
+# auditable; see the explicit-schedule allowlist in docs/runbook.md.
+
+on:
+  schedule:
+    - cron: "53 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-janitor
+  cancel-in-progress: false
+
+jobs:
+  scope:
+    name: resolve repo scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      repos: ${{ steps.list.outputs.repos }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Resolve repositories from repo-connect.toml
+        id: list
+        run: echo "repos=$(bash scripts/repo-list.sh --names --csv)" >> "$GITHUB_OUTPUT"
+
+  janitor:
+    name: pr janitor
+    needs: scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Mint App token
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ needs.scope.outputs.repos }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Run janitor
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: bash scripts/janitor.sh

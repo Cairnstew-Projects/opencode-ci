@@ -28,7 +28,7 @@ type finalizeResult struct {
 }
 
 // finalizeSource persists the updated tracking comment and labels, then
-// dispatches one restart when a resolved link is waiting. Poll and notify share
+// dispatches one restart when a resolved link is waiting. Poll and receive share
 // it so event-driven and scheduled transitions enforce the same attempt cap and
 // write ordering.
 func finalizeSource(ctx context.Context, tr Tracking, comment *github.Comment, resolvedLinks []TrackedLink, changed, needsHuman bool, opts finalizeOptions) finalizeResult {

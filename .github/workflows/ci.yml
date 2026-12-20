@@ -62,6 +62,33 @@ jobs:
           /tmp/opencode-ci prompt lint --strict prompts/
           /tmp/opencode-ci upstream help >/dev/null
 
+  repo-connect:
+    name: Repo-connect manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install repo-connect
+        run: python3 -m pip install --quiet "git+https://github.com/Cairnstew-Projects/repo-connect@30e2c4f1404a6bcf85e16743add08045cdb68d58"
+
+      - name: Validate manifest and derived scopes
+        run: |
+          set -euo pipefail
+          repo-connect validate --manifest repo-connect.toml
+          repo-connect doctor --manifest repo-connect.toml
+          bash scripts/repo-list.sh --csv
+          bash scripts/repo-list.sh --names --csv
+          bash scripts/repo-list.sh --topic upstream.issue.changed --csv
+          bash scripts/repo-list.sh --topic upstream.issue.changed --names --csv
+          bash scripts/repo-list.sh --topic repo.released --csv
+
   nix:
     name: Nix
     runs-on: ubuntu-latest

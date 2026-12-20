@@ -1,11 +1,12 @@
 name: opencode health
 
-# Central health / dead-man switch and PR janitor for the org repositories.
+# Central health / dead-man switch for the org repositories.
 # Runs in the control repository (not in each caller) so a broken or disabled
 # caller workflow is still detectable. Files/updates an ops:alert issue and
 # exits non-zero on alerts; optionally POSTs the report to
-# OPENCODE_HEALTH_WEBHOOK. The janitor job closes stale/conflicting automation
-# PRs and squash-merges green Dependabot updates.
+# OPENCODE_HEALTH_WEBHOOK. The PR janitor is a separate explicit schedule in
+# opencode-janitor.yml so read-only reporting and mutating cleanup can be
+# enabled, disabled, and audited independently.
 
 on:
   schedule:
@@ -20,7 +21,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  scope:
+    name: resolve repo scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      repos: ${{ steps.list.outputs.repos }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Resolve repositories from repo-connect.toml
+        id: list
+        run: echo "repos=$(bash scripts/repo-list.sh --names --csv)" >> "$GITHUB_OUTPUT"
+
   health:
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -39,7 +56,7 @@ jobs:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python,Cairnstew-Projects.github.io,paper-handler
+          repositories: ${{ needs.scope.outputs.repos }}
           permission-actions: read
           permission-issues: write
           permission-contents: read
@@ -51,35 +68,6 @@ jobs:
           HEALTH_TARGET_REPO: ${{ github.repository }}
           OPENCODE_HEALTH_WEBHOOK: ${{ secrets.OPENCODE_HEALTH_WEBHOOK }}
           OPENCODE_HEALTH_VARS_TOKEN: ${{ secrets.OPENCODE_HEALTH_VARS_TOKEN }}
+          HEALTH_CANARY_MAX_AGE_HOURS: ${{ vars.HEALTH_CANARY_MAX_AGE_HOURS }}
+          HEALTH_EXPECTED_WORKFLOWS: ${{ vars.HEALTH_EXPECTED_WORKFLOWS }}
         run: bash scripts/health-check.sh
-
-  janitor:
-    name: pr janitor
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Mint App token
-        id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
-        with:
-          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
-          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: opencode-ci,tickerkit,ticker-ml,ticker-news-signals,researcher-python,Cairnstew-Projects.github.io,paper-handler
-          permission-contents: write
-          permission-pull-requests: write
-          permission-issues: write
-
-      - name: Run janitor
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: bash scripts/janitor.sh

@@ -84,10 +84,8 @@ while iterating.
 [`docs/integration.md`](docs/integration.md) for the step-by-step setup
 (gate-only, action-direct with diffs/comments, reusable workflow, OIDC/secret
 auth, ledger caching, and troubleshooting). To report and track issues in
-owner-controlled upstream repositories, start with
-[`docs/upstream.md`](docs/upstream.md). To maintain many repositories from one
-schedule and one credential — no per-repository workflow or secret — start with
-[`docs/network.md`](docs/network.md).
+owner-controlled upstream repositories with repo-connect event fan-out, start
+with [`docs/upstream.md`](docs/upstream.md).
 
 ### Authentication: OIDC (recommended) vs a stored key
 
@@ -298,16 +296,18 @@ The project treats prompts as code:
   per failing workflow, escalates after a comment cap, and closes on recovery.
   It never dispatches a workflow, so it cannot feed itself. See
   [`docs/failures.md`](docs/failures.md).
-- **Default builtins setup**: a repository enables every builtin and watcher
-  with one `uses:` call to `opencode-defaults.yml`, declares its events and
-  spread cron slots, and overrides a single action through inputs or a local
-  prompt. See [`docs/defaults.md`](docs/defaults.md).
+- **Default builtins setup**: a repository enables every builtin with one
+  `uses:` call to `opencode-defaults.yml` for GitHub events and explicit
+  dispatches. Scheduled model work, when wanted, is a separate purpose-named
+  workflow with a visible `on.schedule` and fixed `task: daily` / `mode: apply`;
+  no cron strings are routed through the reusable workflow. See
+  [`docs/defaults.md`](docs/defaults.md).
 - **Scaffold a new one** with `opencode-ci prompt new <name>`; it writes a
   lint-clean skeleton. See [`docs/prompts.md`](docs/prompts.md).
 - **A hardening runner**: `harden` surveys a project, hardens and modularizes
   it in verified phases, and hands off to `verify`, which runs the project's own
-  checkers. Manual dispatch defaults to plan; the defaults workflow runs the
-  pair on its anchored every-other-day schedule. See
+  checkers. Manual dispatch defaults to plan; an explicit scheduled caller
+  runs the pair on its anchored every-other-day cadence with `mode: apply`. See
   [`docs/harden.md`](docs/harden.md).
 - **A CI preamble** that forbids questions, unrelated edits and gratuitous
   refactors, and requires verification commands.
@@ -332,9 +332,8 @@ See [`docs/efficiency.md`](docs/efficiency.md).
 | `opencode-ci run` | Gate → select model → run opencode → record artifacts. |
 | `opencode-ci report` | Summarise an NDJSON event stream. |
 | `opencode-ci prompt list/new/render/lint` | List, scaffold, render, or lint prompt templates. |
-| `opencode-ci upstream file/init/status/poll/sweep/doctor` | Validate, file, and track cross-repository issue reports. |
+| `opencode-ci upstream file/init/status/poll/receive/digest/sweep/doctor` | Validate, file, track, and locally receive upstream issue/release events. |
 | `opencode-ci failures list/file` | Digest recent failed Actions runs; file deduplicated issues. |
-| `opencode-ci network list/check/run` | Maintain several repositories from one schedule and credential. |
 | `opencode-ci config` | Print the effective configuration. |
 
 Shared flags: `--config`, `--key`, `--key-file`, `--key-env`, `--api-url`,
@@ -418,11 +417,12 @@ nix flake check --no-build
 Layout and design notes: [`docs/architecture.md`](docs/architecture.md).
 Configuration reference: [`docs/configuration.md`](docs/configuration.md).
 Authoring prompts and actions: [`docs/prompts.md`](docs/prompts.md).
-Maintaining many repositories from one place: [`docs/network.md`](docs/network.md),
-with the onboarding checklist in [`docs/new-repository.md`](docs/new-repository.md).
+Onboarding a repository and the repo-connect pub/sub model:
+[`docs/new-repository.md`](docs/new-repository.md) and
+[`docs/upstream.md`](docs/upstream.md).
 Watching scheduled CI drift: [`docs/failures.md`](docs/failures.md).
 Enabling everything in one call: [`docs/defaults.md`](docs/defaults.md).
-Operating the hardened network (kill switch, rotation, rollback, canary):
+Operating the automation org (kill switch, rotation, rollback, canary):
 [`docs/runbook.md`](docs/runbook.md).
 
 ## License

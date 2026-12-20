@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Static drift guard for workflow credentials and PR-review concurrency: every
-# App token mint must request explicit permissions and explicit repositories
-# instead of silently inheriting the installation's entire permission set.
+# Static drift guard for workflow credentials, PR-review concurrency, and the
+# explicit-schedule allowlist: every App token mint must request explicit
+# permissions and explicit repositories instead of silently inheriting the
+# installation's entire permission set, and only allowlisted repository-owned
+# workflows may declare an on.schedule.
 set -euo pipefail
 
 python3 - <<'PY'
@@ -74,6 +76,59 @@ for path in files:
                 f"{pr_review}: concurrency must isolate skipped pull_request "
                 "runs from the PR-keyed group (else they cancel dispatched reviews)"
             )
+
+ALLOWED_SCHEDULED_WORKFLOWS = {
+    ".github/workflows/opencode-scheduled.yml",
+    ".github/workflows/opencode-health.yml",
+    ".github/workflows/opencode-janitor.yml",
+    ".github/workflows/opencode-canary.yml",
+    ".github/workflows/security.yml",
+}
+ALLOWED_SCHEDULED_EXAMPLES = {
+    "examples/repo-scheduled.yml",
+    "examples/ci-failures.yml",
+    "examples/nightly-docs.yml",
+}
+
+defaults_path = pathlib.Path(".github/workflows/opencode-defaults.yml")
+if defaults_path.exists():
+    defaults_text = defaults_path.read_text()
+    for forbidden in (
+        "github.event.schedule",
+        "inputs.daily-cron",
+        "inputs.watch-cron",
+        "inputs.sweep-cron",
+        "inputs.enable-watch",
+        "inputs.enable-sweep",
+    ):
+        if forbidden in defaults_text:
+            problems.append(
+                f"{defaults_path}: implicit schedule routing token {forbidden!r} reintroduced"
+            )
+    if re.search(r"github\.event_name\s*==\s*['\"]schedule['\"]", defaults_text):
+        problems.append(f"{defaults_path}: behaviour derived from github.event_name == 'schedule'")
+
+for path in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
+    text = path.read_text()
+    rel = str(path)
+    if re.search(r"(?m)^\s+schedule:\s*$", text):
+        if rel not in ALLOWED_SCHEDULED_WORKFLOWS:
+            problems.append(f"{rel}: on.schedule is not on the explicit-schedule allowlist")
+    # Regression guard: actions/create-github-app-token resolves each
+    # `repositories:` entry under its `owner:` input, so an owner/name scope
+    # from repo-list.sh becomes owner/owner/name and 404s when minting.
+    if "repositories: ${{" in text:
+        for m in re.finditer(r"repo-list\.sh([^\"')\n]*)", text):
+            if "--names" not in m.group(1):
+                problems.append(
+                    f"{rel}: repo-list.sh scope fed to create-github-app-token must pass --names"
+                )
+for path in sorted(pathlib.Path("examples").glob("*.yml")):
+    text = path.read_text()
+    rel = str(path)
+    if re.search(r"(?m)^\s+schedule:\s*$", text):
+        if rel not in ALLOWED_SCHEDULED_EXAMPLES:
+            problems.append(f"{rel}: example schedule is not on the explicit-schedule allowlist")
 
 if checked == 0:
     problems.append("no create-github-app-token calls found (script or paths changed)")

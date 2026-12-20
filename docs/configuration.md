@@ -71,7 +71,6 @@ declare the matching `environment:`; otherwise the exchange returns
 | `run` | object | see below | Headless run defaults. |
 | `upstream` | object | see below | Cross-repository issue reporting. |
 | `failures` | object | see below | Scheduled failed-run sweep. |
-| `network` | object | see below | Central multi-repository fan-out. |
 
 ### `gate`
 
@@ -160,15 +159,12 @@ as a proposal on the source issue.
 | `poll.ref` | string | `""` | Ref for the dispatch (empty = default branch). |
 | `poll.mode` | `review`\|`fix` | `fix` | Mode passed to the restarted run. |
 | `poll.maxLinks` | int | `50` | Links checked per watcher run. |
-| `subscriptions` | array | `[]` | Central mapping of downstream repositories to the upstream repository whose update digest they receive via `upstream broadcast`. |
-| `subscriptions[].repo` | string | — | Downstream `owner/name` receiving the digest. |
-| `subscriptions[].upstream` | string | — | Upstream `owner/name` publishing the events. |
-| `subscriptions[].events` | string[] | `[]` (all) | Optional event filter (`release`, `push`, or `*`). |
 
 Labels on the source repository: `upstream:pending`, `upstream:resolved`,
 `upstream:wontfix`, `upstream:needs-human`, `upstream:proposal`; subscriber
 repositories also get `upstream:updates` for their digest issue. Create them with
-`opencode-ci upstream init`.
+`opencode-ci upstream init`. Event fan-out subscriptions live in
+`repo-connect.toml` (control repository), not `.opencode-ci.json`.
 
 See [`docs/upstream.md`](upstream.md) for setup and operation.
 
@@ -194,24 +190,6 @@ issues only; it never dispatches a workflow. See
 
 Labels on the repository: `ci-failure`, `needs-human`. The first `file` run
 creates both when absent (idempotent), so no init step is required.
-
-### `network`
-
-Central fan-out: one schedule, one credential, and one budget ledger for several
-repositories. A target repository needs no workflow, secret, or variable of its
-own. See [`docs/network.md`](network.md).
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `enabled` | bool | `false` | Required before `network run` does anything. |
-| `targets` | array | `[]` | Repositories to maintain. |
-| `targets[].repo` | string | — | `owner/name`. Wildcards are rejected. |
-| `targets[].template` | string | `harden` | Built-in or target-repo prompt template. |
-| `targets[].checks` | array | `[]` | Verification commands; empty means autodetect. |
-| `targets[].disabled` | bool | `false` | Keep the entry but skip it. |
-| `workDir` | string | `$RUNNER_TEMP/opencode-network` | Checkout root. |
-| `maxTargets` | int | `0` | Cap targets per run (0 = all). |
-| `allowUnchecked` | bool | `false` | Push when no check could be detected. |
 
 ## Example
 
