@@ -399,8 +399,13 @@ jobs:
           pr_state=empty
           for _ in $(seq 1 40); do
             json="$(gh pr view "$PR" --json statusCheckRollup 2>/dev/null || echo '{}')"
-            pr_state="$(printf '%s' "$json" | jq -r '
+            # This workflow's own run is part of the PR's statusCheckRollup, and
+            # the review job cannot complete until after it merges. Ignore
+            # checks whose details URL belongs to the current run; required
+            # external checks (CI, Security, ...) are still evaluated.
+            pr_state="$(printf '%s' "$json" | jq -r --arg run "$GITHUB_RUN_ID" '
               [.statusCheckRollup[]? |
+                select(((.detailsUrl // "") | contains("/runs/" + $run + "/")) | not) |
                 if (has("state") and (has("status") | not)) then
                   (if .state == "SUCCESS" then "success"
                    elif (.state == "PENDING" or .state == "EXPECTED") then "pending"
