@@ -430,6 +430,7 @@ jobs:
       setup-uv: ${{ inputs.setup-uv }}
       setup: ${{ inputs.setup }}
       checks: ${{ inputs.checks }}
+      context: ${{ inputs.context }}
       mode: ${{ inputs.mode == 'apply' && 'apply' || 'plan' }}
       scope: ${{ inputs.scope }}
 
@@ -454,6 +455,7 @@ jobs:
       setup-uv: ${{ inputs.setup-uv }}
       setup: ${{ inputs.setup }}
       checks: ${{ inputs.checks }}
+      context: ${{ inputs.context }}
       mode: ${{ inputs.mode == 'apply' && 'apply' || 'plan' }}
       scope: ${{ inputs.scope }}
       harden-anchor: ${{ needs.plan.outputs.harden_anchor }}
