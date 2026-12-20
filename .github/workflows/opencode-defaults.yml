@@ -5,7 +5,9 @@ name: opencode defaults
 # A repository calls this workflow once and declares its GitHub events; every
 # action lives here (or in the per-action reusables it calls). Scheduled work
 # is never routed by cron here: an explicit repository-owned workflow calls
-# this workflow with `task: daily` (and `mode: apply`) or another explicit task.
+# this workflow with `schedule-group: <group>` (and `mode: apply`) or another
+# explicit task. The group resolves built-in cadence and `.opencode-ci.json`
+# `schedules.<group>` actions/extensions via `opencode-ci schedule plan`.
 # Pass the enable-* inputs and template names to customise, or disable one
 # action and add a local workflow that overrides it.
 
@@ -72,16 +74,16 @@ on:
       # Templates (override a builtin by name, or point at a local prompt).
       implement-template:
         type: string
-        default: implement
+        default: ""
       harden-template:
         type: string
-        default: harden
+        default: ""
       verify-template:
         type: string
         default: verify
       docs-template:
         type: string
-        default: docs
+        default: ""
       issue-template:
         type: string
         default: issue-fix
@@ -137,17 +139,22 @@ on:
       context:
         type: string
         default: "README.md\nAGENTS.md"
-      # Cadence.
+      # Cadence. Empty means use the built-in default or .opencode-ci.json
+      # schedules.<group> override; explicit workflow inputs win.
       harden-anchor:
         type: string
-        default: "2026-12-11"
+        default: ""
       docs-cadence:
         type: string
-        default: weekly
+        default: ""
       docs-day:
         type: string
-        default: Monday
+        default: ""
       # Explicit task and arguments (workflow_dispatch or explicit scheduled caller).
+      schedule-group:
+        description: "Named schedule group resolved by `schedule plan` (for example day)."
+        type: string
+        default: ""
       task:
         type: string
         default: ""
@@ -194,9 +201,44 @@ jobs:
       run_failures: ${{ steps.p.outputs.run_failures }}
       run_manual: ${{ steps.p.outputs.run_manual }}
       run_gate: ${{ steps.p.outputs.run_gate }}
+      run_extensions: ${{ steps.p.outputs.run_extensions }}
+      extensions_matrix: ${{ steps.p.outputs.extensions_matrix }}
       manual_task: ${{ steps.p.outputs.manual_task }}
       issue_template: ${{ steps.p.outputs.issue_template }}
+      implement_template: ${{ steps.p.outputs.implement_template }}
+      harden_template: ${{ steps.p.outputs.harden_template }}
+      docs_template: ${{ steps.p.outputs.docs_template }}
+      harden_anchor: ${{ steps.p.outputs.harden_anchor }}
     steps:
+      - name: Check out schedule config
+        if: ${{ inputs.schedule-group != '' || inputs.task == 'daily' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Plan schedule group
+        id: schedule
+        if: ${{ inputs.schedule-group != '' || inputs.task == 'daily' }}
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: schedule
+          setup-go: true
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+          extra-args: >-
+            plan
+            --group ${{ inputs.schedule-group || 'day' }}
+            --enable-implement=${{ inputs.enable-implement }}
+            --enable-harden=${{ inputs.enable-harden }}
+            --enable-docs=${{ inputs.enable-docs }}
+            --implement-template=${{ inputs.implement-template }}
+            --harden-template=${{ inputs.harden-template }}
+            --docs-template=${{ inputs.docs-template }}
+            --harden-anchor=${{ inputs.harden-anchor }}
+            --docs-cadence=${{ inputs.docs-cadence }}
+            --docs-day=${{ inputs.docs-day }}
+
       - id: p
         env:
           EVENT: ${{ github.event_name }}
@@ -212,59 +254,96 @@ jobs:
           ENABLE_GATE: ${{ inputs.enable-gate-on-push }}
           DOCS_CADENCE: ${{ inputs.docs-cadence }}
           DOCS_DAY: ${{ inputs.docs-day }}
+          IMPLEMENT_TEMPLATE: ${{ inputs.implement-template }}
+          HARDEN_TEMPLATE: ${{ inputs.harden-template }}
+          DOCS_TEMPLATE: ${{ inputs.docs-template }}
+          HARDEN_ANCHOR: ${{ inputs.harden-anchor }}
+          SCHEDULE_ACTIVE: ${{ inputs.schedule-group != '' || inputs.task == 'daily' }}
+          SCHEDULE_RUN_IMPLEMENT: ${{ steps.schedule.outputs.run_implement }}
+          SCHEDULE_RUN_HARDEN: ${{ steps.schedule.outputs.run_harden }}
+          SCHEDULE_RUN_DOCS: ${{ steps.schedule.outputs.run_docs }}
+          SCHEDULE_RUN_EXTENSIONS: ${{ steps.schedule.outputs.run_extensions }}
+          SCHEDULE_EXTENSIONS_MATRIX: ${{ steps.schedule.outputs.extensions_matrix }}
+          SCHEDULE_IMPLEMENT_TEMPLATE: ${{ steps.schedule.outputs.implement_template }}
+          SCHEDULE_HARDEN_TEMPLATE: ${{ steps.schedule.outputs.harden_template }}
+          SCHEDULE_DOCS_TEMPLATE: ${{ steps.schedule.outputs.docs_template }}
+          SCHEDULE_HARDEN_ANCHOR: ${{ steps.schedule.outputs.harden_anchor }}
         run: |
           set -euo pipefail
           emit() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
 
           run_issue=false
-          if [ "$EVENT" = "issues" ] && [ "$ISSUE_ACTION" != "closed" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
-          # `triage` is a dispatch-only manual task (opencode-manual.yml); only
-          # `issue-fix` is routed to the issue workflow.
-          if [ "$TASK" = "issue-fix" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
-
           run_pr=false
-          if [ "$EVENT" = "pull_request" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
-          if [ "$TASK" = "pr-review" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
-
           run_implement=false
-          if { [ "$TASK" = "daily" ] || [ "$TASK" = "implement" ]; } && [ "$ENABLE_IMPLEMENT" = "true" ]; then run_implement=true; fi
-
           run_harden=false
-          if { [ "$TASK" = "daily" ] || [ "$TASK" = "harden" ]; } && [ "$ENABLE_HARDEN" = "true" ]; then run_harden=true; fi
-
-          docs_due=false
-          if [ "$TASK" = "daily" ] && [ "$ENABLE_DOCS" = "true" ]; then
-            case "$DOCS_CADENCE" in
-              daily) docs_due=true ;;
-              weekly)
-                if [ "$(date -u +%A)" = "$DOCS_DAY" ]; then docs_due=true; fi
-                ;;
-            esac
-          fi
           run_docs=false
-          if [ "$docs_due" = "true" ]; then run_docs=true; fi
-          if [ "$TASK" = "docs" ] && [ "$ENABLE_DOCS" = "true" ]; then run_docs=true; fi
-
           run_failures=false
-          if { [ "$TASK" = "failures" ] || [ "$TASK" = "ci-review" ]; } && [ "$ENABLE_FAILURES" = "true" ]; then run_failures=true; fi
-
           run_manual=false
-          manual_task=""
-          case "$TASK" in
-            triage|review|fix-ci) run_manual=true; manual_task="$TASK" ;;
-          esac
-
           run_gate=false
-          if [ "$EVENT" = "push" ] && [ "$ENABLE_GATE" = "true" ]; then run_gate=true; fi
-          if [ "$TASK" = "gate" ]; then run_gate=true; fi
-
+          run_extensions=false
+          manual_task=""
           issue_template="${{ inputs.issue-template }}"
+          implement_template="${IMPLEMENT_TEMPLATE:-implement}"
+          harden_template="${HARDEN_TEMPLATE:-harden}"
+          docs_template="${DOCS_TEMPLATE:-docs}"
+          harden_anchor="${HARDEN_ANCHOR:-2026-12-11}"
+          extensions_matrix='[{"id":"noop","run":"true","timeoutMinutes":1}]'
+
+          if [ "$SCHEDULE_ACTIVE" = "true" ]; then
+            run_implement="${SCHEDULE_RUN_IMPLEMENT:-false}"
+            run_harden="${SCHEDULE_RUN_HARDEN:-false}"
+            run_docs="${SCHEDULE_RUN_DOCS:-false}"
+            run_extensions="${SCHEDULE_RUN_EXTENSIONS:-false}"
+            implement_template="${SCHEDULE_IMPLEMENT_TEMPLATE:-$implement_template}"
+            harden_template="${SCHEDULE_HARDEN_TEMPLATE:-$harden_template}"
+            docs_template="${SCHEDULE_DOCS_TEMPLATE:-$docs_template}"
+            harden_anchor="${SCHEDULE_HARDEN_ANCHOR:-$harden_anchor}"
+            if [ -n "${SCHEDULE_EXTENSIONS_MATRIX:-}" ]; then
+              extensions_matrix="$SCHEDULE_EXTENSIONS_MATRIX"
+            fi
+          else
+            if [ "$EVENT" = "issues" ] && [ "$ISSUE_ACTION" != "closed" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
+            # `triage` is a dispatch-only manual task (opencode-manual.yml); only
+            # `issue-fix` is routed to the issue workflow.
+            if [ "$TASK" = "issue-fix" ] && [ "$ENABLE_ISSUE" = "true" ]; then run_issue=true; fi
+
+            if [ "$EVENT" = "pull_request" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
+            if [ "$TASK" = "pr-review" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
+
+            if { [ "$TASK" = "daily" ] || [ "$TASK" = "implement" ]; } && [ "$ENABLE_IMPLEMENT" = "true" ]; then run_implement=true; fi
+
+            if { [ "$TASK" = "daily" ] || [ "$TASK" = "harden" ]; } && [ "$ENABLE_HARDEN" = "true" ]; then run_harden=true; fi
+
+            docs_due=false
+            if [ "$TASK" = "daily" ] && [ "$ENABLE_DOCS" = "true" ]; then
+              case "$DOCS_CADENCE" in
+                daily) docs_due=true ;;
+                weekly)
+                  if [ -z "$DOCS_DAY" ]; then DOCS_DAY=Monday; fi
+                  if [ "$(date -u +%A)" = "$DOCS_DAY" ]; then docs_due=true; fi
+                  ;;
+              esac
+            fi
+            if [ "$docs_due" = "true" ]; then run_docs=true; fi
+            if [ "$TASK" = "docs" ] && [ "$ENABLE_DOCS" = "true" ]; then run_docs=true; fi
+
+            if { [ "$TASK" = "failures" ] || [ "$TASK" = "ci-review" ]; } && [ "$ENABLE_FAILURES" = "true" ]; then run_failures=true; fi
+
+            case "$TASK" in
+              triage|review|fix-ci) run_manual=true; manual_task="$TASK" ;;
+            esac
+
+            if [ "$EVENT" = "push" ] && [ "$ENABLE_GATE" = "true" ]; then run_gate=true; fi
+            if [ "$TASK" = "gate" ]; then run_gate=true; fi
+          fi
 
           # Global emergency brake for every defaults-routed job.
           if [ "${PAUSED:-}" = "true" ] || [ "${PAUSED:-}" = "1" ]; then
             printf '::notice title=opencode paused::Repository or organization variable OPENCODE_CI_PAUSED is set; no jobs will run.\n'
             run_issue=false; run_pr=false; run_implement=false; run_harden=false
             run_docs=false; run_failures=false; run_manual=false; run_gate=false
+            run_extensions=false
+            extensions_matrix='[{"id":"noop","run":"true","timeoutMinutes":1}]'
           fi
 
           emit run_issue "$run_issue"
@@ -274,6 +353,12 @@ jobs:
           emit run_docs "$run_docs"
           emit run_failures "$run_failures"
           emit run_manual "$run_manual"
+          emit run_extensions "$run_extensions"
+          emit extensions_matrix "$extensions_matrix"
+          emit implement_template "$implement_template"
+          emit harden_template "$harden_template"
+          emit docs_template "$docs_template"
+          emit harden_anchor "$harden_anchor"
           emit manual_task "$manual_task"
           emit run_gate "$run_gate"
           emit issue_template "$issue_template"
@@ -335,7 +420,7 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-feature.yml@main
     secrets: inherit
     with:
-      template: ${{ inputs.implement-template }}
+      template: ${{ needs.plan.outputs.implement_template }}
       prompt-dir: ${{ inputs.prompt-dir }}
       add-paths: ${{ inputs.add-paths }}
       oidc-client-id: ${{ inputs.oidc-client-id }}
@@ -357,7 +442,7 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-harden.yml@main
     secrets: inherit
     with:
-      template: ${{ inputs.harden-template }}
+      template: ${{ needs.plan.outputs.harden_template }}
       verify-template: ${{ inputs.verify-template }}
       prompt-dir: ${{ inputs.prompt-dir }}
       add-paths: ${{ inputs.add-paths }}
@@ -368,7 +453,7 @@ jobs:
       checks: ${{ inputs.checks }}
       mode: ${{ inputs.mode == 'apply' && 'apply' || 'plan' }}
       scope: ${{ inputs.scope }}
-      harden-anchor: ${{ inputs.harden-anchor }}
+      harden-anchor: ${{ needs.plan.outputs.harden_anchor }}
 
   docs:
     needs: plan
@@ -381,7 +466,7 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-docs.yml@main
     secrets: inherit
     with:
-      template: ${{ inputs.docs-template }}
+      template: ${{ needs.plan.outputs.docs_template }}
       prompt-dir: ${{ inputs.prompt-dir }}
       oidc-client-id: ${{ inputs.oidc-client-id }}
       setup-python: ${{ inputs.setup-python }}
@@ -389,6 +474,40 @@ jobs:
       setup: ${{ inputs.setup }}
       checks: ${{ inputs.checks }}
       context: ${{ inputs.context }}
+
+  extensions:
+    name: extension ${{ matrix.id }}
+    needs: plan
+    if: needs.plan.outputs.run_extensions == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.extensions_matrix) }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Run scheduled extension
+        timeout-minutes: ${{ matrix.timeoutMinutes }}
+        env:
+          EXTENSION_ID: ${{ matrix.id }}
+          EXTENSION_RUN: ${{ matrix.run }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "::group::schedule extension: ${EXTENSION_ID}"
+          bash --noprofile --norc -euo pipefail -c "$EXTENSION_RUN"
+          echo "::endgroup::"
 
   failures:
     needs: plan

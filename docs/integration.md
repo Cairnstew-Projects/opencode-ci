@@ -290,9 +290,11 @@ docs, explicit failures/ci-review, gate — call
 `Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@<tag>`
 once from an event caller. Scheduled productive work, if wanted, is a separate
 explicit repository-owned workflow with a visible `on.schedule` calling the
-router with fixed `task: daily` and `mode: apply`; see
-[`defaults.md`](defaults.md), [`examples/repo-defaults.yml`](../examples/repo-defaults.yml),
-and [`examples/repo-scheduled.yml`](../examples/repo-scheduled.yml).
+router with `schedule-group: day` and `mode: apply`; group overrides and
+extensions live in `.opencode-ci.json`. See
+[`defaults.md`](defaults.md), [`configuration.md`](configuration.md#schedules),
+[`examples/repo-defaults.yml`](../examples/repo-defaults.yml), and
+[`examples/repo-scheduled.yml`](../examples/repo-scheduled.yml).
 
 Use the single-purpose `opencode.yml` reusable below when you do **not** need
 extra steps (no diff generation, no comment) and only want one ad-hoc run.

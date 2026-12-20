@@ -4,6 +4,10 @@ The policy lives in `.opencode-ci.json`. Every field is optional; omitted fields
 keep the built-in default. The JSON schema is
 [`schema/opencode-ci.schema.json`](../schema/opencode-ci.schema.json).
 
+`opencode-ci schedule plan --group <name> [--at <RFC3339|YYYY-MM-DD>]` prints
+the deterministic due plan and writes the schedule GitHub outputs; `schedule
+lint` validates the `schedules` config. See [`schedules`](#schedules) below.
+
 ## Discovery
 
 Highest precedence first:
@@ -71,6 +75,7 @@ declare the matching `environment:`; otherwise the exchange returns
 | `run` | object | see below | Headless run defaults. |
 | `upstream` | object | see below | Cross-repository issue reporting. |
 | `failures` | object | see below | Scheduled failed-run sweep. |
+| `schedules` | object | `{}` | Named schedule groups: built-in action overrides and repository extensions. |
 
 ### `gate`
 
@@ -190,6 +195,95 @@ issues only; it never dispatches a workflow. See
 
 Labels on the repository: `ci-failure`, `needs-human`. The first `file` run
 creates both when absent (idempotent), so no init step is required.
+
+### `schedules`
+
+Named schedule groups. A repository-owned workflow still declares the visible
+`on.schedule` cron and calls `opencode-defaults.yml` with
+`schedule-group: <name>` (normally `day`). The group resolves which built-in
+actions and extensions are due from the UTC date; it never routes on cron
+strings or `github.event.schedule`.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `schedules.<group>.actions` | object | `{}` | Overrides for built-in `implement`, `harden`, and `docs`. Unknown action ids are rejected; use `extend` for custom actions. |
+| `schedules.<group>.extend` | object | `{}` | Repository extension actions. Each id must match `[a-z][a-z0-9-]*` and must not collide with a built-in id. |
+
+Built-in action override fields:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `enabled` | bool | Disable the built-in action. A workflow `enable-*: false` also disables it; disabling wins. |
+| `template` | string | Prompt template name. A non-empty workflow `*-template` input wins. |
+| `cadence` | `always`\|`daily`\|`weekly`\|`every-other-day` | Due rule. Defaults: `implement` → `always`, `harden` → `every-other-day` anchored `2026-12-11`, `docs` → `weekly` on `Monday`. |
+| `day` | weekday | Required for `weekly` unless a built-in default already supplies it. |
+| `anchor` | `YYYY-MM-DD` | Required for `every-other-day` unless a built-in default already supplies it. |
+
+Built-in defaults:
+
+| Action | Default cadence | Default template |
+|---|---|---|
+| `implement` | `always` (every group invocation) | `implement` |
+| `harden` | `every-other-day`, anchor `2026-12-11` | `harden` |
+| `docs` | `weekly`, `Monday` | `docs` |
+
+Extension fields:
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `enabled` | bool | `true` | Whether the extension is considered. |
+| `cadence` | `always`\|`daily`\|`weekly`\|`every-other-day` | `always` | Due rule; `weekly` requires `day`, `every-other-day` requires `anchor`. |
+| `day` / `anchor` | string | — | Weekly weekday or parity anchor. |
+| `run` | string | required | Shell command run from the caller checkout with `bash -euo pipefail -c`. |
+| `timeoutMinutes` | int | `15` | Per-extension step timeout, 1–240. |
+
+Precedence for built-in actions: explicit workflow inputs (for templates,
+cadence, anchor, day, enable flags) > `schedules.<group>.actions` > built-in
+defaults. Config can always disable an action; a workflow input cannot re-enable
+an action disabled in config.
+
+Extensions run in a `fail-fast: false` matrix job with the caller's checkout,
+`GH_TOKEN`/`GITHUB_TOKEN` in the environment, and the scheduled caller's
+permissions. They are not model actions; a script that invokes `opencode` must
+still gate budget itself. For arbitrary reusable workflows, add a sibling job
+next to the scheduled caller instead of an extension.
+
+Example:
+
+```json
+{
+  "schedules": {
+    "day": {
+      "actions": {
+        "implement": { "enabled": false },
+        "harden": { "cadence": "every-other-day", "anchor": "2026-12-11" },
+        "docs": { "cadence": "weekly", "day": "Tuesday", "template": "docs-local" }
+      },
+      "extend": {
+        "deps-audit": {
+          "cadence": "weekly",
+          "day": "Friday",
+          "run": "scripts/deps-audit.sh",
+          "timeoutMinutes": 15
+        }
+      }
+    }
+  }
+}
+```
+
+The repository's explicit scheduled caller then passes only the group:
+
+```yaml
+with:
+  schedule-group: day
+  mode: apply
+```
+
+Run `opencode-ci schedule plan --group day --at 2026-12-21` locally to inspect a
+plan, and `opencode-ci schedule lint` to validate the config without running
+anything. `task: daily` remains an alias for `schedule-group: day` for one
+release.
 
 ## Example
 

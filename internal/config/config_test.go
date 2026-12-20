@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -221,5 +222,63 @@ func TestFailuresConfigMerges(t *testing.T) {
 	}
 	if len(cfg.Failures.ExcludeWorkflows) != 1 || cfg.Failures.ExcludeWorkflows[0] != "sweep.yml" {
 		t.Fatalf("exclude list = %v", cfg.Failures.ExcludeWorkflows)
+	}
+}
+
+func TestSchedulesConfigLoadsAndValidates(t *testing.T) {
+	path := writeConfig(t, `{
+	  "schedules": {
+	    "day": {
+	      "actions": {
+	        "implement": {"enabled": false},
+	        "docs": {"cadence": "weekly", "day": "Tuesday", "template": "docs-local"}
+	      },
+	      "extend": {
+	        "deps-audit": {"cadence": "weekly", "day": "Friday", "run": "scripts/audit.sh", "timeoutMinutes": 15}
+	      }
+	    }
+	  }
+	}`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group, ok := cfg.Schedules["day"]
+	if !ok {
+		t.Fatal("schedule group not loaded")
+	}
+	if group.Actions["implement"].Enabled == nil || *group.Actions["implement"].Enabled {
+		t.Fatalf("implement override lost: %+v", group.Actions["implement"])
+	}
+	if group.Actions["docs"].Day != "Tuesday" || group.Actions["docs"].Template != "docs-local" {
+		t.Fatalf("docs override lost: %+v", group.Actions["docs"])
+	}
+	if len(group.Extend) != 1 || group.Extend["deps-audit"].Run != "scripts/audit.sh" {
+		t.Fatalf("extension lost: %+v", group.Extend)
+	}
+	// The JSON output must include the schedule block for `config`.
+	data, err := cfg.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"schedules"`) {
+		t.Fatalf("schedules omitted from marshal: %s", data)
+	}
+}
+
+func TestSchedulesValidationRejectsBadConfig(t *testing.T) {
+	cases := map[string]string{
+		"unknown action":  `{"schedules": {"day": {"actions": {"review": {}}}}}`,
+		"extension clash": `{"schedules": {"day": {"extend": {"harden": {"run": "true"}}}}}`,
+		"empty run":       `{"schedules": {"day": {"extend": {"audit": {}}}}}`,
+		"bad cadence":     `{"schedules": {"day": {"extend": {"audit": {"run": "true", "cadence": "hourly"}}}}}`,
+		"weekly no day":   `{"schedules": {"day": {"actions": {"implement": {"cadence": "weekly"}}}}}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(writeConfig(t, body)); err == nil {
+				t.Fatalf("%s: expected an error", name)
+			}
+		})
 	}
 }

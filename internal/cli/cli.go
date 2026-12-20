@@ -50,6 +50,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return a.cmdUpstream(rest)
 	case "failures":
 		return a.cmdFailures(rest)
+	case "schedule":
+		return a.cmdSchedule(rest)
 	case "config":
 		return a.cmdConfig(rest)
 	case "version", "--version", "-v":
@@ -95,6 +97,7 @@ Commands:
   prompt    List, scaffold, render, or lint prompt templates
   upstream  Validate, file, and track cross-repository issue reports
   failures  Report recent failed Actions runs; file deduplicated issues
+  schedule  Plan explicit schedule groups and extensions
   config    Print the effective configuration
   version   Print version information
 

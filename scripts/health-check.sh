@@ -95,7 +95,11 @@ for repo in "${repos[@]}"; do
     sched_drift=()
     grep -qE '^[[:space:]]*schedule:' <<<"$scheduled" || sched_drift+=("missing on.schedule")
     grep -qF 'opencode-defaults.yml@' <<<"$scheduled" || sched_drift+=("defaults workflow not called")
-    grep -qF 'task: daily' <<<"$scheduled" || sched_drift+=("missing explicit task: daily")
+    marker=""
+    if grep -qF 'schedule-group: day' <<<"$scheduled"; then marker='schedule-group: day'
+    elif grep -qF 'task: daily' <<<"$scheduled"; then marker='task: daily'
+    fi
+    [ -n "$marker" ] || sched_drift+=("missing explicit schedule-group: day (or legacy task: daily)")
     grep -qF 'mode: apply' <<<"$scheduled" || sched_drift+=("missing explicit mode: apply")
     if [ "${#sched_drift[@]}" -gt 0 ]; then
       alert "explicit scheduled workflow drift: ${sched_drift[*]}"

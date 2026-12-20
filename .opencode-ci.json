@@ -5,6 +5,23 @@
       "opencode-health.yml"
     ]
   },
+  "schedules": {
+    "day": {
+      "actions": {
+        "implement": {
+          "enabled": false
+        },
+        "harden": {
+          "cadence": "every-other-day",
+          "anchor": "2026-12-11"
+        },
+        "docs": {
+          "cadence": "weekly",
+          "day": "Monday"
+        }
+      }
+    }
+  },
   "upstream": {
     "enabled": true,
     "mode": "propose",
