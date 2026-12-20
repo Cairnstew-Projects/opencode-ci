@@ -162,11 +162,6 @@ if defaults_path.exists():
     if re.search(r"github\.event_name\s*==\s*['\"]schedule['\"]", defaults_text):
         problems.append(f"{defaults_path}: behaviour derived from github.event_name == 'schedule'")
 
-    if "OPENCODE_AUTOFIX_ENABLED != 'false'" in text:
-        problems.append(
-            f"{path}: unset vars compare equal to 0/false in GitHub expressions; "
-            "gate the autofix default-on switch with !contains(fromJSON('[\"false\",\"0\"]'), ...)"
-        )
 for path in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     text = path.read_text()
     rel = str(path)
@@ -182,6 +177,23 @@ for path in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
                 problems.append(
                     f"{rel}: repo-list.sh scope fed to create-github-app-token must pass --names"
                 )
+    # Regression guard: in GitHub expressions an unset `vars` value is null and
+    # loose equality coerces it to 0, so `vars.X != 'false'` and
+    # `!contains(fromJSON('["false","0"]'), vars.X)` are both false when unset.
+    # Stringify with format() so the default-on autofix switch stays enabled.
+    if "OPENCODE_AUTOFIX_ENABLED" in text:
+        if (
+            "OPENCODE_AUTOFIX_ENABLED != 'false'" in text
+            or "!contains(fromJSON('[\"false\",\"0\"]'), vars.OPENCODE_AUTOFIX_ENABLED)" in text
+        ):
+            problems.append(
+                f"{rel}: unset vars coerce to null/0 in loose equality; "
+                "compare format('{0}', vars.OPENCODE_AUTOFIX_ENABLED) to 'false'/'0'"
+            )
+        elif "format('{0}', vars.OPENCODE_AUTOFIX_ENABLED)" not in text:
+            problems.append(
+                f"{rel}: autofix kill switch does not stringify vars.OPENCODE_AUTOFIX_ENABLED"
+            )
 for path in sorted(pathlib.Path("examples").glob("*.yml")):
     text = path.read_text()
     rel = str(path)
