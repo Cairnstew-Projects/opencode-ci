@@ -18,6 +18,7 @@ internal/
   github/                 GITHUB_OUTPUT, step summary, annotations, masks
   upstream/               upstream proposal validation, filing, tracking, local event receivers
   failures/               failed-run digest, issue dedupe, loop-safe filing
+  schedule/               explicit schedule-group planning and cadence rules
   logx/                   structured, redacting logger
   version/                build identity
 prompts -> internal/prompt/builtin
@@ -67,15 +68,20 @@ only their local `GITHUB_TOKEN` and the local `upstream receive` / `upstream
 digest receive` commands. The manual `opencode-upstream-sweep.yml` maintenance
 workflow remains as the single documented cross-repository issue write.
 
-`opencode-defaults.yml` has a small `plan` job that maps the trigger (GitHub
-events such as `issues`, `pull_request`, or `push`, plus an explicit `task`) and
-the `enable-*` inputs onto per-action jobs. It does not accept cron strings,
-match `github.event.schedule`, or infer behaviour from a schedule event.
+`opencode-defaults.yml` has a `plan` job that maps the trigger (GitHub events
+such as `issues`, `pull_request`, or `push`, plus an explicit `task`) and the
+`enable-*` inputs onto per-action jobs. For an explicit `schedule-group` (or
+legacy `task: daily`) it invokes `internal/schedule` via
+`opencode-ci schedule plan`, which resolves built-in cadence, `.opencode-ci.json`
+overrides and extension actions for that group without accepting cron strings,
+matching `github.event.schedule`, or inferring behaviour from a schedule event.
 `examples/repo-defaults.yml` is the canonical event/dispatch caller and
-`examples/repo-scheduled.yml` is the explicit scheduled caller (fixed
-`task: daily`, `mode: apply`); [`defaults.md`](defaults.md) documents every
-input. The per-action workflows are thin wrappers over the composite action and
-the built-in templates; they contain no Go logic of their own.
+`examples/repo-scheduled.yml` is the explicit scheduled caller
+(`schedule-group: day`, `mode: apply`); [`defaults.md`](defaults.md) documents
+every input and [`configuration.md`](configuration.md#schedules) documents the
+`schedules` config block. The per-action workflows are thin wrappers over the
+composite action and the built-in templates; they contain no Go logic of their
+own.
 
 ## Data flow
 
@@ -248,3 +254,6 @@ a test run.
   config schema. Do not add a guard that writes to a workflow trigger.
 - New prompt rule: add it to `prompt.Lint` and to the table in
   `docs/efficiency.md`.
+- New schedule cadence or built-in action: extend `internal/schedule` with a
+  table test and update `docs/configuration.md#schedules`; never reintroduce
+  cron routing in `opencode-defaults.yml`.

@@ -95,5 +95,21 @@
     "excludeWorkflows": [],
     "closeResolved": true
   },
+  "schedules": {
+    "day": {
+      "actions": {
+        "harden": { "cadence": "every-other-day", "anchor": "2026-12-11" },
+        "docs": { "cadence": "weekly", "day": "Tuesday" }
+      },
+      "extend": {
+        "dependency-audit": {
+          "cadence": "weekly",
+          "day": "Friday",
+          "run": "scripts/audit.sh",
+          "timeoutMinutes": 15
+        }
+      }
+    }
+  },
   "artifactsDir": ".opencode-ci"
 }
