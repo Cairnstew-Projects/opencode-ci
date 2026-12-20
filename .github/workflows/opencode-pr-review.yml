@@ -10,14 +10,15 @@ name: opencode PR review + fix
 # environment exists only for the PR-ref path and has no protection rules.
 #
 # Safety:
-#   * Same-repository, non-draft PRs by trusted authors only; fork PRs are
-#     skipped (no secrets/writable token).
-#   * Bot-authored PRs are reviewed through `workflow_dispatch` (this event
-#     path skips both bot actors); human PRs use the event. The bot workflows
-#     open their PRs with the App token so `ci.yml` does run on them.
-#   * `.github/` and `.opencode-ci.json` are restored before any commit.
+#   * Same-repository, non-draft PRs by trusted authors or bots only; fork PRs
+#     are skipped (no secrets/writable token).
+#   * Human, third-party bot and opencode-ci generator PRs are reviewed
+#     automatically from the event; only GITHUB_TOKEN-authored PRs need the
+#     explicit fallback dispatch (their events are suppressed). `.github/` and
+#     `.opencode-ci.json` are restored before any commit.
 #   * ruff + offline pytest run before fixes are committed or the PR is merged.
 #   * Set OPENCODE_PR_AUTOMERGE=false to stop at the review comment.
+#   * OPENCODE_CI_PAUSED / OPENCODE_AUTOFIX_ENABLED stop this job.
 #   * The review-fix push and a clean merge use a repo-scoped App token when
 #     available so the new commit's checks and default-branch push workflows
 #     run; GITHUB_TOKEN is the fallback.
@@ -87,8 +88,14 @@ concurrency:
       (github.event_name == 'pull_request' &&
        (github.event.pull_request.draft != false ||
         github.event.pull_request.head.repo.full_name != github.repository ||
-        contains(fromJSON('["github-actions[bot]","opencode-ci[bot]"]'), github.actor) ||
-        !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)))
+        contains(github.event.pull_request.labels.*.name, 'needs-human') ||
+        contains(github.event.pull_request.labels.*.name, 'opencode-autofix-breaker') ||
+        !(
+          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) ||
+          (github.event.pull_request.user.type == 'Bot' &&
+           !contains(fromJSON('["github-actions[bot]"]'), github.event.pull_request.user.login))
+        ))
+      )
       && format('skip-{0}', github.run_id)
       || (github.event.pull_request.number || inputs.pr)
     }}
@@ -97,17 +104,26 @@ concurrency:
 jobs:
   review-fix:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.draft == false &&
-       github.event.pull_request.head.repo.full_name == github.repository &&
-       !contains(fromJSON('["github-actions[bot]","opencode-ci[bot]"]'), github.actor) &&
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
+      (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
+      (github.event_name == 'workflow_dispatch' ||
+       (vars.OPENCODE_AUTOFIX_ENABLED != 'false' && vars.OPENCODE_AUTOFIX_ENABLED != '0')) &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.pull_request.draft == false &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        !contains(github.event.pull_request.labels.*.name, 'needs-human') &&
+        !contains(github.event.pull_request.labels.*.name, 'opencode-autofix-breaker') &&
+        (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) ||
+         (github.event.pull_request.user.type == 'Bot' &&
+          !contains(fromJSON('["github-actions[bot]"]'), github.event.pull_request.user.login))
+        )))
     runs-on: ubuntu-latest
     timeout-minutes: 75
     environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || inputs.pr-environment }}
     permissions:
       contents: write
+      issues: write
       pull-requests: write
+      actions: read
       id-token: write
     env:
       AUTOMERGE: ${{ vars.OPENCODE_PR_AUTOMERGE }}
@@ -185,34 +201,61 @@ jobs:
           opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
           exit-on: never
 
+      - name: Check autofix guardrails
+        id: autofix
+        if: steps.gate.outputs.should_run == 'true'
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: autofix
+          extra-args: >-
+            guard
+            --issue ${{ steps.ctx.outputs.pr }}
+            --fingerprint pr-${{ steps.ctx.outputs.pr }}
+            --base-branch ${{ github.event.repository.default_branch }}
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+      - name: Record autofix skip
+        if: steps.autofix.outputs.allowed == 'false'
+        env:
+          REASON: ${{ steps.autofix.outputs.reason }}
+          NEEDS_HUMAN: ${{ steps.autofix.outputs.needs_human }}
+          BREAKER: ${{ steps.autofix.outputs.breaker_tripped }}
+        run: |
+          echo "::notice title=autofix PR skipped::${REASON} (needs_human=${NEEDS_HUMAN}, breaker=${BREAKER})"
+
       - name: Set up Python
-        if: steps.gate.outputs.should_run == 'true' && inputs.setup-python != ''
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && inputs.setup-python != ''
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ inputs.setup-python }}
           cache: pip
 
       - name: Set up uv
-        if: steps.gate.outputs.should_run == 'true' && inputs.setup-uv
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && inputs.setup-uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
           enable-cache: true
 
       - name: Prepare project
-        if: steps.gate.outputs.should_run == 'true' && inputs.setup != ''
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && inputs.setup != ''
         run: ${{ inputs.setup }}
 
       - name: Build diff
         id: diff
-        if: steps.gate.outputs.should_run == 'true'
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false'
         run: |
           set -euo pipefail
           git diff --no-color "origin/${BASE}...HEAD" > "$RUNNER_TEMP/pr.diff"
           wc -l "$RUNNER_TEMP/pr.diff"
 
       - name: Restore trusted opencode config
-        if: steps.gate.outputs.should_run == 'true'
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false'
         run: |
           set -euo pipefail
           # Never let PR-controlled code relax the agent's tool permissions.
@@ -222,7 +265,7 @@ jobs:
 
       - name: Review and fix
         id: review
-        if: steps.gate.outputs.should_run == 'true'
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false'
         uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: run
@@ -306,6 +349,7 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
+          permission-issues: write
 
       - name: Note push/merge token fallback
         if: >-
@@ -345,6 +389,38 @@ jobs:
             echo "merged=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          gh label create needs-human --color FBCA04 \
+            --description "Automation has stopped retrying" >/dev/null 2>&1 || true
+          pr_state=empty
+          for _ in $(seq 1 40); do
+            json="$(gh pr view "$PR" --json statusCheckRollup 2>/dev/null || echo '{}')"
+            pr_state="$(printf '%s' "$json" | jq -r '
+              [.statusCheckRollup[]? |
+                if (has("state") and (has("status") | not)) then
+                  (if .state == "SUCCESS" then "success"
+                   elif (.state == "PENDING" or .state == "EXPECTED") then "pending"
+                   else "failure" end)
+                else
+                  (if .status != "COMPLETED" then "pending"
+                   elif (.conclusion == "SUCCESS" or .conclusion == "NEUTRAL" or .conclusion == "SKIPPED") then "success"
+                   else "failure" end)
+                end] as $s |
+              if ($s | length) == 0 then "empty"
+              elif ($s | any(. == "failure")) then "failure"
+              elif ($s | any(. == "pending")) then "pending"
+              else "success" end')"
+            case "$pr_state" in
+              success|failure) break ;;
+            esac
+            sleep 15
+          done
+          if [ "$pr_state" != "success" ]; then
+            echo "::warning title=opencode PR CI not green::PR checks are ${pr_state} for #${PR}; not merging and labelling needs-human"
+            gh pr edit "$PR" --add-label needs-human >/dev/null 2>&1 || true
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           merged=false
           for _ in $(seq 1 40); do
             if gh pr merge "$PR" --squash >/dev/null 2>&1; then
@@ -358,10 +434,83 @@ jobs:
             fi
             sleep 15
           done
-          if [ "$merged" != "true" ]; then
+          if [ "$merged" = "true" ]; then
+            merge_sha="$(gh pr view "$PR" --json mergeCommit --jq '.mergeCommit.oid // ""' 2>/dev/null || true)"
+            echo "merge_sha=$merge_sha" >> "$GITHUB_OUTPUT"
+          else
             echo "::warning title=opencode PR merge failed::#${PR} is approved but could not be merged after waiting for checks (protected branch or conflict)"
           fi
           echo "merged=$merged" >> "$GITHUB_OUTPUT"
+
+      - name: Verify CI on default branch
+        id: main_ci
+        if: steps.merge.outputs.merged == 'true' && steps.merge.outputs.merge_sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ steps.merge.outputs.merge_sha }}
+        run: |
+          set -euo pipefail
+          ci=unknown
+          for _ in $(seq 1 40); do
+            runs="$(gh run list --repo "$GITHUB_REPOSITORY" --commit "$SHA" --event push \
+              --limit 30 --json status,conclusion,name,url 2>/dev/null || echo '[]')"
+            if [ "$(jq 'length' <<<"$runs")" -eq 0 ]; then sleep 15; continue; fi
+            if jq -e 'any(.[]; .status != "completed")' <<<"$runs" >/dev/null; then sleep 15; continue; fi
+            if jq -e 'any(.[]; (.conclusion != "success" and .conclusion != "neutral" and .conclusion != "skipped"))' <<<"$runs" >/dev/null; then
+              ci=red
+            else
+              ci=green
+            fi
+            break
+          done
+          echo "ci_state=$ci" >> "$GITHUB_OUTPUT"
+          if [ "$ci" != "green" ]; then
+            echo "::warning title=Post-merge CI not green::Push runs on ${SHA} finished with state ${ci}"
+          fi
+
+      - name: Label post-merge CI failure
+        if: >-
+          steps.merge.outputs.merged == 'true' &&
+          steps.merge.outputs.merge_sha != '' &&
+          steps.main_ci.outputs.ci_state != '' &&
+          steps.main_ci.outputs.ci_state != 'green'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh label create needs-human --color FBCA04 \
+            --description "Automation has stopped retrying" >/dev/null 2>&1 || true
+          gh pr edit "$PR" --add-label needs-human >/dev/null 2>&1 || true
+          # Reopen any issues auto-closed by `Fixes #<n>` at merge time so
+          # failed post-merge verification does not read as resolved.
+          body="$(gh pr view "$PR" --json body --jq '.body // ""' 2>/dev/null || true)"
+          for n in $(printf '%s\n' "$body" | grep -ioE '(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+' | grep -oE '[0-9]+' | sort -u); do
+            state="$(gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json state --jq '.state' 2>/dev/null || true)"
+            if [ "$state" = "CLOSED" ]; then
+              gh issue reopen "$n" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true
+              gh issue edit "$n" --repo "$GITHUB_REPOSITORY" --add-label needs-human >/dev/null 2>&1 || true
+            fi
+          done
+
+      - name: Record autofix merge outcome
+        if: steps.merge.outputs.merged == 'true'
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: autofix
+          extra-args: >-
+            record
+            --fingerprint pr-${{ steps.ctx.outputs.pr }}
+            --issue ${{ steps.ctx.outputs.pr }}
+            --kind merge
+            --base-branch ${{ github.event.repository.default_branch }}
+            --sha ${{ steps.merge.outputs.merge_sha }}
+            --ci ${{ steps.main_ci.outputs.ci_state || 'unknown' }}
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
 
       - name: Save usage ledger
         if: always() && hashFiles('.opencode-ci/ledger.jsonl') != ''
@@ -383,6 +532,7 @@ jobs:
         if: steps.review.outputs.response_file != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CI_STATE: ${{ steps.main_ci.outputs.ci_state }}
         run: |
           set -euo pipefail
           body="$RUNNER_TEMP/review-body.md"
@@ -399,6 +549,13 @@ jobs:
             fi
             if [ "${{ steps.merge.outputs.merged }}" = "true" ]; then
               echo "Merged to \`${BASE}\`."
+              if [ -n "${CI_STATE:-}" ]; then
+                if [ "$CI_STATE" = "green" ]; then
+                  echo "Post-merge CI is green."
+                else
+                  echo "Post-merge CI is \`${CI_STATE}\`; labelled \`needs-human\`."
+                fi
+              fi
             fi
             echo "Monthly usage consumed: \`${{ steps.review.outputs.monthly_delta }}pp\`."
           } > "$body"

@@ -7,7 +7,7 @@ branding:
 
 inputs:
   command:
-    description: "Command to run: run, gate, usage, upstream, failures, or schedule."
+    description: "Command to run: run, gate, usage, upstream, failures, autofix, or schedule."
     required: false
     default: run
   prompt:
@@ -175,6 +175,27 @@ outputs:
   skipped:
     description: "failures file: groups skipped this pass."
     value: ${{ steps.run.outputs.skipped }}
+  allowed:
+    description: "autofix guard: whether the automatic attempt may run."
+    value: ${{ steps.run.outputs.allowed }}
+  fingerprint:
+    description: "autofix: failure fingerprint."
+    value: ${{ steps.run.outputs.fingerprint }}
+  attempt:
+    description: "autofix guard: attempt number for this fingerprint."
+    value: ${{ steps.run.outputs.attempt }}
+  attempts:
+    description: "autofix guard: attempts already recorded."
+    value: ${{ steps.run.outputs.attempts }}
+  needs_human:
+    description: "autofix guard: attempt cap reached; needs-human applied."
+    value: ${{ steps.run.outputs.needs_human }}
+  breaker_tripped:
+    description: "autofix: global circuit breaker tripped."
+    value: ${{ steps.run.outputs.breaker_tripped }}
+  breaker_issue:
+    description: "autofix: open breaker issue number, if any."
+    value: ${{ steps.run.outputs.breaker_issue }}
   run_implement:
     description: "schedule plan: whether the implement action is due."
     value: ${{ steps.run.outputs.run_implement }}
@@ -387,12 +408,16 @@ runs:
             # `failures list|file`: the sub-command and flags arrive through
             # extra-args. No model spend; set install-opencode: false.
             ;;
+          autofix)
+            # `autofix guard|record`: sub-command and flags arrive through
+            # extra-args. No model spend; set install-opencode: false.
+            ;;
           schedule)
             # `schedule plan|lint`: no model spend; sub-command and flags
             # arrive through extra-args. Set install-opencode: false.
             ;;
           *)
-            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|upstream|failures|schedule)" >&2
+            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|upstream|failures|autofix|schedule)" >&2
             exit 2
             ;;
         esac

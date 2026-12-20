@@ -15,9 +15,11 @@ internal/
   chain/                  model fallback resolution, slice snapshots, decision log
   runner/                 opencode process execution, artifacts, NDJSON parsing
   prompt/                 frontmatter + text/template, built-ins, scaffold, lint rules
-  github/                 GITHUB_OUTPUT, step summary, annotations, masks
+  github/                 REST client (issues, Contents API), GITHUB_OUTPUT, step summary, annotations, masks
   upstream/               upstream proposal validation, filing, tracking, local event receivers
   failures/               failed-run digest, issue dedupe, loop-safe filing
+  autofix/                per-failure attempt caps, daily cap, red-merge breaker, state store
+  repair/                 bounded failure-repair dispatcher
   schedule/               explicit schedule-group planning and cadence rules
   logx/                   structured, redacting logger
   version/                build identity

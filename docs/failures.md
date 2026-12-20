@@ -129,10 +129,12 @@ and spin. Every guard below exists because of that:
   to reintroduce the loop. If you do it, that workflow must also exclude the
   sweep and cap its own restarts, exactly like `upstream.maxRestarts`.
 - **Issue creation can be an input too.** A triage workflow that runs on every
-  `issues: opened` event sees sweep issues. Restrict automatic runs to a
-  dedicated label (the issue workflow uses `opencode-fix`)
-  or ignore bot-authored issues, so filing a failure cannot start a fixer that
-  files more failures.
+  `issues: opened` event sees sweep issues. The defaults issue workflow treats
+  bot-authored issues as trusted and runs them in `fix` mode on open, but bounds
+  that activity with a per-failure fingerprint cap (`--max-attempts`), a rolling
+  24h attempt cap, a consecutive-red-merge circuit breaker, and CI-green
+  merge/close gates. See [`autofix.md`](autofix.md). A repository that also uses
+  the failure sweep should still ensure its own workflow cannot feed itself.
 
 ### When the failure is in the CI/CD architecture itself
 

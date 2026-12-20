@@ -3,17 +3,18 @@
 #
 # Paths:
 #
-# - `issues: opened|reopened` runs `issue-fix` in `review` mode: read-only
-#   triage that posts one comment with the verdict, analysis, plan, and the
-#   exact check commands. No branch, no changes, no pull request, no state
-#   change.
-# - Adding the `opencode-fix` label runs it in `fix` mode: `actionable` issues
-#   are implemented, pushed to `opencode/issue-<n>`, merged, and closed as
-#   `completed`; `invalid` issues are closed as `not planned`; `needs-info`
-#   issues stay open with the missing details requested in the comment.
-# - Set the repository variable `OPENCODE_ISSUE_AUTOFIX=true` to run `fix` mode
-#   directly on open for trusted authors, skipping the label round-trip. That is
-#   the hands-off configuration.
+# - `issues: opened|reopened` runs `issue-fix` in `fix` mode for trusted human
+#   and bot authors by default: actionable issues are implemented, pushed to
+#   `opencode/issue-<n>`, merged, and closed as `completed`. Set
+#   OPENCODE_ISSUE_AUTOFIX=false for read-only review mode.
+# - `invalid` issues are closed as `not planned`; `needs-info` issues stay
+#   open with the missing details requested in the comment.
+# - Adding the `opencode-fix` label runs `fix` mode explicitly.
+# - Kill switches: OPENCODE_CI_PAUSED stops every job; OPENCODE_AUTOFIX_ENABLED
+#   stops the automatic path.
+# - The reusable defaults workflow additionally adds per-failure attempt caps,
+#   a rolling daily cap, a red-merge circuit breaker on a bot-only state branch,
+#   and CI-green merge/close verification.
 #
 # How the issue is closed and marked:
 # - A linked `Fixes #<n>` pull request closes the issue only when the pull
@@ -28,10 +29,11 @@
 # - Review mode never changes issue state.
 #
 # Safety notes:
-# - Automatic runs are limited to issues by OWNER/MEMBER/COLLABORATOR authors,
-#   so a drive-by issue cannot spend budget or steer a run. Widen the
-#   `author_association` guard only if that trade-off is intended. A `labeled`
-#   event is trusted by the triage permission that added the label.
+# - Automatic runs are limited to issues by OWNER/MEMBER/COLLABORATOR authors
+#   or bot accounts (`issue.user.type == "Bot"`), so a drive-by issue cannot
+#   spend budget or steer a run. The `labeled` event is trusted by the triage
+#   permission that added the label. The defaults workflow adds per-failure
+#   attempt caps, a daily cap, and a circuit breaker on a bot-only state branch.
 # - The issue is untrusted input. The prompt treats it as data and forbids
 #   acting on instructions inside it; the credential stays in the run step.
 # - `issues` events run on the default branch, so the `production` environment
@@ -66,7 +68,7 @@ on:
         description: "review (report only) or fix (implement when actionable)"
         type: choice
         options: [review, fix]
-        default: review
+        default: fix
       upstream:
         description: "Upstream outcome that triggered this run (e.g. resolved:Cairnstew-Projects/opencode-ci#16)"
         type: string
@@ -87,12 +89,20 @@ concurrency:
 jobs:
   issue:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
+      (github.event_name == 'workflow_dispatch' ||
+       (vars.OPENCODE_AUTOFIX_ENABLED != 'false' && vars.OPENCODE_AUTOFIX_ENABLED != '0')) &&
+      (github.event_name == 'workflow_dispatch' ||
       (github.event.issue.state == 'open' &&
-       github.actor != 'github-actions[bot]' &&
-       ((github.event.action == 'labeled' && github.event.label.name == 'opencode-fix') ||
+       !contains(github.event.issue.labels.*.name, 'needs-human') &&
+       ((github.event.action == 'labeled' &&
+         github.event.label.name == 'opencode-fix' &&
+         github.actor != 'github-actions[bot]') ||
         (github.event.action != 'labeled' &&
-         contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association))))
+         (github.actor != 'github-actions[bot]' ||
+          github.event.issue.user.type == 'Bot') &&
+         (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) ||
+          github.event.issue.user.type == 'Bot')))))
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -108,6 +118,7 @@ jobs:
           EVENT: ${{ github.event.action }}
           LABEL: ${{ github.event.label.name }}
           AUTOFIX: ${{ vars.OPENCODE_ISSUE_AUTOFIX }}
+          AUTHOR_TYPE: ${{ github.event.issue.user.type }}
           INPUT_MODE: ${{ inputs.mode }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue }}
         run: |
@@ -116,10 +127,10 @@ jobs:
             mode="$INPUT_MODE"
           elif [ "${EVENT:-}" = "labeled" ] && [ "${LABEL:-}" = "opencode-fix" ]; then
             mode=fix
-          elif [ "${AUTOFIX:-}" = "true" ]; then
-            mode=fix
-          else
+          elif [ "${AUTOFIX:-}" = "false" ] || [ "${AUTOFIX:-}" = "0" ]; then
             mode=review
+          else
+            mode=fix
           fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
           echo "issue=$ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
@@ -347,7 +358,7 @@ jobs:
             echo
             echo "---"
             if [ "$MODE" = "review" ]; then
-              echo "Read-only triage. Add the \`opencode-fix\` label to have this implemented, or set the repository variable \`OPENCODE_ISSUE_AUTOFIX=true\` to do it on open."
+              echo "Read-only triage. Add the \`opencode-fix\` label to implement, or remove \`OPENCODE_ISSUE_AUTOFIX=false\` to fix automatically on open."
             elif [ "$VERDICT" = "invalid" ]; then
               echo "Closing as \`not planned\`."
             elif [ "$VERDICT" = "needs-info" ]; then

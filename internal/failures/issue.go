@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Cairnstew-Projects/opencode-ci/internal/autofix"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 )
 
@@ -473,9 +474,26 @@ func failureTitle(g Failure) string {
 	return fmt.Sprintf("CI failure: %s (%s on %s)", code(g.Workflow), code(g.Event), code(g.Branch))
 }
 
+// failedJobNames returns the failing job names used for the autofix
+// fingerprint. It is deliberately coarser than failedJobsLine: job identity,
+// not step names, is what stays stable across retries.
+func failedJobNames(jobs []github.WorkflowJob) []string {
+	var out []string
+	for _, job := range jobs {
+		if FailureConclusions[strings.ToLower(job.Conclusion)] || FailureConclusions[strings.ToLower(job.Status)] {
+			if n := strings.TrimSpace(job.Name); n != "" {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
 func failureBody(g Failure, window time.Duration, jobs []github.WorkflowJob) string {
 	var b strings.Builder
 	b.WriteString(markerBody(g.Key, g.Latest().ID))
+	b.WriteByte('\n')
+	b.WriteString(autofix.FingerprintMarker(autofix.Fingerprint(g.Path, failedJobNames(jobs))))
 	b.WriteString("\n\n")
 	fmt.Fprintf(&b, "Workflow **`%s`** failed on `%s` for `%s`.\n\n", code(g.Workflow), code(g.Branch), code(g.Event))
 	fmt.Fprintf(&b, "- Workflow file: `%s`\n", code(g.Path))
