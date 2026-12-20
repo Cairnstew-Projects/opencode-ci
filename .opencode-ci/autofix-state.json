@@ -6,7 +6,9 @@
         {
           "issue": 81,
           "at": "2026-12-20T19:16:48.837780435Z",
-          "outcome": "pending"
+          "outcome": "merged",
+          "sha": "2debedc3a424afb838a22958bb5b62c259fe83d2",
+          "ci": "green"
         }
       ]
     }
@@ -17,6 +19,14 @@
       "fingerprint": "issue-81",
       "issue": 81,
       "at": "2026-12-20T19:16:48.837780435Z"
+    },
+    {
+      "type": "merge",
+      "fingerprint": "issue-81",
+      "issue": 81,
+      "at": "2026-12-20T19:20:24.68732982Z",
+      "sha": "2debedc3a424afb838a22958bb5b62c259fe83d2",
+      "ci": "green"
     }
   ]
 }
