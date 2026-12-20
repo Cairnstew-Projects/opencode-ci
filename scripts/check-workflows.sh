@@ -115,6 +115,7 @@ for path in files:
             ("statusCheckRollup", "PR merge is not gated on check status"),
             ("OPENCODE_AUTOFIX_ENABLED", "missing autofix kill switch"),
             ("command: autofix", "missing PR autofix guard step"),
+            ("opencode/issue-", "issue-fix PRs are not excluded from event review"),
         ):
             if needle not in text:
                 problems.append(f"{pr_wf}: {message} ({needle!r} missing)")
@@ -161,6 +162,11 @@ if defaults_path.exists():
     if re.search(r"github\.event_name\s*==\s*['\"]schedule['\"]", defaults_text):
         problems.append(f"{defaults_path}: behaviour derived from github.event_name == 'schedule'")
 
+    if "OPENCODE_AUTOFIX_ENABLED != 'false'" in text:
+        problems.append(
+            f"{path}: unset vars compare equal to 0/false in GitHub expressions; "
+            "gate the autofix default-on switch with !contains(fromJSON('[\"false\",\"0\"]'), ...)"
+        )
 for path in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     text = path.read_text()
     rel = str(path)
