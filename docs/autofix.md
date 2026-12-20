@@ -51,10 +51,10 @@ the model's workspace, and the protected-path restore keeps `.github/`,
   After merging, the workflow waits for push runs on the merge commit and only
   closes the issue when they are green. Red/unknown/timeout leaves the issue
   open, tags `needs-human`, and skips future auto runs.
-- **Kill switches.** `OPENCODE_AUTOFIX_ENABLED=false` (or `0`) stops automatic
-  issue/PR/generator runs; `OPENCODE_CI_PAUSED=true` stops every opencode-ci
-  workflow. Manual `workflow_dispatch` remains available for deliberate
-  overrides.
+- **Kill switches.** Automatic issue/PR/generator runs are enabled by default
+  when `OPENCODE_AUTOFIX_ENABLED` is unset; setting it to `false` (or `0`)
+  stops them. `OPENCODE_CI_PAUSED=true` stops every opencode-ci workflow.
+  Manual `workflow_dispatch` remains available for deliberate overrides.
 - **Budget ceiling.** Keep the usage gate enabled; this repo sets
   `gate.daily` (`soft: 3`, `hard: 5` percentage points) in `.opencode-ci.json`
   as a last resort. `run` snapshots the daily ledger before the model runs and
