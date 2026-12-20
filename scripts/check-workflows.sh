@@ -136,6 +136,14 @@ for path in files:
         text = gen_wf.read_text()
         if "command: autofix" not in text or "--no-attempt-cap" not in text:
             problems.append(f"{gen_wf}: scheduled generator is not autofix-guarded")
+        # Regression guard: callers such as non-Python repositories own their
+        # context file list. A hardcoded context (or a dropped input) makes the
+        # run fail when a repo lacks pyproject.toml, so every generator must
+        # accept `context` and forward it to the action.
+        if not re.search(r"(?m)^ {6}context:\n {8}type:\s*string\b", text):
+            problems.append(f"{gen_wf}: missing context workflow_call input")
+        if "context: ${{ inputs.context }}" not in text:
+            problems.append(f"{gen_wf}: does not forward inputs.context to the action")
 
 ALLOWED_SCHEDULED_WORKFLOWS = {
     ".github/workflows/opencode-scheduled.yml",
@@ -153,6 +161,24 @@ ALLOWED_SCHEDULED_EXAMPLES = {
 defaults_path = pathlib.Path(".github/workflows/opencode-defaults.yml")
 if defaults_path.exists():
     defaults_text = defaults_path.read_text()
+    # Regression guard: the defaults router must forward `context` to every
+    # generator it calls; otherwise caller context is silently dropped.
+    for gen in (
+        "opencode-feature.yml",
+        "opencode-harden.yml",
+        "opencode-docs.yml",
+    ):
+        marker = f"/.github/workflows/{gen}@"
+        idx = defaults_text.find(marker)
+        if idx < 0:
+            continue
+        tail = defaults_text[idx:]
+        m = re.search(r"\n  [A-Za-z_][A-Za-z0-9_-]*:\s*\n", tail)
+        block = tail[:m.start()] if m else tail
+        if "context: ${{ inputs.context }}" not in block:
+            problems.append(
+                f"{defaults_path}: {gen} call does not forward inputs.context"
+            )
     for forbidden in (
         "github.event.schedule",
         "inputs.daily-cron",

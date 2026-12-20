@@ -59,6 +59,11 @@ on:
       checks:
         type: string
         default: ""
+      context:
+        type: string
+        default: |
+          README.md
+          pyproject.toml
       mode:
         type: string
         default: ""
@@ -176,9 +181,7 @@ jobs:
           vars: |
             mode=${{ env.FEATURE_MODE }}
             scope=${{ inputs.scope }}
-          context: |
-            README.md
-            pyproject.toml
+          context: ${{ inputs.context }}
           agent: build
           artifacts-dir: .opencode-ci/feature
           timeout: 45m

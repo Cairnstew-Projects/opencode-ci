@@ -64,6 +64,9 @@ on:
       checks:
         type: string
         default: ""
+      context:
+        type: string
+        default: "README.md\nAGENTS.md"
       mode:
         type: string
         default: ""
@@ -216,6 +219,7 @@ jobs:
           vars: |
             mode=${{ env.HARDEN_MODE }}
             scope=${{ inputs.scope }}
+          context: ${{ inputs.context }}
           agent: build
           artifacts-dir: .opencode-ci
           timeout: 45m
