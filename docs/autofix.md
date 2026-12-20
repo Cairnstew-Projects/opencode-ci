@@ -39,7 +39,10 @@ the model's workspace, and the protected-path restore keeps `.github/`,
 - **Per-failure fingerprint cap.** Sweep-filed failure issues carry a
   fingerprint of workflow path + failing job names. Each fingerprint allows
   at most 2 attempts (`--max-attempts`); the next auto run is skipped and the
-  issue gets `needs-human`. Human issues fall back to `issue-<n>`.
+  issue gets `needs-human`. Human issues fall back to `issue-<n>`. A human
+  adding the `opencode-fix` label explicitly overrides the per-fingerprint
+  attempt cap, while the run still counts toward the rolling daily cap and
+  red-merge breaker.
 - **Rolling daily cap.** At most 3 auto-fix attempts in 24h
   (`--max-per-day`, `--window-hours`), regardless of fingerprint. Hitting the
   cap also trips the breaker and opens the single breaker issue.
