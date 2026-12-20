@@ -51,6 +51,10 @@ for repo in "${repos[@]}"; do
       paused="$(GH_TOKEN="$vars_token" gh variable get OPENCODE_CI_PAUSED -R "$repo" 2>/dev/null | tr -d '[:space:]' || true)"
       if [ "$paused" = "true" ] || [ "$paused" = "1" ]; then alert "OPENCODE_CI_PAUSED is set"; fi
     fi
+    if grep -qx 'OPENCODE_AUTOFIX_ENABLED' <<<"$vars"; then
+      autofix_on="$(GH_TOKEN="$vars_token" gh variable get OPENCODE_AUTOFIX_ENABLED -R "$repo" 2>/dev/null | tr -d '[:space:]' || true)"
+      if [ "$autofix_on" = "false" ] || [ "$autofix_on" = "0" ]; then warn "OPENCODE_AUTOFIX_ENABLED is false"; fi
+    fi
   else
     if [ -n "${OPENCODE_HEALTH_VARS_TOKEN:-}" ]; then
       alert "cannot list repository variables with OPENCODE_HEALTH_VARS_TOKEN"

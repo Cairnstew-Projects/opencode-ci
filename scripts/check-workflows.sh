@@ -77,6 +77,59 @@ for path in files:
                 "runs from the PR-keyed group (else they cancel dispatched reviews)"
             )
 
+    # Regression guard: bot-authored issues must enter the issue workflow and
+    # default to fix mode instead of falling through to review mode.
+    for issue_wf in (
+        pathlib.Path(".github/workflows/opencode-issue.yml"),
+        pathlib.Path("examples/issue-fix.yml"),
+    ):
+        if not issue_wf.exists():
+            continue
+        text = issue_wf.read_text()
+        if not re.search(r"github\.event\.issue\.user\.type\s*==\s*['\"]Bot['\"]", text):
+            problems.append(
+                f"{issue_wf}: bot-authored issues are not allowed through the job gate"
+            )
+        if not re.search(r"AUTHOR_TYPE:\s*\$\{\{\s*github\.event\.issue\.user\.type\s*\}\}", text):
+            problems.append(
+                f"{issue_wf}: bot-authored issues do not default to fix mode"
+            )
+
+    # Regression guard: automatic issue fixing must stay gated by the autofix
+    # guard and kill switches, and only close after post-merge CI is green.
+    issue_wf = pathlib.Path(".github/workflows/opencode-issue.yml")
+    if issue_wf.exists():
+        text = issue_wf.read_text()
+        for needle, message in (
+            ("command: autofix", "missing autofix guard step"),
+            ("OPENCODE_AUTOFIX_ENABLED", "missing autofix kill switch"),
+            ("steps.autofix.outputs.allowed", "autofix guard output not gating the run"),
+            ('[ "${CI_STATE:-}" = "green" ]', "issue close is not gated on green CI"),
+        ):
+            if needle not in text:
+                problems.append(f"{issue_wf}: {message} ({needle!r} missing)")
+    pr_wf = pathlib.Path(".github/workflows/opencode-pr-review.yml")
+    if pr_wf.exists():
+        text = pr_wf.read_text()
+        for needle, message in (
+            ("statusCheckRollup", "PR merge is not gated on check status"),
+            ("OPENCODE_AUTOFIX_ENABLED", "missing autofix kill switch"),
+            ("command: autofix", "missing PR autofix guard step"),
+        ):
+            if needle not in text:
+                problems.append(f"{pr_wf}: {message} ({needle!r} missing)")
+    for gen in (
+        ".github/workflows/opencode-feature.yml",
+        ".github/workflows/opencode-harden.yml",
+        ".github/workflows/opencode-docs.yml",
+    ):
+        gen_wf = pathlib.Path(gen)
+        if not gen_wf.exists():
+            continue
+        text = gen_wf.read_text()
+        if "command: autofix" not in text or "--no-attempt-cap" not in text:
+            problems.append(f"{gen_wf}: scheduled generator is not autofix-guarded")
+
 ALLOWED_SCHEDULED_WORKFLOWS = {
     ".github/workflows/opencode-scheduled.yml",
     ".github/workflows/opencode-health.yml",

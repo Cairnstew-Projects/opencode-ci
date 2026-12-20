@@ -104,10 +104,10 @@ every other day) and `docs` (weekly on Monday unless overridden).
 
 | Trigger | Builtin / action |
 |---|---|
-| `issues` opened/reopened/labeled | `issue-fix` in `review` mode (read-only triage); `OPENCODE_ISSUE_AUTOFIX=true` selects `fix`; `opencode-fix` label selects `fix` |
+| `issues` opened/reopened/labeled | `issue-fix` in `fix` mode for trusted human authors and bot authors (`issue.user.type == "Bot"`); `OPENCODE_ISSUE_AUTOFIX=false` selects read-only `review`; `opencode-fix` label selects `fix`; guarded by per-failure attempt cap, 24h cap, red-merge breaker and `OPENCODE_AUTOFIX_ENABLED`/`OPENCODE_CI_PAUSED` (`autofix.md`) |
 | `issues` closed/reopened | the publisher workflow (`opencode-upstream-publish.yml`) dispatches `upstream.issue.changed` via repo-connect; subscriber receiver workflows apply the outcome locally (the defaults caller itself only runs `issue-fix` on reopened) |
 | `release` published | the publisher workflow (`opencode-release-publish.yml`) dispatches `repo.released` via repo-connect; subscriber digest receivers append locally |
-| `pull_request` | `pr-review-fix` (same-repo, non-draft PRs; reviews, fixes, merges when clean) |
+| `pull_request` | `pr-review-fix` (same-repo, non-draft PRs by trusted authors or third-party bots; autofix-guarded with per-PR attempts/daily cap/breaker, `needs-human` skip; merges only when PR checks are green, then verifies post-merge CI) |
 | `push` to main | `gate` when `enable-gate-on-push: true` (budget check, no model spend) |
 | explicit `schedule-group: <group>` (or legacy `task: daily`) | `schedule plan` resolves `implement` (if enabled), `harden`→`verify` (anchored every-other-day cadence), `docs` (weekly on the configured `day`), and any due extensions from `.opencode-ci.json`. The scheduled caller passes `mode: apply`; no mode is inferred from the event name |
 | explicit `workflow_dispatch` task | `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `failures`, `ci-review`, `fix-ci`, `gate` |
@@ -158,7 +158,9 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
 - **Credentials**: `oidc-client-id` and `pr-oidc-client-id` (plus
   `pr-environment`) match each repository's Console credentials.
 - **Emergency pause**: set repository variable `OPENCODE_CI_PAUSED=true` to
-  stop every defaults-routed job without editing workflows. The control
+  stop every defaults-routed job without editing workflows; set
+  `OPENCODE_AUTOFIX_ENABLED=false` to stop only the automatic issue/PR paths.
+  The control
   repository's explicit `opencode-health.yml` reports paused repos, open
   failure/needs-human issues, stale automation PRs, and missing variables;
   `opencode-janitor.yml` separately closes stale/conflicting automation PRs and

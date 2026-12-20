@@ -121,6 +121,9 @@ func TestFileCreatesIssueWithMarker(t *testing.T) {
 	if !strings.Contains(body, "key="+Key("ci", "push", "main")) {
 		t.Fatalf("missing marker: %s", body)
 	}
+	if !strings.Contains(body, "<!-- opencode-ci:autofix fp=") {
+		t.Fatalf("missing autofix fingerprint: %s", body)
+	}
 	if !strings.Contains(body, "## Failed runs") || !strings.Contains(body, "## Next step") {
 		t.Fatalf("body missing sections: %s", body)
 	}

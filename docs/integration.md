@@ -213,9 +213,12 @@ state without a human in the loop:
 | `invalid` | close as `not planned` |
 | `needs-info` | comment with what is missing; leave the issue open |
 
-Triggers: `issues: opened|reopened` for read-only triage, the `opencode-fix`
-label for `fix` mode, and the repository variable
-`OPENCODE_ISSUE_AUTOFIX=true` to run `fix` mode on open for trusted authors.
+Triggers: `issues: opened|reopened` for full `fix` mode on trusted human and
+bot-authored issues, the `opencode-fix` label for `fix` mode, and the
+repository variable `OPENCODE_ISSUE_AUTOFIX=false` to restore read-only
+`review`. Automatic runs are bounded by per-failure attempt caps, a rolling 24h
+cap, a consecutive-red-merge breaker, CI-green merge/close gates, and the
+`OPENCODE_AUTOFIX_ENABLED` kill switch; see [`autofix.md`](autofix.md).
 
 Opening a pull request is not enough to close an issue: GitHub applies
 `Fixes #<n>` only when the pull request is merged into the default branch, so the
@@ -228,6 +231,12 @@ normal checks run first.
 The issue body is passed with `context`, not `vars`: the `vars` input is
 newline-separated, so a multi-line value would be split into invalid
 `--var` arguments.
+
+PR review and the PR-generating workflows use the same autofix guard state and
+circuit breaker as issues. Review runs guard on `pr-<number>` before the paid
+step, skip PRs labelled `needs-human` or `opencode-autofix-breaker`, wait for
+green PR checks before merging, verify post-merge CI, and record green/red merge
+outcomes; see [`autofix.md`](autofix.md).
 
 ### Report and track upstream issues
 

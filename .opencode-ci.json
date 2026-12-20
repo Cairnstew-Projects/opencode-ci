@@ -1,5 +1,12 @@
 {
   "$schema": "https://raw.githubusercontent.com/Cairnstew-Projects/opencode-ci/main/schema/opencode-ci.schema.json",
+  "gate": {
+    "daily": {
+      "enable": true,
+      "soft": 3,
+      "hard": 5
+    }
+  },
   "failures": {
     "excludeWorkflows": [
       "opencode-health.yml"

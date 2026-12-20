@@ -424,6 +424,7 @@ Onboarding a repository and the repo-connect pub/sub model:
 [`docs/new-repository.md`](docs/new-repository.md) and
 [`docs/upstream.md`](docs/upstream.md).
 Watching scheduled CI drift: [`docs/failures.md`](docs/failures.md).
+Automatic issue/PR fixing and guardrails: [`docs/autofix.md`](docs/autofix.md).
 Enabling everything in one call: [`docs/defaults.md`](docs/defaults.md).
 Operating the automation org (kill switch, rotation, rollback, canary):
 [`docs/runbook.md`](docs/runbook.md).

@@ -87,11 +87,15 @@ concurrency:
 jobs:
   feature:
     name: recommend + implement
+    if: >-
+      (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
+      (vars.OPENCODE_AUTOFIX_ENABLED != 'false' && vars.OPENCODE_AUTOFIX_ENABLED != '0')
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
       contents: write
+      issues: write
       pull-requests: write
       actions: write
       id-token: write
@@ -123,27 +127,45 @@ jobs:
           opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
           exit-on: never
 
+      - name: Check autofix guardrails
+        id: autofix
+        if: steps.gate.outputs.should_run == 'true'
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: autofix
+          extra-args: >-
+            guard
+            --fingerprint flow-feature
+            --no-attempt-cap
+            --base-branch ${{ github.event.repository.default_branch }}
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
       - name: Set up Python
-        if: steps.gate.outputs.should_run == 'true' && inputs.setup-python != ''
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && inputs.setup-python != ''
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ inputs.setup-python }}
           cache: pip
 
       - name: Set up uv
-        if: steps.gate.outputs.should_run == 'true' && inputs.setup-uv
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && inputs.setup-uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
           enable-cache: true
 
       - name: Prepare project
-        if: steps.gate.outputs.should_run == 'true' && inputs.setup != ''
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && inputs.setup != ''
         run: ${{ inputs.setup }}
 
       - name: Recommend and implement
         id: feature
-        if: steps.gate.outputs.should_run == 'true'
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false'
         uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: run
@@ -266,7 +288,7 @@ jobs:
 
       - name: Open pull request
         id: pr
-        if: success() && env.FEATURE_MODE == 'apply' && steps.changes.outputs.changed == 'true'
+        if: success() && steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && env.FEATURE_MODE == 'apply' && steps.changes.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           # The PR is dispatched to opencode-pr-review.yml below.
@@ -283,7 +305,10 @@ jobs:
           body-path: ${{ runner.temp }}/pr-body.md
 
       - name: Trigger PR review
-        if: steps.pr.outputs.pull-request-number != ''
+        # The App-token PR triggers the pull_request event itself; only the
+        # GITHUB_TOKEN fallback needs an explicit dispatch (its events are
+        # suppressed by GitHub's recursion guard).
+        if: steps.pr.outputs.pull-request-number != '' && steps.app.outputs.token == ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -292,7 +317,7 @@ jobs:
             -f task=pr-review \
             -f pr-number="${{ steps.pr.outputs.pull-request-number }}"
 
-      - name: Skipped (budget)
-        if: steps.gate.outputs.should_run != 'true'
+      - name: Skipped (budget or autofix guard)
+        if: steps.gate.outputs.should_run != 'true' || steps.autofix.outputs.allowed == 'false'
         run: |
-          echo "::warning title=opencode feature skipped::${{ steps.gate.outputs.reason }}"
+          echo "::warning title=opencode feature skipped::budget=${{ steps.gate.outputs.reason }} autofix=${{ steps.autofix.outputs.reason }}"

@@ -215,6 +215,21 @@ func (a *app) cmdRun(args []string) int {
 		}
 	}
 
+	// Snapshot the daily ledger before the model starts. The model runs with
+	// shell access in the checkout, so it could otherwise edit its own budget
+	// history; restore the snapshot before appending this run's deltas.
+	var ledgerSnapshot []byte
+	ledgerHadFile := false
+	ledgerPath := cfg.Gate.Daily.Ledger
+	if !*noLedger && ledgerPath != "" {
+		if raw, rerr := os.ReadFile(ledgerPath); rerr == nil {
+			ledgerSnapshot = raw
+			ledgerHadFile = true
+		} else if !os.IsNotExist(rerr) {
+			a.log.Warn("could not snapshot ledger", "error", rerr.Error())
+		}
+	}
+
 	// ── execute ─────────────────────────────────────────────────────────────
 	runRes, err := runner.Run(context.Background(), runner.Options{
 		Binary:       cfg.OpenCode.Binary,
@@ -237,6 +252,15 @@ func (a *app) cmdRun(args []string) int {
 	}
 	if werr := runner.WriteResult(filepath.Join(runDir, "run.json"), runRes); werr != nil {
 		a.log.Warn("could not write run.json", "error", werr.Error())
+	}
+	if !*noLedger && ledgerPath != "" {
+		if ledgerHadFile {
+			if rerr := os.WriteFile(ledgerPath, ledgerSnapshot, 0o644); rerr != nil {
+				a.log.Warn("could not restore ledger snapshot", "error", rerr.Error())
+			}
+		} else {
+			_ = os.Remove(ledgerPath)
+		}
 	}
 
 	// ── post-run accounting ─────────────────────────────────────────────────
