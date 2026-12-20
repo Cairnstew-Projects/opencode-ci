@@ -105,6 +105,10 @@ for path in files:
             ("OPENCODE_AUTOFIX_ENABLED", "missing autofix kill switch"),
             ("steps.autofix.outputs.allowed", "autofix guard output not gating the run"),
             ('[ "${CI_STATE:-}" = "green" ]', "issue close is not gated on green CI"),
+            (
+                "github.event.action == 'opened' || github.event.action == 'reopened'",
+                "issue auto-fix is not restricted to opened/reopened events",
+            ),
         ):
             if needle not in text:
                 problems.append(f"{issue_wf}: {message} ({needle!r} missing)")

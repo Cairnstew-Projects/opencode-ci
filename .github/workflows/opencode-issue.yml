@@ -109,7 +109,7 @@ jobs:
        ((github.event.action == 'labeled' &&
          github.event.label.name == 'opencode-fix' &&
          github.actor != 'github-actions[bot]') ||
-        (github.event.action != 'labeled' &&
+        ((github.event.action == 'opened' || github.event.action == 'reopened') &&
          (github.actor != 'github-actions[bot]' ||
           github.event.issue.user.type == 'Bot') &&
          (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) ||
