@@ -99,16 +99,13 @@ for repo in "${repos[@]}"; do
     sched_drift=()
     grep -qE '^[[:space:]]*schedule:' <<<"$scheduled" || sched_drift+=("missing on.schedule")
     grep -qF 'opencode-defaults.yml@' <<<"$scheduled" || sched_drift+=("defaults workflow not called")
-    marker=""
-    if grep -qF 'schedule-group: day' <<<"$scheduled"; then marker='schedule-group: day'
-    elif grep -qF 'task: daily' <<<"$scheduled"; then marker='task: daily'
-    fi
-    [ -n "$marker" ] || sched_drift+=("missing explicit schedule-group: day (or legacy task: daily)")
+    grep -qF 'schedule-group: day' <<<"$scheduled" || sched_drift+=("missing explicit schedule-group: day")
+    if grep -qF 'task: daily' <<<"$scheduled"; then sched_drift+=("legacy task: daily alias; use schedule-group: day"); fi
     grep -qF 'mode: apply' <<<"$scheduled" || sched_drift+=("missing explicit mode: apply")
     if [ "${#sched_drift[@]}" -gt 0 ]; then
       alert "explicit scheduled workflow drift: ${sched_drift[*]}"
     else
-      ok "explicit scheduled workflow has visible schedule and task/mode"
+      ok "explicit scheduled workflow has visible schedule and schedule-group/mode"
     fi
   fi
 
