@@ -87,10 +87,11 @@ concurrency:
 jobs:
   feature:
     name: recommend + implement
+    # Unset vars coerce to null/0 in loose equality; format() keeps unset enabled.
     if: >-
       (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
       (github.event_name == 'workflow_dispatch' ||
-       !contains(fromJSON('["false","0"]'), vars.OPENCODE_AUTOFIX_ENABLED))
+       !(format('{0}', vars.OPENCODE_AUTOFIX_ENABLED) == 'false' || format('{0}', vars.OPENCODE_AUTOFIX_ENABLED) == '0'))
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 120
