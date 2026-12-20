@@ -35,7 +35,6 @@ jobs:
       checks: |
         uv run ruff check src/ tests/
         uv run python -m pytest -m "not live"
-      docs-day: Tuesday
       task: ${{ inputs.task }}
       mode: ${{ inputs.mode }}
 ```
@@ -49,8 +48,12 @@ live in opencode-ci.
 `opencode-defaults.yml` never accepts cron strings, matches
 `github.event.schedule`, or derives behaviour from a schedule event. Productive
 model work on a timer lives in a separate, purpose-named workflow file with a
-visible `on.schedule`. That file calls the same router with fixed explicit
-`task: daily` and `mode: apply` inputs:
+visible `on.schedule`. That file calls the same router with an explicit
+`schedule-group` and `mode: apply` inputs. The router's `plan` job runs
+`opencode-ci schedule plan --group <name>`, which resolves built-in cadence
+(`implement`/`harden`/`docs`) plus any repository overrides and extensions from
+`.opencode-ci.json` (`schedules.<group>`). `task: daily` remains a compatibility
+alias for `schedule-group: day`.
 
 ```yaml
 name: opencode scheduled
@@ -76,7 +79,7 @@ jobs:
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@main
     secrets: inherit
     with:
-      task: daily
+      schedule-group: day
       mode: apply
       enable-implement: true
       implement-template: feature
@@ -86,13 +89,16 @@ jobs:
       checks: |
         uv run ruff check src/ tests/
         uv run python -m pytest -m "not live"
-      docs-day: Tuesday
 ```
 
 [`examples/repo-scheduled.yml`](../examples/repo-scheduled.yml) is the complete
 example. Add it only if the repository wants scheduled model work; an event-only
 repository omits it. The schedule is owned and visible in the repository that
-wants it and must be listed in the runbook allowlist.
+wants it and must be listed in the runbook allowlist. Cadence overrides and
+extensions (`schedules.<group>`) live in `.opencode-ci.json`; see
+[`configuration.md`](configuration.md#schedules) for the full reference. The
+default `day` group runs `implement` (every invocation), `harden` (anchored
+every other day) and `docs` (weekly on Monday unless overridden).
 
 ## What runs when
 
@@ -103,7 +109,7 @@ wants it and must be listed in the runbook allowlist.
 | `release` published | the publisher workflow (`opencode-release-publish.yml`) dispatches `repo.released` via repo-connect; subscriber digest receivers append locally |
 | `pull_request` | `pr-review-fix` (same-repo, non-draft PRs; reviews, fixes, merges when clean) |
 | `push` to main | `gate` when `enable-gate-on-push: true` (budget check, no model spend) |
-| explicit `task: daily` | `implement` (if enabled), `harden`→`verify` (anchored every-other-day cadence), `docs` (weekly, `docs-day`). The scheduled caller passes `mode: apply`; no mode is inferred from the event name |
+| explicit `schedule-group: <group>` (or legacy `task: daily`) | `schedule plan` resolves `implement` (if enabled), `harden`→`verify` (anchored every-other-day cadence), `docs` (weekly on the configured `day`), and any due extensions from `.opencode-ci.json`. The scheduled caller passes `mode: apply`; no mode is inferred from the event name |
 | explicit `workflow_dispatch` task | `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `failures`, `ci-review`, `fix-ci`, `gate` |
 | `repository_dispatch` | subscriber receiver workflows (`upstream-receive.yml`, `release-digest.yml`) call `upstream receive` / `upstream digest receive` locally |
 
@@ -123,7 +129,9 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
 
 - **Enable/disable a feature**: the `enable-*` inputs (`enable-issue`,
   `enable-pr-review`, `enable-implement`, `enable-harden`, `enable-docs`,
-  `enable-failures`, `enable-gate-on-push`). `enable-notify`,
+  `enable-failures`, `enable-gate-on-push`). For scheduled groups,
+  `schedules.<group>.actions.<name>.enabled` can also disable a built-in (and a
+  workflow `enable-*: false` always wins). `enable-notify`,
   `enable-broadcast`, `enable-backfill`, `enable-watch`, `enable-sweep`,
   `daily-cron`, `watch-cron`, `sweep-cron`, and `upstream-tag` are accepted as
   deprecated no-op inputs for one release so existing callers do not fail at
@@ -131,8 +139,17 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
 - **Override a template**: pass a name to `*-template` (for example
   `implement-template: feature` uses the repo's `prompts/feature.md`), or add
   `prompts/<name>.md` locally — local templates shadow builtins automatically.
-- **Override a whole action**: set its `enable-*` flag to `false` and add a
-  local workflow. Only that action is replaced.
+  Scheduled groups can also set `template` under
+  `schedules.<group>.actions.<name>`; an explicit workflow input wins.
+- **Override a whole action**: set its `enable-*` flag to `false` (or disable it
+  in `schedules.<group>.actions`) and add a local workflow. Only that action is
+  replaced.
+- **Extend a schedule group**: add entries to `schedules.<group>.extend` in
+  `.opencode-ci.json`. Each entry has `run` (a shell command in the caller
+  checkout), an optional `cadence`/`day`/`anchor`, `enabled`, and
+  `timeoutMinutes`. The plan emits them as a matrix job in the same scheduled
+  run. Use a sibling job in the explicit scheduled workflow if you need an
+  arbitrary reusable workflow rather than a shell command.
 - **Repo setup and checks**: `setup-python`, `setup-uv`, `setup`, `checks` are
   run around every model job. `context` feeds `implement`/`harden`/`docs`.
 - **PR paths**: `add-paths` lists the paths a generated PR may include;

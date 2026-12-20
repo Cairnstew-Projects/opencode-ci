@@ -299,9 +299,11 @@ The project treats prompts as code:
 - **Default builtins setup**: a repository enables every builtin with one
   `uses:` call to `opencode-defaults.yml` for GitHub events and explicit
   dispatches. Scheduled model work, when wanted, is a separate purpose-named
-  workflow with a visible `on.schedule` and fixed `task: daily` / `mode: apply`;
-  no cron strings are routed through the reusable workflow. See
-  [`docs/defaults.md`](docs/defaults.md).
+  workflow with a visible `on.schedule` and explicit `schedule-group: day` /
+  `mode: apply`; the group resolves built-in cadence plus per-repo overrides and
+  extensions from `.opencode-ci.json`. No cron strings are routed through the
+  reusable workflow. See [`docs/defaults.md`](docs/defaults.md) and
+  [`docs/configuration.md`](docs/configuration.md#schedules).
 - **Scaffold a new one** with `opencode-ci prompt new <name>`; it writes a
   lint-clean skeleton. See [`docs/prompts.md`](docs/prompts.md).
 - **A hardening runner**: `harden` surveys a project, hardens and modularizes
@@ -334,6 +336,7 @@ See [`docs/efficiency.md`](docs/efficiency.md).
 | `opencode-ci prompt list/new/render/lint` | List, scaffold, render, or lint prompt templates. |
 | `opencode-ci upstream file/init/status/poll/receive/digest/sweep/doctor` | Validate, file, track, and locally receive upstream issue/release events. |
 | `opencode-ci failures list/file` | Digest recent failed Actions runs; file deduplicated issues. |
+| `opencode-ci schedule plan/lint` | Resolve due built-ins/extensions for an explicit schedule group; validate schedule config. |
 | `opencode-ci config` | Print the effective configuration. |
 
 Shared flags: `--config`, `--key`, `--key-file`, `--key-env`, `--api-url`,

@@ -411,3 +411,144 @@ func TestFailuresFileRequiresToken(t *testing.T) {
 		t.Fatalf("want exit 3 without a token, got %d (%s)", code, stderr)
 	}
 }
+
+func scheduleConfigFile(t *testing.T) string {
+	t.Helper()
+	return writeFile(t, t.TempDir(), ".opencode-ci.json", `{
+	  "schedules": {
+	    "day": {
+	      "actions": {
+	        "implement": {"enabled": false},
+	        "docs": {"cadence": "weekly", "day": "Friday", "template": "docs-local"}
+	      },
+	      "extend": {
+	        "deps-audit": {"cadence": "weekly", "day": "Friday", "run": "scripts/audit.sh", "timeoutMinutes": 12},
+	        "off": {"enabled": false, "run": "false"}
+	      }
+	    }
+	  }
+	}`)
+}
+
+func TestSchedulePlanJSON(t *testing.T) {
+	configPath := scheduleConfigFile(t)
+	// Friday 2026-12-18: implement disabled, docs and deps-audit due;
+	// harden parity is odd (anchor 2026-12-11) so off.
+	code, out, stderr := runCLI(t, "schedule", "plan", "--config", configPath,
+		"--group", "day", "--at", "2026-12-18T18:11:00Z", "--no-github")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	for _, want := range []string{
+		`"group": "day"`,
+		`"at": "2026-12-18T18:11:00Z"`,
+		`"implement"`, `"due": false`,
+		`"docs"`, `"template": "docs-local"`,
+		`"deps-audit"`, `"timeoutMinutes": 12`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %s in output: %s", want, out)
+		}
+	}
+}
+
+func TestSchedulePlanWritesGitHubOutputs(t *testing.T) {
+	configPath := scheduleConfigFile(t)
+	outPath := filepath.Join(t.TempDir(), "github_output")
+	sumPath := filepath.Join(t.TempDir(), "summary.md")
+	t.Setenv("GITHUB_OUTPUT", outPath)
+	t.Setenv("GITHUB_STEP_SUMMARY", sumPath)
+
+	// Leading --config exercises the composite action's argument shape.
+	code, _, stderr := runCLI(t, "schedule", "--config", configPath, "plan",
+		"--group", "day", "--at", "2026-12-18T18:11:00Z",
+		"--harden-anchor=2026-12-10") // even parity -> harden due
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputs := string(data)
+	for _, want := range []string{
+		"run_implement=false",
+		"run_harden=true",
+		"run_docs=true",
+		"run_extensions=true",
+		"implement_template=implement",
+		"docs_template=docs-local",
+		"harden_anchor=2026-12-10",
+		`extensions_matrix=[{"id":"deps-audit","run":"scripts/audit.sh","timeoutMinutes":12}]`,
+	} {
+		if !strings.Contains(outputs, want) {
+			t.Fatalf("missing %q in GITHUB_OUTPUT:\n%s", want, outputs)
+		}
+	}
+	if strings.Contains(outputs, `"id":"off"`) {
+		t.Fatalf("disabled extension should not be in matrix:\n%s", outputs)
+	}
+	summary, err := os.ReadFile(sumPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(summary), "## schedule group: day") {
+		t.Fatalf("unexpected summary: %s", summary)
+	}
+}
+
+func TestSchedulePlanNoExtensionsUsesSafeMatrix(t *testing.T) {
+	configPath := writeFile(t, t.TempDir(), ".opencode-ci.json", `{"schedules":{"day":{}}}`)
+	outPath := filepath.Join(t.TempDir(), "github_output")
+	t.Setenv("GITHUB_OUTPUT", outPath)
+	code, _, stderr := runCLI(t, "schedule", "plan", "--config", configPath,
+		"--at", "2026-12-21T18:11:00Z")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	data, _ := os.ReadFile(outPath)
+	outputs := string(data)
+	if !strings.Contains(outputs, "run_extensions=false") {
+		t.Fatalf("expected no extensions:\n%s", outputs)
+	}
+	if !strings.Contains(outputs, `extensions_matrix=[{"id":"noop","run":"true","timeoutMinutes":1}]`) {
+		t.Fatalf("expected no-op matrix fallback:\n%s", outputs)
+	}
+}
+
+func TestSchedulePlanLegacyTaskDailyUsesPlanner(t *testing.T) {
+	configPath := scheduleConfigFile(t)
+	code, out, stderr := runCLI(t, "schedule", "plan", "--config", configPath,
+		"--group", "day", "--at", "2026-12-21T18:11:00Z", "--no-github",
+		"--enable-implement=false")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	if !strings.Contains(out, `"harden"`) || !strings.Contains(out, `"docs"`) {
+		t.Fatalf("unexpected plan: %s", out)
+	}
+}
+
+func TestScheduleLint(t *testing.T) {
+	configPath := scheduleConfigFile(t)
+	code, out, stderr := runCLI(t, "schedule", "lint", "--config", configPath)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	if !strings.Contains(out, "1 group(s)") || !strings.Contains(out, "2 extension(s)") {
+		t.Fatalf("unexpected lint output: %s", out)
+	}
+
+	badPath := writeFile(t, t.TempDir(), ".opencode-ci.json", `{"schedules":{"day":{"extend":{"docs":{"run":"true"}}}}}`)
+	code, _, _ = runCLI(t, "schedule", "lint", "--config", badPath)
+	if code != 1 {
+		t.Fatalf("want exit 1 for invalid schedule config, got %d", code)
+	}
+}
+
+func TestSchedulePlanRejectsBadAt(t *testing.T) {
+	code, _, _ := runCLI(t, "schedule", "plan", "--at", "yesterday")
+	if code != 2 {
+		t.Fatalf("want usage exit 2, got %d", code)
+	}
+}

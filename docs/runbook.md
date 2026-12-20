@@ -13,8 +13,9 @@ be detected.
   04:53 UTC). It is split from health so mutating cleanup can be independently
   enabled, disabled, and audited.
 - Explicit scheduled productive work: `.github/workflows/opencode-scheduled.yml`
-  (daily 18:11 UTC; calls the defaults router with fixed `task: daily` and
-  `mode: apply`, with `enable-implement: false` in this control repository).
+  (daily 18:11 UTC; calls the defaults router with fixed `schedule-group: day`
+  and `mode: apply`; `.opencode-ci.json` `schedules.day` disables `implement`,
+  sets harden's anchored every-other-day cadence, and runs docs weekly Monday).
 - Alert issue: open issues labelled `ops:alert` in `opencode-ci`. A single
   issue is updated while alerts persist and closed when the next run is clean.
 - Optional webhook: repository secret `OPENCODE_HEALTH_WEBHOOK` receives the

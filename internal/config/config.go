@@ -22,6 +22,7 @@ import (
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/chain"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/schedule"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
@@ -105,16 +106,17 @@ type Failures struct {
 
 // Config is the full document.
 type Config struct {
-	APIURL       string                   `json:"apiUrl,omitempty"`
-	KeyEnv       []string                 `json:"keyEnv,omitempty"`
-	OpenCode     OpenCode                 `json:"opencode,omitempty"`
-	Gate         gate.Policy              `json:"gate,omitempty"`
-	Chains       map[string][]chain.Entry `json:"chains,omitempty"`
-	Run          Run                      `json:"run,omitempty"`
-	Upstream     Upstream                 `json:"upstream,omitempty"`
-	Failures     Failures                 `json:"failures,omitempty"`
-	ArtifactsDir string                   `json:"artifactsDir,omitempty"`
-	Source       string                   `json:"-"`
+	APIURL       string                    `json:"apiUrl,omitempty"`
+	KeyEnv       []string                  `json:"keyEnv,omitempty"`
+	OpenCode     OpenCode                  `json:"opencode,omitempty"`
+	Gate         gate.Policy               `json:"gate,omitempty"`
+	Chains       map[string][]chain.Entry  `json:"chains,omitempty"`
+	Run          Run                       `json:"run,omitempty"`
+	Upstream     Upstream                  `json:"upstream,omitempty"`
+	Failures     Failures                  `json:"failures,omitempty"`
+	Schedules    map[string]schedule.Group `json:"schedules,omitempty"`
+	ArtifactsDir string                    `json:"artifactsDir,omitempty"`
+	Source       string                    `json:"-"`
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -315,6 +317,11 @@ func (c *Config) Validate() error {
 	}
 	if err := c.Failures.validate(); err != nil {
 		return err
+	}
+	for name, group := range c.Schedules {
+		if err := schedule.ValidateGroup(name, group); err != nil {
+			return fmt.Errorf("config: %w", err)
+		}
 	}
 	return nil
 }

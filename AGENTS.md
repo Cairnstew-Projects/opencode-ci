@@ -53,6 +53,7 @@ Go is not installed globally on the author's machine; use `nix shell nixpkgs#go`
 | Gate thresholds / guards | `internal/gate/gate.go`, `gate_test.go`, `docs/gate.md` |
 | Model chain rules | `internal/chain/chain.go`, `chain_test.go`, `docs/configuration.md` |
 | Config fields/defaults | `internal/config/config.go`, `config_test.go`, `schema/opencode-ci.schema.json`, `docs/configuration.md` |
+| Schedule groups / cadence | `internal/schedule/*.go`, `internal/cli/schedule_cmd.go`, `.github/workflows/opencode-defaults.yml`, `schema/opencode-ci.schema.json`, `docs/{configuration,defaults,runbook}.md` |
 | opencode invocation | `internal/runner/runner.go`, `runner_test.go` |
 | Prompt templates/rules | `internal/prompt/builtin/*.md`, `internal/prompt/prompt.go`, `docs/prompts.md`, `docs/efficiency.md` |
 | GitHub outputs | `internal/github/github.go`, `internal/cli/*_cmd.go`, `action.yml` |

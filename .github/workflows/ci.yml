@@ -60,6 +60,8 @@ jobs:
           /tmp/opencode-ci version
           /tmp/opencode-ci config >/dev/null
           /tmp/opencode-ci prompt lint --strict prompts/
+          /tmp/opencode-ci schedule lint
+          /tmp/opencode-ci schedule plan --group day --at 2026-12-21 --no-github >/dev/null
           /tmp/opencode-ci upstream help >/dev/null
 
   repo-connect:

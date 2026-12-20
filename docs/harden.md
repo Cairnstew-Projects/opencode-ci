@@ -38,10 +38,11 @@ The prompts are written to be safe to run unattended, but the workflow still
 owns the blast radius:
 
 - **Schedule is explicit opt-in and anchored.** A repository-owned scheduled
-  workflow calls the defaults router with `task: daily` only on the anchored
-  every-other-day cadence (`harden-anchor`); `enable-harden: false` removes it.
-  The defaults router never accepts cron strings or infers `apply` from a
-  schedule event. Manual dispatch defaults to `plan`.
+  workflow calls the defaults router with `schedule-group: day`; the `day` group
+  runs harden only on the anchored every-other-day cadence (`harden-anchor` in
+  the group config or workflow input); `enable-harden: false` disables it. The
+  defaults router never accepts cron strings or infers `apply` from a schedule
+  event. Manual dispatch defaults to `plan`.
 - **Plan by default.** No edits and no pull request until `apply` is chosen;
   the explicit scheduled caller passes `mode: apply` itself.
 - **One branch, one PR.** `apply` opens a pull request for review; nothing

@@ -81,8 +81,11 @@ gate, and explicit `workflow_dispatch` tasks. It has no cron inputs or
 If the repository wants scheduled model work, also copy
 [`examples/repo-scheduled.yml`](../examples/repo-scheduled.yml) to
 `.github/workflows/opencode-scheduled.yml`, pick a slot spread from the other
-repositories, and keep the fixed explicit `task: daily` / `mode: apply` inputs.
-See [`defaults.md`](defaults.md) for every input. A failure sweep is an explicit
+repositories, and keep the explicit `schedule-group: day` / `mode: apply` inputs.
+Put overrides and custom scheduled commands under `schedules.day` in
+`.opencode-ci.json` (see [`configuration.md`](configuration.md#schedules)); the
+group can disable built-ins, override templates/cadence, and add shell
+extensions. See [`defaults.md`](defaults.md) for every input. A failure sweep is an explicit
 opt-in (for example from `examples/ci-failures.yml`) rather than part of the
 daily route.
 

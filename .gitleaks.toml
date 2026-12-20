@@ -17,3 +17,14 @@ paths = [
   '''README\.md''',
   '''docs/.*\.md''',
 ]
+
+# Redaction tests intentionally use fake secret values; the historical commit
+# that introduced them must stay scannable without tripping the generic rule.
+[[allowlists]]
+description = "test-only fake secrets in redact fixtures"
+regexes = [
+  '''super-secret-key-[0-9]+''',
+]
+paths = [
+  '''internal/cli/redact_test\.go''',
+]
