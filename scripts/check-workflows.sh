@@ -115,6 +115,7 @@ for path in files:
             ("statusCheckRollup", "PR merge is not gated on check status"),
             ("OPENCODE_AUTOFIX_ENABLED", "missing autofix kill switch"),
             ("command: autofix", "missing PR autofix guard step"),
+            ("opencode/issue-", "issue-fix PRs are not excluded from event review"),
         ):
             if needle not in text:
                 problems.append(f"{pr_wf}: {message} ({needle!r} missing)")

@@ -13,9 +13,11 @@ name: opencode PR review + fix
 #   * Same-repository, non-draft PRs by trusted authors or bots only; fork PRs
 #     are skipped (no secrets/writable token).
 #   * Human, third-party bot and opencode-ci generator PRs are reviewed
-#     automatically from the event; only GITHUB_TOKEN-authored PRs need the
-#     explicit fallback dispatch (their events are suppressed). `.github/` and
-#     `.opencode-ci.json` are restored before any commit.
+#     automatically from the event; issue-fix PRs on `opencode/issue-*` are
+#     owned by the issue workflow (fallback dispatch handles merge failures).
+#     GITHUB_TOKEN-authored PRs need explicit dispatch because their events
+#     are suppressed. `.github/` and `.opencode-ci.json` are restored before
+#     any commit.
 #   * ruff + offline pytest run before fixes are committed or the PR is merged.
 #   * Set OPENCODE_PR_AUTOMERGE=false to stop at the review comment.
 #   * OPENCODE_CI_PAUSED / OPENCODE_AUTOFIX_ENABLED stop this job.
@@ -88,6 +90,7 @@ concurrency:
       (github.event_name == 'pull_request' &&
        (github.event.pull_request.draft != false ||
         github.event.pull_request.head.repo.full_name != github.repository ||
+        startsWith(github.event.pull_request.head.ref, 'opencode/issue-') ||
         contains(github.event.pull_request.labels.*.name, 'needs-human') ||
         contains(github.event.pull_request.labels.*.name, 'opencode-autofix-breaker') ||
         !(
@@ -110,6 +113,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
        (github.event.pull_request.draft == false &&
         github.event.pull_request.head.repo.full_name == github.repository &&
+        !startsWith(github.event.pull_request.head.ref, 'opencode/issue-') &&
         !contains(github.event.pull_request.labels.*.name, 'needs-human') &&
         !contains(github.event.pull_request.labels.*.name, 'opencode-autofix-breaker') &&
         (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) ||
