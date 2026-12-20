@@ -1,6 +1,15 @@
 {
   "v": 1,
   "fingerprints": {
+    "issue-88": {
+      "attempts": [
+        {
+          "issue": 88,
+          "at": "2026-12-20T20:04:37.561410364Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-87": {
       "attempts": [
         {
@@ -27,6 +36,12 @@
       "at": "2026-12-20T20:02:50.099934225Z",
       "sha": "7d20bd69a74e762c70d4d8edc8a26ab5c209c69f",
       "ci": "green"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "issue-88",
+      "issue": 88,
+      "at": "2026-12-20T20:04:37.561410364Z"
     }
   ]
 }
