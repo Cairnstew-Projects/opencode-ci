@@ -337,6 +337,7 @@ See [`docs/efficiency.md`](docs/efficiency.md).
 | `opencode-ci upstream file/init/status/poll/receive/digest/sweep/doctor` | Validate, file, track, and locally receive upstream issue/release events. |
 | `opencode-ci failures list/file` | Digest recent failed Actions runs; file deduplicated issues. |
 | `opencode-ci schedule plan/lint` | Resolve due built-ins/extensions for an explicit schedule group; validate schedule config. |
+| `opencode-ci autofix guard/record` | Record per-failure attempts with a rolling cap and circuit breaker on the bot-only state branch; see [`docs/autofix.md`](docs/autofix.md). |
 | `opencode-ci config` | Print the effective configuration. |
 
 Shared flags: `--config`, `--key`, `--key-file`, `--key-env`, `--api-url`,
