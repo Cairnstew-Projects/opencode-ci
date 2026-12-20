@@ -509,6 +509,13 @@ func ExitCode(res Result, failOnWarn bool) int {
 }
 
 func round2(v float64) float64 {
+	// Converting an out-of-range float to int is implementation-defined and
+	// overflows to a negative value on amd64, which would turn a huge positive
+	// spending delta into a negative daily total. Keep such values intact so
+	// threshold checks still see that the cap was exceeded.
+	if math.IsNaN(v) || math.IsInf(v, 0) || v > 1e15 || v < -1e15 {
+		return v
+	}
 	return float64(int64(v*100+0.5)) / 100
 }
 

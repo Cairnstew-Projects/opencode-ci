@@ -369,6 +369,10 @@ func EnsureAuth(dataDir, provider, key string) (string, error) {
 		if err := json.Unmarshal(data, &entries); err != nil {
 			return "", fmt.Errorf("usage: parse existing auth.json: %w", err)
 		}
+		if entries == nil {
+			// A JSON null clears the map; recreate it before adding the entry.
+			entries = map[string]authEntry{}
+		}
 	}
 	entries[provider] = authEntry{Type: "api", Key: strings.TrimSpace(key)}
 

@@ -195,6 +195,28 @@ func TestEnsureAuthRejectsOversizedExisting(t *testing.T) {
 	}
 }
 
+func TestEnsureAuthHandlesNullExisting(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "auth.json")
+	if err := os.WriteFile(path, []byte("null\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureAuth(dir, "opencode-go", "new-key"); err != nil {
+		t.Fatalf("null auth.json should be replaced safely: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries map[string]authEntry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		t.Fatal(err)
+	}
+	if entries["opencode-go"].Key != "new-key" {
+		t.Fatalf("new entry missing: %+v", entries)
+	}
+}
+
 func TestWriteAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "usage.json")

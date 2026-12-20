@@ -174,6 +174,23 @@ func TestEvaluateDailyIgnoresNonPositiveDeltas(t *testing.T) {
 	}
 }
 
+func TestEvaluateDailyHugePositiveDeltaCannotBypassCap(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	s := snapAt(0, 0, 10,
+		time.Date(2026, 12, 20, 9, 25, 34, 0, time.UTC),
+		time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC),
+		now.Add(5*time.Hour))
+	p := policy(90, 100)
+	p.Daily = DailyPolicy{Enable: true, Ledger: "x", Window: "monthly", Soft: 2, Hard: 5}
+	ledger := []LedgerEntry{
+		{Date: "2026-12-10", Window: "monthly", Delta: math.MaxFloat64},
+	}
+	res := Evaluate(p, s, nil, now, ledger)
+	if res.Daily == nil || res.Daily.Spent < p.Daily.Hard || res.Decision != DecisionBlock {
+		t.Fatalf("huge positive delta bypassed the daily cap: daily=%+v decision=%s", res.Daily, res.Decision)
+	}
+}
+
 func TestDeltasClampOnReset(t *testing.T) {
 	before := snapAt(10, 20, 30, time.Time{}, time.Time{}, time.Time{})
 	after := snapAt(12, 2, 40, time.Time{}, time.Time{}, time.Time{})
