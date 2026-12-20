@@ -52,7 +52,7 @@ once and inherits every action:
   opencode-upstream-publish.yml  repo-connect publisher for upstream.issue.changed
   opencode-release-publish.yml   repo-connect publisher for repo.released
   opencode-ci.yml         this repository's event/dispatch caller (control settings)
-  opencode-scheduled.yml  this repository's explicit scheduled caller (task=daily)
+  opencode-scheduled.yml  this repository's explicit scheduled caller (schedule-group: day)
   opencode-health.yml     explicit scheduled health/dead-man report
   opencode-janitor.yml    explicit scheduled PR janitor
   opencode-canary.yml     explicit scheduled spend-free canary
