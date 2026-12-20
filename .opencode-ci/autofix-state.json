@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "fingerprints": {
+    "issue-81": {
+      "attempts": [
+        {
+          "issue": 81,
+          "at": "2026-12-20T19:16:48.837780435Z",
+          "outcome": "pending"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "type": "attempt",
+      "fingerprint": "issue-81",
+      "issue": 81,
+      "at": "2026-12-20T19:16:48.837780435Z"
+    }
+  ]
+}
