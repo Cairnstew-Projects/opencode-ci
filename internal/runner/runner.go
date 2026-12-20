@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 // Options controls one headless run.
@@ -31,9 +32,13 @@ type Options struct {
 	Timeout      time.Duration
 	ArtifactsDir string
 	Env          []string
-	Stdout       io.Writer
-	Stderr       io.Writer
-	Log          *logx.Logger
+	// UnsetEnv removes these environment variable names inherited from the
+	// parent process. Callers use it to keep credentials already written to
+	// auth.json out of the child's environment.
+	UnsetEnv []string
+	Stdout   io.Writer
+	Stderr   io.Writer
+	Log      *logx.Logger
 }
 
 // Result is the outcome of a run.
@@ -131,7 +136,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 
 	cmd := exec.CommandContext(runCtx, opts.Binary, args...)
 	cmd.Dir = opts.Dir
-	cmd.Env = append(os.Environ(), opts.Env...)
+	cmd.Env = childEnv(opts.Env, opts.UnsetEnv)
 	// Deliver the prompt on stdin instead of argv: a single argv entry is
 	// capped by Linux MAX_ARG_STRLEN (128 KiB), which fails with "argument
 	// list too long" for ordinary PR-sized diffs. `opencode run` reads stdin
@@ -200,6 +205,24 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	return res, nil
 }
 
+func childEnv(add, unset []string) []string {
+	drop := make(map[string]struct{}, len(unset))
+	for _, name := range unset {
+		if name = strings.TrimSpace(name); name != "" {
+			drop[name] = struct{}{}
+		}
+	}
+	env := make([]string, 0, len(os.Environ())+len(add))
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if _, ok := drop[name]; ok {
+			continue
+		}
+		env = append(env, kv)
+	}
+	return append(env, add...)
+}
+
 func buildArgs(opts Options) []string {
 	args := []string{"run"}
 	if opts.Format != "" {
@@ -236,7 +259,7 @@ func WriteResult(path string, res *Result) error {
 
 // ReadResult loads a result JSON artifact written by WriteResult.
 func ReadResult(path string) (*Result, error) {
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path, safeio.MaxResultBytes)
 	if err != nil {
 		return nil, err
 	}

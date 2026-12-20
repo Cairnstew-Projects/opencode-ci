@@ -28,6 +28,8 @@ import (
 	"text/template"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 // Preamble is prepended to rendered prompts unless the caller opts out. It
@@ -69,7 +71,7 @@ type RenderOptions struct {
 
 // LoadFile parses one template file.
 func LoadFile(path string) (Template, error) {
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path, safeio.MaxPromptBytes)
 	if err != nil {
 		return Template{}, fmt.Errorf("prompt: read %s: %w", path, err)
 	}

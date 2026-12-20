@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 func writeScript(t *testing.T, body string) string {
@@ -190,6 +192,47 @@ func TestParseEventsIgnoresMalformedLines(t *testing.T) {
 	}
 	if s.Events != 1 || s.Types["text"] != 1 {
 		t.Fatalf("unexpected summary %+v", s)
+	}
+}
+
+func TestRunUnsetEnvKeepsCredentialOutOfChild(t *testing.T) {
+	dir := t.TempDir()
+	outFile := filepath.Join(dir, "env.txt")
+	t.Setenv("OPENCODE_API_KEY", "super-secret-child-env")
+	t.Setenv("OUT_FILE", outFile)
+
+	script := writeScript(t, `printf '%s' "${OPENCODE_API_KEY:-missing}" > "$OUT_FILE"`)
+	res, err := Run(context.Background(), Options{
+		Binary:       script,
+		Prompt:       "x",
+		Timeout:      5 * time.Second,
+		ArtifactsDir: dir,
+		UnsetEnv:     []string{"OPENCODE_API_KEY"},
+		Stdout:       io.Discard,
+		Stderr:       io.Discard,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 0 {
+		t.Fatalf("script exited %d", res.ExitCode)
+	}
+	data, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "missing" {
+		t.Fatalf("credential env reached child process: %q", data)
+	}
+}
+
+func TestReadResultRejectsOversized(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "run.json")
+	if err := os.WriteFile(path, []byte(strings.Repeat(" ", safeio.MaxResultBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadResult(path); err == nil {
+		t.Fatal("expected oversized result artifact to be rejected")
 	}
 }
 

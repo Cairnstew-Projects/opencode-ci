@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
+
+// maxLedgerLine bounds per-entry memory. A longer line is corrupt and skipped
+// like an unparseable entry, without stopping the rest of the ledger.
+const maxLedgerLine = 1 << 20
 
 // LedgerEntry records the monthly percentage points a single run consumed.
 type LedgerEntry struct {
@@ -36,27 +41,50 @@ func ReadLedger(path string) ([]LedgerEntry, error) {
 	defer f.Close()
 
 	var out []LedgerEntry
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
+	r := bufio.NewReader(f)
+	var line []byte
+	oversize := false
+	for {
+		chunk, isPrefix, rerr := r.ReadLine()
+		if rerr != nil && !errors.Is(rerr, io.EOF) {
+			return nil, fmt.Errorf("gate: scan ledger: %w", rerr)
 		}
-		var e LedgerEntry
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			// A corrupt line must not disable the gate.
-			continue
+		if !oversize {
+			if len(line)+len(chunk) > maxLedgerLine {
+				oversize = true
+				line = nil
+			} else {
+				line = append(line, chunk...)
+			}
 		}
-		if e.Date == "" && !e.TS.IsZero() {
-			e.Date = e.TS.UTC().Format("2006-01-02")
+		if !isPrefix {
+			if !oversize {
+				appendLedgerEntry(line, &out)
+			}
+			line = line[:0]
+			oversize = false
 		}
-		out = append(out, e)
-	}
-	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("gate: scan ledger: %w", err)
+		if errors.Is(rerr, io.EOF) {
+			break
+		}
 	}
 	return out, nil
+}
+
+func appendLedgerEntry(raw []byte, out *[]LedgerEntry) {
+	line := strings.TrimSpace(string(raw))
+	if line == "" {
+		return
+	}
+	var e LedgerEntry
+	if err := json.Unmarshal([]byte(line), &e); err != nil {
+		// A corrupt line must not disable the gate.
+		return
+	}
+	if e.Date == "" && !e.TS.IsZero() {
+		e.Date = e.TS.UTC().Format("2006-01-02")
+	}
+	*out = append(*out, e)
 }
 
 // AppendLedger appends entries to a JSONL ledger, creating parent directories.

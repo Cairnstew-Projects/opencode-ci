@@ -124,6 +124,32 @@ func TestPollTransferAndUnavailable(t *testing.T) {
 	}
 }
 
+func TestPollDryRunMalformedTrackingWritesNothing(t *testing.T) {
+	for name, comments := range map[string][]github.Comment{
+		"malformed": {{ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: MarkerLinks}},
+		"missing":   nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake()
+			f.issues["o/src"] = []github.Issue{{Number: 1, State: "open"}}
+			f.comments[issueKey("o/src", 1)] = comments
+			var dispatched []string
+			opts := pollOpts(f, &dispatched)
+			opts.DryRun = true
+			res, err := Poll(context.Background(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.NeedsHuman == 0 {
+				t.Fatalf("expected needs-human finding: %+v", res)
+			}
+			if len(f.labels) != 0 {
+				t.Fatalf("dry run added labels: %v", f.labels)
+			}
+		})
+	}
+}
+
 func TestPollDryRunWritesNothing(t *testing.T) {
 	f := newFake()
 	seedPoll(t, f, "closed", "completed", 0)

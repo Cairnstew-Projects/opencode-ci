@@ -18,6 +18,7 @@ import (
 	"github.com/Cairnstew-Projects/opencode-ci/internal/github"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/prompt"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/version"
 )
@@ -358,23 +359,11 @@ func readDiffLimited(path string, max int) (string, error) {
 }
 
 func readFileLimited(path string, max int) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return readAllLimited(f, max)
+	return safeio.ReadFileUpTo(path, int64(max))
 }
 
 func readAllLimited(r io.Reader, max int) ([]byte, error) {
-	if max <= 0 {
-		return io.ReadAll(r)
-	}
-	limit := int64(max)
-	if max < int(^uint(0)>>1) {
-		limit++ // read one byte past the budget so Render can mark truncation
-	}
-	return io.ReadAll(io.LimitReader(r, limit))
+	return safeio.ReadUpTo(r, int64(max))
 }
 
 func writeJSON(w io.Writer, v any) error {

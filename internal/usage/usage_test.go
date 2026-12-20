@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 const fixture = `{
@@ -130,6 +132,16 @@ func TestResolveKeyPrecedence(t *testing.T) {
 	}
 }
 
+func TestResolveKeyRejectsOversizedKeyFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(path, []byte(strings.Repeat("k", safeio.MaxKeyBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ResolveKey("", path, nil, ""); err == nil {
+		t.Fatal("expected oversized key file to be rejected")
+	}
+}
+
 func TestEnsureAuthMerges(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "auth.json")
@@ -179,6 +191,24 @@ func TestWriteAndLoad(t *testing.T) {
 	}
 	if got.Usage.Weekly.Percent != 34.5 {
 		t.Fatalf("round trip lost data: %+v", got.Usage)
+	}
+}
+
+func TestFetchRetryWaitHonorsContext(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "2")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "key", 5*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	start := time.Now()
+	if _, err := c.Fetch(ctx); err == nil {
+		t.Fatal("expected context cancellation error")
+	}
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Fatalf("retry wait ignored cancellation: %s", elapsed)
 	}
 }
 

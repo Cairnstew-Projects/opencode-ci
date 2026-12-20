@@ -20,6 +20,7 @@ package gate
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -449,6 +450,11 @@ func evaluateDaily(p DailyPolicy, now time.Time, ledger []LedgerEntry) DailyResu
 			continue
 		}
 		if e.Window != window {
+			continue
+		}
+		// A negative, zero, or non-finite delta is corruption, not spending;
+		// allowing it would subtract from the daily total and weaken the cap.
+		if e.Delta <= 0 || math.IsNaN(e.Delta) || math.IsInf(e.Delta, 0) {
 			continue
 		}
 		dr.Spent += e.Delta

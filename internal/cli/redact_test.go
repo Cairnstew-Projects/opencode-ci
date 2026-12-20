@@ -1,11 +1,119 @@
 package cli
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestRunRedactsOutputsAndStripsChildEnv(t *testing.T) {
+	dir := t.TempDir()
+	const secret = "super-secret-key-1234567890"
+	t.Setenv("OPENCODE_API_KEY", secret)
+	leakFile := filepath.Join(dir, "child-env.txt")
+	t.Setenv("LEAK_FILE", leakFile)
+	ghOutput := filepath.Join(dir, "github-output")
+	ghSummary := filepath.Join(dir, "github-summary")
+	t.Setenv("GITHUB_OUTPUT", ghOutput)
+	t.Setenv("GITHUB_STEP_SUMMARY", ghSummary)
+
+	usagePath := writeFile(t, dir, "usage.json", lowUsage)
+	script := filepath.Join(dir, "fake-opencode")
+	body := "#!/bin/sh\n" +
+		`printf '%s' "${OPENCODE_API_KEY:-missing}" > "$LEAK_FILE"` + "\n" +
+		"cat <<'EOF'\n" +
+		`{"type":"session","sessionID":"` + secret + `"}` + "\n" +
+		`{"type":"text","text":"hello"}` + "\n" +
+		"EOF\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configPath := writeFile(t, dir, "config.json", fmt.Sprintf(
+		`{"run":{"decisionLog":%q,"sliceFile":%q}}`,
+		filepath.Join(dir, "model.log"), filepath.Join(dir, "slices.json")))
+
+	code, _, stderr := runCLI(t,
+		"run",
+		"--config", configPath,
+		"--usage-file", usagePath,
+		"--prompt", "x",
+		"--opencode", script,
+		"--auth-dir", filepath.Join(dir, "auth"),
+		"--artifacts-dir", filepath.Join(dir, "artifacts"),
+		"--no-gate", "--no-ledger", "--timeout", "5s",
+	)
+	if code != 0 {
+		t.Fatalf("run failed: code=%d stderr=%s", code, stderr)
+	}
+	leak, err := os.ReadFile(leakFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(leak), secret) {
+		t.Fatalf("child inherited credential env: %q", leak)
+	}
+	for name, path := range map[string]string{"GITHUB_OUTPUT": ghOutput, "GITHUB_STEP_SUMMARY": ghSummary} {
+		data, rerr := os.ReadFile(path)
+		if rerr != nil {
+			t.Fatalf("%s: %v", name, rerr)
+		}
+		if strings.Contains(string(data), secret) {
+			t.Fatalf("%s leaked model-controlled secret: %s", name, data)
+		}
+		if !strings.Contains(string(data), "[REDACTED]") {
+			t.Fatalf("%s did not record a redaction: %s", name, data)
+		}
+	}
+}
+
+func TestRunUnsetsCustomKeyEnv(t *testing.T) {
+	dir := t.TempDir()
+	const secret = "custom-env-key-1234567890"
+	t.Setenv("CUSTOM_OPENCODE_KEY", secret)
+	leakFile := filepath.Join(dir, "child-env.txt")
+	t.Setenv("LEAK_FILE", leakFile)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(lowUsage))
+	}))
+	defer srv.Close()
+
+	script := filepath.Join(dir, "fake-opencode")
+	body := "#!/bin/sh\n" +
+		`printf '%s' "${CUSTOM_OPENCODE_KEY:-missing}" > "$LEAK_FILE"` + "\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configPath := writeFile(t, dir, "config.json", fmt.Sprintf(
+		`{"run":{"decisionLog":%q,"sliceFile":%q}}`,
+		filepath.Join(dir, "model.log"), filepath.Join(dir, "slices.json")))
+
+	code, _, stderr := runCLI(t,
+		"run",
+		"--config", configPath,
+		"--api-url", srv.URL,
+		"--key-env", "CUSTOM_OPENCODE_KEY",
+		"--prompt", "x",
+		"--opencode", script,
+		"--auth-dir", filepath.Join(dir, "auth"),
+		"--artifacts-dir", filepath.Join(dir, "artifacts"),
+		"--no-gate", "--no-ledger", "--no-github", "--timeout", "5s",
+	)
+	if code != 0 {
+		t.Fatalf("run failed: code=%d stderr=%s", code, stderr)
+	}
+	leak, err := os.ReadFile(leakFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(leak) != "missing" {
+		t.Fatalf("credential env reached child process: %q", leak)
+	}
+}
 
 func TestRedactArtifacts(t *testing.T) {
 	dir := t.TempDir()

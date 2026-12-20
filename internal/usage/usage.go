@@ -31,10 +31,17 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/backoff"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 // DefaultAPIURL is the OpenCode Go usage endpoint.
 const DefaultAPIURL = "https://opencode.ai/zen/go/v1/usage"
+
+// DefaultKeyEnvNames are the environment variables searched for an API key
+// when no explicit key sources or custom keyEnv list are configured.
+var DefaultKeyEnvNames = []string{"OPENCODE_API_KEY", "OPENCODE_GO_API_KEY", "OPENCODE_ZEN_API_KEY"}
 
 // Window is one usage window (rolling 5h, weekly, or monthly).
 type Window struct {
@@ -93,7 +100,8 @@ type Client struct {
 	Key       string
 	HTTP      *http.Client
 	UserAgent string
-	// Sleep is replaceable in tests.
+	// Sleep is replaceable in tests. A nil Sleep waits with the request
+	// context so cancellation stops a retry backoff promptly.
 	Sleep func(time.Duration)
 }
 
@@ -110,7 +118,6 @@ func NewClient(apiURL, key string, timeout time.Duration) *Client {
 		Key:       key,
 		HTTP:      &http.Client{Timeout: timeout},
 		UserAgent: "opencode-ci",
-		Sleep:     time.Sleep,
 	}
 }
 
@@ -147,7 +154,9 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 		if err != nil {
 			lastErr = fmt.Errorf("usage: request: %w", err)
 			if attempt < 2 {
-				c.sleep(time.Second)
+				if serr := c.sleep(ctx, time.Second); serr != nil {
+					return nil, fmt.Errorf("usage: request: %w", serr)
+				}
 				continue
 			}
 			return nil, lastErr
@@ -157,7 +166,9 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 		if rerr != nil {
 			lastErr = fmt.Errorf("usage: read response: %w", rerr)
 			if attempt < 2 {
-				c.sleep(time.Second)
+				if serr := c.sleep(ctx, time.Second); serr != nil {
+					return nil, fmt.Errorf("usage: request: %w", serr)
+				}
 				continue
 			}
 			return nil, lastErr
@@ -165,7 +176,9 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 			lastErr = &HTTPError{StatusCode: resp.StatusCode, Body: string(body)}
 			if attempt < 2 {
-				c.sleep(retryAfter(resp, body))
+				if serr := c.sleep(ctx, retryAfter(resp, body)); serr != nil {
+					return nil, fmt.Errorf("usage: request: %w", serr)
+				}
 				continue
 			}
 			return nil, lastErr
@@ -189,12 +202,15 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 	return nil, lastErr
 }
 
-func (c *Client) sleep(d time.Duration) {
+func (c *Client) sleep(ctx context.Context, d time.Duration) error {
 	if c.Sleep != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		c.Sleep(d)
-	} else {
-		time.Sleep(d)
+		return ctx.Err()
 	}
+	return backoff.Sleep(ctx, d)
 }
 
 func retryAfter(resp *http.Response, body []byte) time.Duration {
@@ -210,7 +226,7 @@ func retryAfter(resp *http.Response, body []byte) time.Duration {
 }
 
 func Load(path string) (*Snapshot, error) {
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path, safeio.MaxStateBytes)
 	if err != nil {
 		return nil, fmt.Errorf("usage: read %s: %w", path, err)
 	}
@@ -265,7 +281,7 @@ func ResolveKey(explicit, keyFile string, envNames []string, authFile string) (s
 		return strings.TrimSpace(explicit), "flag", nil
 	}
 	if keyFile != "" {
-		data, err := os.ReadFile(keyFile)
+		data, err := safeio.ReadFile(keyFile, safeio.MaxKeyBytes)
 		if err != nil {
 			return "", "", fmt.Errorf("usage: read key file: %w", err)
 		}
@@ -276,7 +292,7 @@ func ResolveKey(explicit, keyFile string, envNames []string, authFile string) (s
 		return key, "key-file", nil
 	}
 	if len(envNames) == 0 {
-		envNames = []string{"OPENCODE_API_KEY", "OPENCODE_GO_API_KEY", "OPENCODE_ZEN_API_KEY"}
+		envNames = DefaultKeyEnvNames
 	}
 	for _, name := range envNames {
 		if v := strings.TrimSpace(os.Getenv(name)); v != "" {
@@ -314,7 +330,7 @@ type authEntry struct {
 // ReadAuthFile extracts a Go/Zen key from an opencode auth.json file. It tries
 // opencode-go first, then opencode-zen, then opencode.
 func ReadAuthFile(path string) (key, provider string, err error) {
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path, safeio.MaxStateBytes)
 	if err != nil {
 		return "", "", err
 	}
@@ -345,7 +361,7 @@ func EnsureAuth(dataDir, provider, key string) (string, error) {
 	path := filepath.Join(dataDir, "auth.json")
 
 	entries := map[string]authEntry{}
-	if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+	if data, err := safeio.ReadFile(path, safeio.MaxStateBytes); err == nil && len(data) > 0 {
 		if err := json.Unmarshal(data, &entries); err != nil {
 			return "", fmt.Errorf("usage: parse existing auth.json: %w", err)
 		}
@@ -372,7 +388,7 @@ func EnsureAuth(dataDir, provider, key string) (string, error) {
 // Providers returns the auth.json provider names present in a file, for
 // diagnostics (no keys are returned).
 func Providers(path string) ([]string, error) {
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path, safeio.MaxStateBytes)
 	if err != nil {
 		return nil, err
 	}

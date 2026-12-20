@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
@@ -335,7 +336,7 @@ func LoadSlice(path string) (*SliceSnapshot, error) {
 	if path == "" {
 		return nil, nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path, safeio.MaxStateBytes)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil

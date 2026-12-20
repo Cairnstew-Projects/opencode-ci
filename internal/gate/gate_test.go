@@ -2,6 +2,7 @@ package gate
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -150,6 +151,26 @@ func TestEvaluateDailyLedger(t *testing.T) {
 	}
 	if res.Decision != DecisionBlock {
 		t.Fatalf("want daily block, got %s", res.Decision)
+	}
+}
+
+func TestEvaluateDailyIgnoresNonPositiveDeltas(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	s := snapAt(0, 0, 10,
+		time.Date(2026, 12, 20, 9, 25, 34, 0, time.UTC),
+		time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC),
+		now.Add(5*time.Hour))
+	p := policy(90, 100)
+	p.Daily = DailyPolicy{Enable: true, Ledger: "x", Window: "monthly", Soft: 2, Hard: 5}
+	ledger := []LedgerEntry{
+		{Date: "2026-12-10", Window: "monthly", Delta: -5},
+		{Date: "2026-12-10", Window: "monthly", Delta: 0},
+		{Date: "2026-12-10", Window: "monthly", Delta: math.NaN()},
+		{Date: "2026-12-10", Window: "monthly", Delta: 3},
+	}
+	res := Evaluate(p, s, nil, now, ledger)
+	if res.Daily == nil || res.Daily.Spent != 3 || res.Daily.Entries != 1 {
+		t.Fatalf("non-positive deltas affected the daily total: %+v", res.Daily)
 	}
 }
 

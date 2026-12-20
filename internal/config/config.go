@@ -22,6 +22,7 @@ import (
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/chain"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/schedule"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
@@ -130,7 +131,7 @@ func Default() Config {
 	f := func(v float64) *float64 { return &v }
 	return Config{
 		APIURL: usage.DefaultAPIURL,
-		KeyEnv: []string{"OPENCODE_API_KEY", "OPENCODE_GO_API_KEY", "OPENCODE_ZEN_API_KEY"},
+		KeyEnv: append([]string(nil), usage.DefaultKeyEnvNames...),
 		OpenCode: OpenCode{
 			Binary: "opencode",
 		},
@@ -216,7 +217,7 @@ func Load(explicit string) (Config, error) {
 		path = discover()
 	}
 	if path != "" {
-		data, err := os.ReadFile(path)
+		data, err := safeio.ReadFile(path, safeio.MaxConfigBytes)
 		if err != nil {
 			return cfg, fmt.Errorf("config: read %s: %w", path, err)
 		}

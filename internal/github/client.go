@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/backoff"
 )
 
 // Client is a minimal GitHub REST client (stdlib only). It exists so the
@@ -21,7 +23,8 @@ type Client struct {
 	BaseURL string
 	Token   string
 	HTTP    *http.Client
-	// Sleep is replaceable in tests.
+	// Sleep is replaceable in tests. A nil Sleep waits with the request
+	// context so cancellation stops a retry backoff promptly.
 	Sleep func(time.Duration)
 }
 
@@ -133,7 +136,6 @@ func NewClientURL(base, token string) *Client {
 	return &Client{
 		BaseURL: strings.TrimRight(base, "/"),
 		Token:   token,
-		Sleep:   time.Sleep,
 		HTTP: &http.Client{
 			Timeout: 20 * time.Second,
 			// Transfers are detected from the 301 Location, so redirects must
@@ -190,11 +192,22 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, eta
 		if attempt == 2 {
 			return nil, &APIError{Status: resp.StatusCode, Method: method, Path: path, Message: "retries exhausted", RateReset: resp.Header.Get("x-ratelimit-reset")}
 		}
-		if c.Sleep != nil {
-			c.Sleep(wait)
+		if serr := c.sleep(ctx, wait); serr != nil {
+			return nil, fmt.Errorf("github: %s %s: %w", method, path, serr)
 		}
 	}
 	return nil, errors.New("github: unreachable")
+}
+
+func (c *Client) sleep(ctx context.Context, d time.Duration) error {
+	if c.Sleep != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		c.Sleep(d)
+		return ctx.Err()
+	}
+	return backoff.Sleep(ctx, d)
 }
 
 // retryableResponse reports whether a response is a transient failure or a

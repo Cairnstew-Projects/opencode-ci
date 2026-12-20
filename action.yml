@@ -264,7 +264,10 @@ runs:
         INPUT_KEY: ${{ inputs.opencode-api-key }}
       run: |
         set -euo pipefail
-        echo "::add-mask::$INPUT_KEY"
+        escaped="${INPUT_KEY//%/%25}"
+        escaped="${escaped//$'\r'/%0D}"
+        escaped="${escaped//$'\n'/%0A}"
+        printf '::add-mask::%s\n' "$escaped"
 
     - name: Sign in to OpenCode (OIDC)
       id: oidc
@@ -318,7 +321,10 @@ runs:
           echo "opencode-ci: OIDC exchange returned no access token" >&2
           exit 1
         fi
-        echo "::add-mask::$token"
+        escaped="${token//%/%25}"
+        escaped="${escaped//$'\r'/%0D}"
+        escaped="${escaped//$'\n'/%0A}"
+        printf '::add-mask::%s\n' "$escaped"
         echo "token=$token" >> "$GITHUB_OUTPUT"
 
     - name: Verify credentials

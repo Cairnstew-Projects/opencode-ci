@@ -261,6 +261,24 @@ func TestRetryOn403RateLimit(t *testing.T) {
 	}
 }
 
+func TestRetryWaitHonorsContextCancel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "2")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	c := NewClientURL(srv.URL, "test-token")
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	start := time.Now()
+	if _, err := c.ListOpenIssues(ctx, "o/r", "", 10); err == nil {
+		t.Fatal("expected context cancellation error")
+	}
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Fatalf("retry wait ignored cancellation: %s", elapsed)
+	}
+}
+
 func TestListCommentsPaginatesPastFirstPage(t *testing.T) {
 	pages := 0
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {

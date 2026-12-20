@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 func writeConfig(t *testing.T, body string) string {
@@ -73,6 +75,13 @@ func TestLoadRejectsBadTimeout(t *testing.T) {
 	path := writeConfig(t, `{"run": {"timeout": "soon"}}`)
 	if _, err := Load(path); err == nil {
 		t.Fatal("expected timeout error")
+	}
+}
+
+func TestLoadRejectsOversizedConfig(t *testing.T) {
+	path := writeConfig(t, `{"run":{"timeout":"`+strings.Repeat("x", safeio.MaxConfigBytes)+`"}}`)
+	if _, err := Load(path); err == nil {
+		t.Fatal("expected oversized config to be rejected")
 	}
 }
 

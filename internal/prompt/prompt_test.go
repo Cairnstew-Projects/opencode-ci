@@ -1,11 +1,25 @@
 package prompt
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
+
+func TestLoadFileRejectsOversized(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "huge.md")
+	if err := os.WriteFile(path, []byte(strings.Repeat("x", safeio.MaxPromptBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadFile(path); err == nil {
+		t.Fatal("expected oversized prompt to be rejected")
+	}
+}
 
 func TestParseFrontmatter(t *testing.T) {
 	raw := `---

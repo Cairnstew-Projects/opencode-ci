@@ -70,13 +70,17 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 		if perr != nil {
 			res.NeedsHuman++
 			res.Errors = append(res.Errors, fmt.Sprintf("#%d: %v", issue.Number, perr))
-			_ = opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, issue.Number, []string{LabelNeedsHuman})
+			if !opts.DryRun {
+				_ = opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, issue.Number, []string{LabelNeedsHuman})
+			}
 			continue
 		}
 		if comment == nil {
 			res.NeedsHuman++
 			res.Errors = append(res.Errors, fmt.Sprintf("#%d: missing tracking comment", issue.Number))
-			_ = opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, issue.Number, []string{LabelNeedsHuman})
+			if !opts.DryRun {
+				_ = opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, issue.Number, []string{LabelNeedsHuman})
+			}
 			continue
 		}
 		if tr.MaxRestarts <= 0 {

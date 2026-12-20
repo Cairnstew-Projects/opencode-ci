@@ -126,7 +126,7 @@ func (e *Env) Mask(value string) {
 	if !e.Enabled || e.Stdout == nil || strings.TrimSpace(value) == "" {
 		return
 	}
-	fmt.Fprintf(e.Stdout, "::add-mask::%s\n", value)
+	fmt.Fprintf(e.Stdout, "::add-mask::%s\n", escape(value))
 }
 
 func escape(s string) string {

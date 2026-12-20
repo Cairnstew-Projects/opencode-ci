@@ -194,6 +194,9 @@ func (a *app) cmdRun(args []string) int {
 
 	// ── auth ────────────────────────────────────────────────────────────────
 	apiKey := usageRes.key
+	keyEnv := append(append([]string(nil), cfg.KeyEnv...), splitCSV(uo.keyEnv)...)
+	envNames := credentialEnvNames(keyEnv)
+	var unsetEnv []string
 	if !*noAuth {
 		if apiKey == "" {
 			k, source, kerr := usage.ResolveKey(uo.key, uo.keyFile, cfg.KeyEnv, "")
@@ -211,6 +214,9 @@ func (a *app) cmdRun(args []string) int {
 				fmt.Fprintf(a.stderr, "opencode-ci run: auth.json: %v\n", aerr)
 				return 1
 			}
+			// The credential now lives in auth.json under the ephemeral data
+			// dir; do not also expose it in the child process environment.
+			unsetEnv = envNames
 			a.log.Debug("wrote auth.json", "path", path, "provider", cfg.Run.AuthProvider)
 		}
 	}
@@ -242,6 +248,7 @@ func (a *app) cmdRun(args []string) int {
 		Auto:         cfg.AutoApprove(),
 		Timeout:      runTimeout,
 		ArtifactsDir: runDir,
+		UnsetEnv:     unsetEnv,
 		Stdout:       a.stdout,
 		Stderr:       a.stderr,
 		Log:          a.log,
@@ -304,7 +311,8 @@ func (a *app) cmdRun(args []string) int {
 		}
 	}
 
-	summary := runSummary(selectedModel, &runSummaryInput{
+	secrets := cleanSecrets(credentialCandidates(apiKey, envNames))
+	summary := redactText(runSummary(selectedModel, &runSummaryInput{
 		ExitCode:      runRes.ExitCode,
 		Duration:      time.Duration(runRes.DurationMS) * time.Millisecond,
 		TimedOut:      runRes.TimedOut,
@@ -314,16 +322,16 @@ func (a *app) cmdRun(args []string) int {
 		Degraded:      degraded,
 		MonthlyBefore: before,
 		MonthlyAfter:  after,
-	})
+	}), secrets)
 	_ = os.WriteFile(filepath.Join(runDir, "summary.md"), []byte(summary), 0o644)
 
 	// Scrub every artifact before the action uploads it. The credential is not
 	// part of the prompt, but a tool or agent can echo environment values.
-	redactArtifacts(runDir, credentialCandidates(apiKey), a.log)
+	redactArtifacts(runDir, secrets, a.log)
 
 	if !*noGitHub && a.gh.Enabled {
 		_ = a.gh.AppendSummary(summary)
-		_ = a.gh.SetOutputs(runOutputs(runRes, selectedModel, deltas, degraded, runDir))
+		_ = a.gh.SetOutputs(redactMap(runOutputs(runRes, selectedModel, deltas, degraded, runDir), secrets))
 	}
 
 	// ── post-run delta guard ────────────────────────────────────────────────
@@ -420,14 +428,35 @@ func runOutputs(res *runner.Result, model string, deltas map[string]float64, deg
 	return outs
 }
 
+// credentialEnvNames returns the configured key env names plus the defaults,
+// ordered and de-duplicated, so both redaction and child-env scrubbing cover
+// every variable the CLI could have read.
+func credentialEnvNames(configured []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(configured)+len(usage.DefaultKeyEnvNames))
+	add := func(names []string) {
+		for _, name := range names {
+			name = strings.TrimSpace(name)
+			if name == "" || seen[name] {
+				continue
+			}
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	add(configured)
+	add(usage.DefaultKeyEnvNames)
+	return out
+}
+
 // credentialCandidates returns the resolved key plus any key exported by the
 // environment, so --no-auth runs still scrub artifacts.
-func credentialCandidates(apiKey string) []string {
-	out := make([]string, 0, 4)
+func credentialCandidates(apiKey string, envNames []string) []string {
+	out := make([]string, 0, len(envNames)+1)
 	if apiKey != "" {
 		out = append(out, apiKey)
 	}
-	for _, name := range []string{"OPENCODE_API_KEY", "OPENCODE_GO_API_KEY", "OPENCODE_ZEN_API_KEY"} {
+	for _, name := range envNames {
 		if v := os.Getenv(name); v != "" {
 			out = append(out, v)
 		}
