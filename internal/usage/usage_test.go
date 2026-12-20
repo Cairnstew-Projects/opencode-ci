@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -172,6 +173,25 @@ func TestEnsureAuthMerges(t *testing.T) {
 	st, _ := os.Stat(path)
 	if st.Mode().Perm() != 0o600 {
 		t.Fatalf("want 0600, got %o", st.Mode().Perm())
+	}
+}
+
+func TestEnsureAuthRejectsOversizedExisting(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "auth.json")
+	body := strings.Repeat(" ", safeio.MaxStateBytes+1)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureAuth(dir, "opencode-go", "new-key"); !errors.Is(err, safeio.ErrTooLarge) {
+		t.Fatalf("want ErrTooLarge, got %v", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != body {
+		t.Fatal("oversized existing auth.json was overwritten")
 	}
 }
 

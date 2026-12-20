@@ -361,7 +361,11 @@ func EnsureAuth(dataDir, provider, key string) (string, error) {
 	path := filepath.Join(dataDir, "auth.json")
 
 	entries := map[string]authEntry{}
-	if data, err := safeio.ReadFile(path, safeio.MaxStateBytes); err == nil && len(data) > 0 {
+	data, rerr := safeio.ReadFile(path, safeio.MaxStateBytes)
+	if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+		return "", fmt.Errorf("usage: read existing auth.json: %w", rerr)
+	}
+	if len(data) > 0 {
 		if err := json.Unmarshal(data, &entries); err != nil {
 			return "", fmt.Errorf("usage: parse existing auth.json: %w", err)
 		}

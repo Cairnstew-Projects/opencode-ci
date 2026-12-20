@@ -194,12 +194,17 @@ func (a *app) cmdRun(args []string) int {
 
 	// ── auth ────────────────────────────────────────────────────────────────
 	apiKey := usageRes.key
-	keyEnv := append(append([]string(nil), cfg.KeyEnv...), splitCSV(uo.keyEnv)...)
+	cliKeyEnv := splitCSV(uo.keyEnv)
+	resolveEnv := cfg.KeyEnv
+	if uo.keyEnv != "" {
+		resolveEnv = cliKeyEnv
+	}
+	keyEnv := append(append([]string(nil), cfg.KeyEnv...), cliKeyEnv...)
 	envNames := credentialEnvNames(keyEnv)
 	var unsetEnv []string
 	if !*noAuth {
 		if apiKey == "" {
-			k, source, kerr := usage.ResolveKey(uo.key, uo.keyFile, cfg.KeyEnv, "")
+			k, source, kerr := usage.ResolveKey(uo.key, uo.keyFile, resolveEnv, "")
 			if kerr != nil {
 				a.log.Warn("no API key for auth.json; relying on existing opencode auth", "error", kerr.Error())
 			} else {

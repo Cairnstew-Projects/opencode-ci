@@ -115,6 +115,46 @@ func TestRunUnsetsCustomKeyEnv(t *testing.T) {
 	}
 }
 
+func TestRunResolvesCustomKeyEnvWithoutUsageLookup(t *testing.T) {
+	dir := t.TempDir()
+	const secret = "custom-env-key-explicit-model-123"
+	t.Setenv("CUSTOM_OPENCODE_KEY", secret)
+	leakFile := filepath.Join(dir, "child-env.txt")
+	t.Setenv("LEAK_FILE", leakFile)
+
+	script := filepath.Join(dir, "fake-opencode")
+	body := "#!/bin/sh\n" +
+		`printf '%s' "${CUSTOM_OPENCODE_KEY:-missing}" > "$LEAK_FILE"` + "\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configPath := writeFile(t, dir, "config.json", fmt.Sprintf(
+		`{"run":{"decisionLog":%q,"sliceFile":%q}}`,
+		filepath.Join(dir, "model.log"), filepath.Join(dir, "slices.json")))
+
+	code, _, stderr := runCLI(t,
+		"run",
+		"--config", configPath,
+		"--model", "opencode-go/explicit-model",
+		"--key-env", "CUSTOM_OPENCODE_KEY",
+		"--prompt", "x",
+		"--opencode", script,
+		"--auth-dir", filepath.Join(dir, "auth"),
+		"--artifacts-dir", filepath.Join(dir, "artifacts"),
+		"--no-gate", "--no-ledger", "--no-github", "--timeout", "5s",
+	)
+	if code != 0 {
+		t.Fatalf("run failed: code=%d stderr=%s", code, stderr)
+	}
+	leak, err := os.ReadFile(leakFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(leak) != "missing" {
+		t.Fatalf("credential env reached child process: %q", leak)
+	}
+}
+
 func TestRedactArtifacts(t *testing.T) {
 	dir := t.TempDir()
 	secret := "super-secret-key-123"
