@@ -120,6 +120,8 @@ for path in files:
             ("OPENCODE_AUTOFIX_ENABLED", "missing autofix kill switch"),
             ("command: autofix", "missing PR autofix guard step"),
             ("opencode/issue-", "issue-fix PRs are not excluded from event review"),
+            ("GITHUB_RUN_ID", "PR check gate does not exclude its own in-progress run"),
+            ('contains("/runs/" + $run + "/")', "PR check gate does not filter checks by run URL"),
         ):
             if needle not in text:
                 problems.append(f"{pr_wf}: {message} ({needle!r} missing)")
