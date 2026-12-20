@@ -20,6 +20,7 @@ package gate
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -451,6 +452,11 @@ func evaluateDaily(p DailyPolicy, now time.Time, ledger []LedgerEntry) DailyResu
 		if e.Window != window {
 			continue
 		}
+		// A negative, zero, or non-finite delta is corruption, not spending;
+		// allowing it would subtract from the daily total and weaken the cap.
+		if e.Delta <= 0 || math.IsNaN(e.Delta) || math.IsInf(e.Delta, 0) {
+			continue
+		}
 		dr.Spent += e.Delta
 		dr.Entries++
 	}
@@ -503,6 +509,13 @@ func ExitCode(res Result, failOnWarn bool) int {
 }
 
 func round2(v float64) float64 {
+	// Converting an out-of-range float to int is implementation-defined and
+	// overflows to a negative value on amd64, which would turn a huge positive
+	// spending delta into a negative daily total. Keep such values intact so
+	// threshold checks still see that the cap was exceeded.
+	if math.IsNaN(v) || math.IsInf(v, 0) || v > 1e15 || v < -1e15 {
+		return v
+	}
 	return float64(int64(v*100+0.5)) / 100
 }
 

@@ -44,8 +44,10 @@ jobs:
 
       - name: Build diff
         if: steps.gate.outputs.should_run == 'true'
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git diff --no-color "origin/${{ github.base_ref }}...HEAD" > pr.diff
+          git diff --no-color "origin/${BASE_REF}...HEAD" > pr.diff
           wc -l pr.diff
 
       - name: Review
@@ -66,8 +68,9 @@ jobs:
         if: steps.review.outputs.response_file != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
-          gh pr comment "${{ github.event.pull_request.number }}" \
+          gh pr comment "$PR" \
             --body-file "${{ steps.review.outputs.response_file }}"
 
       - name: Skipped (budget)

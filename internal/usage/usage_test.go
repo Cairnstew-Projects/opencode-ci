@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 const fixture = `{
@@ -130,6 +133,16 @@ func TestResolveKeyPrecedence(t *testing.T) {
 	}
 }
 
+func TestResolveKeyRejectsOversizedKeyFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(path, []byte(strings.Repeat("k", safeio.MaxKeyBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ResolveKey("", path, nil, ""); err == nil {
+		t.Fatal("expected oversized key file to be rejected")
+	}
+}
+
 func TestEnsureAuthMerges(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "auth.json")
@@ -163,6 +176,47 @@ func TestEnsureAuthMerges(t *testing.T) {
 	}
 }
 
+func TestEnsureAuthRejectsOversizedExisting(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "auth.json")
+	body := strings.Repeat(" ", safeio.MaxStateBytes+1)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureAuth(dir, "opencode-go", "new-key"); !errors.Is(err, safeio.ErrTooLarge) {
+		t.Fatalf("want ErrTooLarge, got %v", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != body {
+		t.Fatal("oversized existing auth.json was overwritten")
+	}
+}
+
+func TestEnsureAuthHandlesNullExisting(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "auth.json")
+	if err := os.WriteFile(path, []byte("null\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureAuth(dir, "opencode-go", "new-key"); err != nil {
+		t.Fatalf("null auth.json should be replaced safely: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries map[string]authEntry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		t.Fatal(err)
+	}
+	if entries["opencode-go"].Key != "new-key" {
+		t.Fatalf("new entry missing: %+v", entries)
+	}
+}
+
 func TestWriteAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "usage.json")
@@ -179,6 +233,24 @@ func TestWriteAndLoad(t *testing.T) {
 	}
 	if got.Usage.Weekly.Percent != 34.5 {
 		t.Fatalf("round trip lost data: %+v", got.Usage)
+	}
+}
+
+func TestFetchRetryWaitHonorsContext(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "2")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "key", 5*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	start := time.Now()
+	if _, err := c.Fetch(ctx); err == nil {
+		t.Fatal("expected context cancellation error")
+	}
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Fatalf("retry wait ignored cancellation: %s", elapsed)
 	}
 }
 

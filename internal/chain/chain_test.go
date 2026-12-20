@@ -1,11 +1,25 @@
 package chain
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
+
+func TestLoadSliceRejectsOversized(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "slices.json")
+	if err := os.WriteFile(path, []byte(strings.Repeat(" ", safeio.MaxStateBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSlice(path); err == nil {
+		t.Fatal("expected oversized slice snapshot to be rejected")
+	}
+}
 
 func snapAt(rolling, weekly, monthly float64, monthlyReset, weeklyReset time.Time) *usage.Snapshot {
 	return &usage.Snapshot{Usage: usage.Usage{

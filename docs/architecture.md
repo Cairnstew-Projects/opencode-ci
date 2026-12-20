@@ -19,9 +19,11 @@ internal/
   upstream/               upstream proposal validation, filing, tracking, local event receivers
   failures/               failed-run digest, issue dedupe, loop-safe filing
   autofix/                per-failure attempt caps, daily cap, red-merge breaker, state store
+  backoff/                context-aware retry waits
   repair/                 bounded failure-repair dispatcher
   schedule/               explicit schedule-group planning and cadence rules
   logx/                   structured, redacting logger
+  safeio/                 bounded local file reads
   version/                build identity
 prompts -> internal/prompt/builtin
 schema/                   JSON Schema for the config

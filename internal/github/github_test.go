@@ -76,6 +76,15 @@ func TestAnnotateAndMask(t *testing.T) {
 	}
 }
 
+func TestMaskEscapesLineBreaks(t *testing.T) {
+	var out bytes.Buffer
+	env := &Env{Enabled: true, Stdout: &out}
+	env.Mask("line1\nline2%")
+	if got := out.String(); got != "::add-mask::line1%0Aline2%25\n" {
+		t.Fatalf("mask was not escaped: %q", got)
+	}
+}
+
 func TestDisabledIsNoop(t *testing.T) {
 	var out bytes.Buffer
 	env := &Env{Enabled: false, Stdout: &out}

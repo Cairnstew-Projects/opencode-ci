@@ -4,10 +4,41 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
 )
+
+// cleanSecrets drops values too short to be meaningful credentials and sorts
+// longest-first so a secret containing another is fully replaced.
+func cleanSecrets(secrets []string) []string {
+	clean := make([]string, 0, len(secrets))
+	for _, s := range secrets {
+		if len(s) >= 4 {
+			clean = append(clean, s)
+		}
+	}
+	sort.Slice(clean, func(i, j int) bool { return len(clean[i]) > len(clean[j]) })
+	return clean
+}
+
+func redactText(s string, secrets []string) string {
+	for _, secret := range secrets {
+		if len(secret) >= 4 {
+			s = strings.ReplaceAll(s, secret, "[REDACTED]")
+		}
+	}
+	return s
+}
+
+func redactMap(values map[string]string, secrets []string) map[string]string {
+	out := make(map[string]string, len(values))
+	for k, v := range values {
+		out[k] = redactText(v, secrets)
+	}
+	return out
+}
 
 // redactArtifacts replaces registered secrets in every file under dir.
 //
@@ -19,12 +50,7 @@ func redactArtifacts(dir string, secrets []string, log *logx.Logger) {
 	if dir == "" {
 		return
 	}
-	clean := make([]string, 0, len(secrets))
-	for _, s := range secrets {
-		if len(s) >= 4 {
-			clean = append(clean, s)
-		}
-	}
+	clean := cleanSecrets(secrets)
 	if len(clean) == 0 {
 		return
 	}
@@ -48,15 +74,8 @@ func redactArtifacts(dir string, secrets []string, log *logx.Logger) {
 		if rerr != nil {
 			return nil
 		}
-		out := string(data)
-		changed := false
-		for _, secret := range clean {
-			if strings.Contains(out, secret) {
-				out = strings.ReplaceAll(out, secret, "[REDACTED]")
-				changed = true
-			}
-		}
-		if !changed {
+		out := redactText(string(data), clean)
+		if out == string(data) {
 			return nil
 		}
 		if werr := os.WriteFile(path, []byte(out), info.Mode().Perm()); werr == nil {
