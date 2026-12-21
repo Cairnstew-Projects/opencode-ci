@@ -197,17 +197,6 @@ if defaults_path.exists():
 for path in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     text = path.read_text()
     rel = str(path)
-    # Regression guard: a skipped step's output is null, and GitHub's loose
-    # equality makes `null == '0'` true. Post-run steps must also require the
-    # gate and autofix guard to have allowed the run.
-    for i, line in enumerate(text.splitlines()):
-        if "outputs.exit_code == '0'" not in line:
-            continue
-        if ("steps.gate.outputs.should_run == 'true'" not in line
-                or "steps.autofix.outputs.allowed != 'false'" not in line):
-            problems.append(
-                f"{rel}:{i+1}: exit_code check is not gated on gate and autofix allowed"
-            )
     if re.search(r"(?m)^\s+schedule:\s*$", text):
         if rel not in ALLOWED_SCHEDULED_WORKFLOWS:
             problems.append(f"{rel}: on.schedule is not on the explicit-schedule allowlist")
@@ -243,6 +232,48 @@ for path in sorted(pathlib.Path("examples").glob("*.yml")):
     if re.search(r"(?m)^\s+schedule:\s*$", text):
         if rel not in ALLOWED_SCHEDULED_EXAMPLES:
             problems.append(f"{rel}: example schedule is not on the explicit-schedule allowlist")
+
+# Regression guard: a skipped step's output is null, and GitHub's loose
+# equality makes `null == '0'` true. Post-run steps in production workflows
+# and shipped examples must also require the gate (and autofix guard, where
+# the workflow has one) to have allowed the run, including multi-line `if:`.
+for path in (
+    sorted(pathlib.Path(".github/workflows").glob("*.yml"))
+    + sorted(pathlib.Path("examples").glob("*.yml"))
+):
+    text = path.read_text()
+    rel = str(path)
+    needs_autofix = "id: autofix" in text
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].lstrip()
+        if not stripped.startswith("if:"):
+            i += 1
+            continue
+        indent = len(lines[i]) - len(stripped)
+        block = [lines[i]]
+        j = i + 1
+        while j < len(lines):
+            nxt = lines[j]
+            if not nxt.strip():
+                break
+            nindent = len(nxt) - len(nxt.lstrip())
+            if nindent <= indent:
+                break
+            block.append(nxt)
+            j += 1
+        joined = "\n".join(block)
+        if "outputs.exit_code == '0'" in joined:
+            if "steps.gate.outputs.should_run == 'true'" not in joined:
+                problems.append(
+                    f"{rel}:{i+1}: exit_code check is not gated on gate allowed"
+                )
+            if needs_autofix and "steps.autofix.outputs.allowed != 'false'" not in joined:
+                problems.append(
+                    f"{rel}:{i+1}: exit_code check is not gated on autofix allowed"
+                )
+        i = j
 
 if checked == 0:
     problems.append("no create-github-app-token calls found (script or paths changed)")

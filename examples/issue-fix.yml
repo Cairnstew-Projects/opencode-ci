@@ -239,7 +239,7 @@ jobs:
 
       - name: Publish upstream findings
         id: upstream
-        if: steps.run.outputs.exit_code == '0'
+        if: steps.gate.outputs.should_run == 'true' && steps.run.outputs.exit_code == '0'
         uses: Cairnstew-Projects/opencode-ci/upstream@v0.7.2
         # A filing failure must not discard a local fix; the annotation and the
         # source tracking comment still record what happened.
@@ -258,6 +258,7 @@ jobs:
         if: >-
           steps.ctx.outputs.mode == 'fix' &&
           steps.verdict.outputs.verdict == 'actionable' &&
+          steps.gate.outputs.should_run == 'true' &&
           steps.run.outputs.exit_code == '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -397,7 +398,7 @@ jobs:
 
       - name: Settle the issue state
         id: state
-        if: steps.ctx.outputs.mode == 'fix' && steps.run.outputs.exit_code == '0'
+        if: steps.ctx.outputs.mode == 'fix' && steps.gate.outputs.should_run == 'true' && steps.run.outputs.exit_code == '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE: ${{ steps.ctx.outputs.issue }}
