@@ -65,13 +65,17 @@ func (a *app) cmdSchedulePlan(leadingConfig string, args []string) int {
 	enableImplement := fs.Bool("enable-implement", true, "allow the built-in implement action")
 	enableHarden := fs.Bool("enable-harden", true, "allow the built-in harden action")
 	enableDocs := fs.Bool("enable-docs", true, "allow the built-in docs action")
+	enableSlop := fs.Bool("enable-slop", true, "allow the built-in slop action")
 	implementTmpl := fs.String("implement-template", "", "override implement template")
 	hardenTmpl := fs.String("harden-template", "", "override harden template")
 	docsTmpl := fs.String("docs-template", "", "override docs template")
+	slopTmpl := fs.String("slop-template", "", "override slop template")
 	hardenCadence := fs.String("harden-cadence", "", "override harden cadence")
 	hardenAnchor := fs.String("harden-anchor", "", "override harden every-other-day anchor")
 	docsCadence := fs.String("docs-cadence", "", "override docs cadence")
 	docsDay := fs.String("docs-day", "", "override docs weekly day")
+	slopCadence := fs.String("slop-cadence", "", "override slop cadence")
+	slopDay := fs.String("slop-day", "", "override slop weekly day")
 	noGitHub := fs.Bool("no-github", false, "do not write GITHUB_OUTPUT / step summary")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -107,13 +111,17 @@ func (a *app) cmdSchedulePlan(leadingConfig string, args []string) int {
 		EnableImplement:   enableImplement,
 		EnableHarden:      enableHarden,
 		EnableDocs:        enableDocs,
+		EnableSlop:        enableSlop,
 		ImplementTemplate: *implementTmpl,
 		HardenTemplate:    *hardenTmpl,
 		DocsTemplate:      *docsTmpl,
+		SlopTemplate:      *slopTmpl,
 		HardenCadence:     *hardenCadence,
 		HardenAnchor:      *hardenAnchor,
 		DocsCadence:       *docsCadence,
 		DocsDay:           *docsDay,
+		SlopCadence:       *slopCadence,
+		SlopDay:           *slopDay,
 	}
 	plan, err := schedule.PlanGroup(groupName, cfgGroup, in)
 	if err != nil {
@@ -178,9 +186,11 @@ func scheduleOutputs(plan schedule.Plan) map[string]string {
 		"run_implement":      strconv.FormatBool(plan.Actions[schedule.ActionImplement].Due),
 		"run_harden":         strconv.FormatBool(plan.Actions[schedule.ActionHarden].Due),
 		"run_docs":           strconv.FormatBool(plan.Actions[schedule.ActionDocs].Due),
+		"run_slop":           strconv.FormatBool(plan.Actions[schedule.ActionSlop].Due),
 		"implement_template": plan.Actions[schedule.ActionImplement].Template,
 		"harden_template":    plan.Actions[schedule.ActionHarden].Template,
 		"docs_template":      plan.Actions[schedule.ActionDocs].Template,
+		"slop_template":      plan.Actions[schedule.ActionSlop].Template,
 		"harden_anchor":      plan.Actions[schedule.ActionHarden].Anchor,
 	}
 	type matrixEntry struct {
@@ -215,7 +225,7 @@ func scheduleSummary(plan schedule.Plan) string {
 	fmt.Fprintf(&b, "## schedule group: %s\n\n", plan.Group)
 	fmt.Fprintf(&b, "Planned at `%s` UTC.\n\n", plan.At)
 	b.WriteString("| Action | Due | Cadence | Reason |\n|---|---:|---|---|\n")
-	for _, id := range []string{schedule.ActionImplement, schedule.ActionHarden, schedule.ActionDocs} {
+	for _, id := range []string{schedule.ActionImplement, schedule.ActionHarden, schedule.ActionDocs, schedule.ActionSlop} {
 		ap := plan.Actions[id]
 		fmt.Fprintf(&b, "| %s | %t | %s | %s |\n", id, ap.Due, ap.Cadence, escapeMD(ap.Reason))
 	}

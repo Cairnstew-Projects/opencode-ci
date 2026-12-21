@@ -475,9 +475,11 @@ func TestSchedulePlanWritesGitHubOutputs(t *testing.T) {
 		"run_implement=false",
 		"run_harden=true",
 		"run_docs=true",
+		"run_slop=false",
 		"run_extensions=true",
 		"implement_template=implement",
 		"docs_template=docs-local",
+		"slop_template=deslop",
 		"harden_anchor=2026-12-10",
 		`extensions_matrix=[{"id":"deps-audit","run":"scripts/audit.sh","timeoutMinutes":12}]`,
 	} {
@@ -526,6 +528,50 @@ func TestSchedulePlanLegacyTaskDailyUsesPlanner(t *testing.T) {
 	}
 	if !strings.Contains(out, `"harden"`) || !strings.Contains(out, `"docs"`) {
 		t.Fatalf("unexpected plan: %s", out)
+	}
+}
+
+func TestSlopScan(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "src"), "app.py", "try:\n    run()\nexcept Exception:\n    pass\n")
+	writeFile(t, root, "PLAN.md", "# plan\n")
+
+	outPath := filepath.Join(t.TempDir(), "slop.md")
+	code, out, stderr := runCLI(t, "slop", "scan", "--path", root, "--out", outPath)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	if out != "" {
+		t.Fatalf("expected --out to suppress stdout, got %q", out)
+	}
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# slop scan", "no model was called", "`src/app.py:3`", "scratch-file"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("digest missing %q:\n%s", want, data)
+		}
+	}
+
+	// The leading --config shape used by the composite action is accepted.
+	code, out, stderr = runCLI(t, "slop", "--config", filepath.Join(root, "missing.json"),
+		"scan", "--path", root, "--json", "--max", "1")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	var res struct {
+		Findings  []map[string]any `json:"findings"`
+		Truncated int              `json:"truncated"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("json output: %v\n%s", err, out)
+	}
+	if len(res.Findings) != 1 || res.Truncated == 0 {
+		t.Fatalf("expected one capped finding with truncation: %+v", res)
 	}
 }
 

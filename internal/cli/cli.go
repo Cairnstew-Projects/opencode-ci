@@ -55,6 +55,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return a.cmdAutofix(rest)
 	case "schedule":
 		return a.cmdSchedule(rest)
+	case "slop":
+		return a.cmdSlop(rest)
 	case "config":
 		return a.cmdConfig(rest)
 	case "version", "--version", "-v":
@@ -102,6 +104,7 @@ Commands:
   failures  Report recent failed Actions runs; file deduplicated issues
   autofix   Bound automatic issue fixes (attempt caps, breaker, merge outcomes)
   schedule  Plan explicit schedule groups and extensions
+  slop      Scan for deterministic AI-slop patterns (no model spend)
   config    Print the effective configuration
   version   Print version information
 

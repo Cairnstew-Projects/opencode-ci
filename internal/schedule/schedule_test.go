@@ -33,8 +33,14 @@ func TestPlanDefaultsSunday(t *testing.T) {
 	if plan.Actions[ActionDocs].Due {
 		t.Fatal("docs should wait for Monday")
 	}
+	if plan.Actions[ActionSlop].Due {
+		t.Fatal("slop should wait for Wednesday")
+	}
 	if got := plan.Actions[ActionDocs].Day; got != "Monday" {
 		t.Fatalf("docs day = %q", got)
+	}
+	if got := plan.Actions[ActionSlop].Day; got != DefaultSlopDay {
+		t.Fatalf("slop day = %q", got)
 	}
 	if got := plan.Actions[ActionHarden].Anchor; got != DefaultHardenAnchor {
 		t.Fatalf("harden anchor = %q", got)
@@ -47,10 +53,27 @@ func TestPlanDefaultsMonday(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range BuiltinActionIDs() {
+	for _, id := range []string{ActionImplement, ActionHarden, ActionDocs} {
 		if !plan.Actions[id].Due {
 			t.Fatalf("%s should be due on Monday (even parity): %+v", id, plan.Actions[id])
 		}
+	}
+	if plan.Actions[ActionSlop].Due {
+		t.Fatal("slop should not be due on Monday")
+	}
+}
+
+func TestPlanSlopWednesday(t *testing.T) {
+	at := mustTime(t, "2026-12-23T18:11:00Z") // Wednesday
+	plan, err := PlanGroup("day", Group{}, Input{At: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !plan.Actions[ActionSlop].Due || plan.Actions[ActionSlop].Template != "deslop" {
+		t.Fatalf("slop should be due on Wednesday with the deslop template: %+v", plan.Actions[ActionSlop])
+	}
+	if plan.Actions[ActionDocs].Due {
+		t.Fatal("docs should not be due on Wednesday")
 	}
 }
 
@@ -213,7 +236,7 @@ func TestPlanJSONStableKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{`"implement"`, `"harden"`, `"docs"`, `"extensions":[]`} {
+	for _, key := range []string{`"implement"`, `"harden"`, `"docs"`, `"slop"`, `"extensions":[]`} {
 		if !strings.Contains(string(data), key) {
 			t.Fatalf("plan JSON lacks %s: %s", key, data)
 		}

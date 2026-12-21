@@ -94,6 +94,9 @@ It addresses the most common autonomous-agent failure modes in one place.
 | `whole-repo` | warn | "read the entire repository" (cost and focus). |
 | `secret-pattern` | error | `sk-…`, `ghp_…`, `AKIA…`, private keys. |
 | `vague-language` | warn | "maybe", "perhaps", "if you want", "try to". |
+| `untrusted-input` | warn | Reads a diff, log, issue, digest, or context without saying to treat it as untrusted data. |
+| `verification-honesty` | warn | `build` template has no verification contract (command and result, never claim unrun passes). |
+| `scope-limit` | warn | `build` template does not forbid unrelated edits or reformatting untouched code. |
 | `oversize` | warn | Template larger than 64 KiB. |
 
 Run it in CI so prompt quality is a merge gate:

@@ -7,7 +7,7 @@ branding:
 
 inputs:
   command:
-    description: "Command to run: run, gate, usage, upstream, failures, autofix, or schedule."
+    description: "Command to run: run, gate, usage, upstream, failures, autofix, schedule, or slop."
     required: false
     default: run
   prompt:
@@ -220,6 +220,12 @@ outputs:
   docs_template:
     description: "schedule plan: resolved docs template."
     value: ${{ steps.run.outputs.docs_template }}
+  run_slop:
+    description: "schedule plan: whether the slop action is due."
+    value: ${{ steps.run.outputs.run_slop }}
+  slop_template:
+    description: "schedule plan: resolved slop template."
+    value: ${{ steps.run.outputs.slop_template }}
   harden_anchor:
     description: "schedule plan: resolved harden every-other-day anchor."
     value: ${{ steps.run.outputs.harden_anchor }}
@@ -422,8 +428,12 @@ runs:
             # `schedule plan|lint`: no model spend; sub-command and flags
             # arrive through extra-args. Set install-opencode: false.
             ;;
+          slop)
+            # `slop scan`: deterministic, no model spend; sub-command and
+            # flags arrive through extra-args. Set install-opencode: false.
+            ;;
           *)
-            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|upstream|failures|autofix|schedule)" >&2
+            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|upstream|failures|autofix|schedule|slop)" >&2
             exit 2
             ;;
         esac

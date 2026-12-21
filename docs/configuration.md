@@ -226,6 +226,7 @@ Built-in defaults:
 | `implement` | `always` (every group invocation) | `implement` |
 | `harden` | `every-other-day`, anchor `2026-12-11` | `harden` |
 | `docs` | `weekly`, `Monday` | `docs` |
+| `slop` | `weekly`, `Wednesday` | `deslop` |
 
 Extension fields:
 

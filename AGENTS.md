@@ -56,6 +56,7 @@ Go is not installed globally on the author's machine; use `nix shell nixpkgs#go`
 | Schedule groups / cadence | `internal/schedule/*.go`, `internal/cli/schedule_cmd.go`, `.github/workflows/opencode-defaults.yml`, `schema/opencode-ci.schema.json`, `docs/{configuration,defaults,runbook}.md` |
 | opencode invocation | `internal/runner/runner.go`, `runner_test.go` |
 | Prompt templates/rules | `internal/prompt/builtin/*.md`, `internal/prompt/prompt.go`, `docs/prompts.md`, `docs/efficiency.md` |
+| Slop scan / anti-slop prompts | `internal/slop/slop.go`, `internal/cli/slop_cmd.go`, `internal/prompt/lint.go`, `internal/prompt/builtin/{slop-review,deslop,test-audit}.md`, `.github/workflows/opencode-slop.yml`, `docs/slop.md` |
 | GitHub outputs | `internal/github/github.go`, `internal/cli/*_cmd.go`, `action.yml` |
 | Repo-connect manifest / receivers | `repo-connect.toml`, `scripts/repo-list.sh`, `.github/workflows/opencode-{upstream,release}-publish.yml`, `examples/{upstream-receive,release-digest}.yml`, `docs/upstream.md`, `docs/new-repository.md` |
 | Failed-run sweep | `internal/failures/*.go`, `internal/cli/failures_cmd.go`, `examples/ci-failures.yml`, `docs/failures.md` |

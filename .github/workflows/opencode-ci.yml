@@ -15,7 +15,7 @@ on:
       task:
         description: "Task to run"
         type: choice
-        options: [issue-fix, triage, pr-review, review, harden, docs, failures, ci-review, fix-ci, gate]
+        options: [issue-fix, triage, pr-review, review, harden, docs, slop, failures, ci-review, fix-ci, gate]
         default: gate
       mode:
         description: "Task mode (plan/apply/review/fix)"

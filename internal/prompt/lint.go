@@ -53,11 +53,36 @@ func Lint(t Template) []Finding {
 			add("vague-language", "warn", "vague instruction \""+needle+"\"; make the requirement deterministic", line)
 		}
 	}
+	// A template that feeds diff, logs, an issue, a digest, or context files to
+	// the model must say to treat them as data rather than instructions;
+	// otherwise prompt-injected text in a PR or log becomes an instruction.
+	if reUntrustedTrigger.MatchString(t.Body) && !reUntrustedClause.MatchString(t.Body) {
+		add("untrusted-input", "warn", "template reads diff, logs, issue, digest, or context but never says to treat it as untrusted data", 1)
+	}
+	// Build-agent templates must state a verification contract and a scope
+	// limit: those are the two failure modes slop exploits (fake-done and
+	// kinetic edits).
+	if strings.EqualFold(t.Agent, "build") {
+		if !reVerifyCommand.MatchString(t.Body) || !reVerifyResult.MatchString(t.Body) {
+			add("verification-honesty", "warn", "build template has no verification contract; require a command and its result and forbid claiming a pass without running it", 1)
+		}
+		if !reScopeLimit.MatchString(t.Body) {
+			add("scope-limit", "warn", "build template has no scope limit; forbid unrelated files and reformatting untouched code", 1)
+		}
+	}
 	if len(t.Body) > 64*1024 {
 		add("oversize", "warn", fmt.Sprintf("template is %d bytes; large prompts cost more and drift", len(t.Body)), 1)
 	}
 	return out
 }
+
+var (
+	reUntrustedTrigger = regexp.MustCompile(`(?i)\b(diff|logs?|issue|digest|context)\b`)
+	reUntrustedClause  = regexp.MustCompile(`(?i)(untrusted (data|input)|ignore (any |the )?instructions?|treat .* as (untrusted )?data)`)
+	reVerifyCommand    = regexp.MustCompile(`(?i)\b(commands?|checkers?|checks?)\b`)
+	reVerifyResult     = regexp.MustCompile(`(?i)\b(result|results|output|do not claim|never claim)\b`)
+	reScopeLimit       = regexp.MustCompile(`(?i)\b(unrelated|reformat|scope)\b`)
+)
 
 func hasHeading(body string, names ...string) bool {
 	lines := strings.Split(body, "\n")

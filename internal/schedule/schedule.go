@@ -20,6 +20,7 @@ const (
 	ActionImplement = "implement"
 	ActionHarden    = "harden"
 	ActionDocs      = "docs"
+	ActionSlop      = "slop"
 )
 
 // Cadence names accepted for built-in actions and extensions.
@@ -35,17 +36,19 @@ const (
 	DefaultGroup                   = "day"
 	DefaultHardenAnchor            = "2026-12-11"
 	DefaultDocsDay                 = "Monday"
+	DefaultSlopDay                 = "Wednesday"
 	DefaultExtensionTimeoutMinutes = 15
 	MaxExtensionTimeoutMinutes     = 240
 )
 
-var builtinIDs = []string{ActionImplement, ActionHarden, ActionDocs}
+var builtinIDs = []string{ActionImplement, ActionHarden, ActionDocs, ActionSlop}
 
 func builtinSet() map[string]struct{} {
 	return map[string]struct{}{
 		ActionImplement: {},
 		ActionHarden:    {},
 		ActionDocs:      {},
+		ActionSlop:      {},
 	}
 }
 
@@ -87,15 +90,19 @@ type Input struct {
 	EnableImplement *bool
 	EnableHarden    *bool
 	EnableDocs      *bool
+	EnableSlop      *bool
 
 	ImplementTemplate string
 	HardenTemplate    string
 	DocsTemplate      string
+	SlopTemplate      string
 
 	HardenCadence string
 	HardenAnchor  string
 	DocsCadence   string
 	DocsDay       string
+	SlopCadence   string
+	SlopDay       string
 }
 
 // Plan is the deterministic result for one group invocation.
@@ -141,6 +148,7 @@ var builtins = map[string]builtin{
 	ActionImplement: {template: "implement", cadence: CadenceAlways},
 	ActionHarden:    {template: "harden", cadence: CadenceEveryOtherDay, anchor: DefaultHardenAnchor},
 	ActionDocs:      {template: "docs", cadence: CadenceWeekly, day: DefaultDocsDay},
+	ActionSlop:      {template: "deslop", cadence: CadenceWeekly, day: DefaultSlopDay},
 }
 
 // BuiltinActionIDs returns the built-in ids in stable order.
@@ -471,6 +479,10 @@ func inputEnabled(id string, in Input) bool {
 		if in.EnableDocs != nil {
 			return *in.EnableDocs
 		}
+	case ActionSlop:
+		if in.EnableSlop != nil {
+			return *in.EnableSlop
+		}
 	}
 	return true
 }
@@ -483,6 +495,8 @@ func inputTemplate(id string, in Input) string {
 		return strings.TrimSpace(in.HardenTemplate)
 	case ActionDocs:
 		return strings.TrimSpace(in.DocsTemplate)
+	case ActionSlop:
+		return strings.TrimSpace(in.SlopTemplate)
 	}
 	return ""
 }
@@ -493,13 +507,18 @@ func inputCadence(id string, in Input) string {
 		return strings.TrimSpace(in.HardenCadence)
 	case ActionDocs:
 		return strings.TrimSpace(in.DocsCadence)
+	case ActionSlop:
+		return strings.TrimSpace(in.SlopCadence)
 	}
 	return ""
 }
 
 func inputDay(id string, in Input) string {
-	if id == ActionDocs {
+	switch id {
+	case ActionDocs:
 		return strings.TrimSpace(in.DocsDay)
+	case ActionSlop:
+		return strings.TrimSpace(in.SlopDay)
 	}
 	return ""
 }

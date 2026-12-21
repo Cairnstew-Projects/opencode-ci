@@ -18,8 +18,10 @@ as caused by this change.
 ## Discover
 
 Find each checker and its exact command from the repository, not from memory:
-CI workflows, `Makefile`, `justfile`, `package.json` scripts, `flake.nix`, or a
-contributor guide. If a command is unknown, skip it and say so.
+CI workflows, a task runner (`Makefile`/`justfile`/`Taskfile`), the build
+manifest (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`,
+`build.gradle`, `mix.exs`, `flake.nix`), or a contributor guide. If a command
+is unknown, skip it and say so.
 
 Run them in this order: format check, lint, build, type check, unit tests.
 

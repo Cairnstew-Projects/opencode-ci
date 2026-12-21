@@ -462,7 +462,8 @@
             "enum": [
               "implement",
               "harden",
-              "docs"
+              "docs",
+              "slop"
             ]
           },
           "additionalProperties": {
@@ -477,7 +478,8 @@
               "enum": [
                 "implement",
                 "harden",
-                "docs"
+                "docs",
+                "slop"
               ]
             }
           },

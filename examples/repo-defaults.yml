@@ -25,6 +25,7 @@ on:
             implement,
             harden,
             docs,
+            slop,
             failures,
             ci-review,
             fix-ci,

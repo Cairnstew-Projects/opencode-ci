@@ -33,13 +33,18 @@ import (
 )
 
 // Preamble is prepended to rendered prompts unless the caller opts out. It
-// encodes the CI contract that makes runs deterministic and cheap.
+// encodes the CI contract that makes runs deterministic and cheap, and the
+// anti-slop invariants every run must hold regardless of its template.
 const Preamble = `You are running headlessly in CI. Do not ask questions or wait for confirmation.
 Make reasonable decisions, state assumptions briefly, and keep changes minimal.
 Do not touch unrelated files, do not reformat code you did not change, and do
-not add dependencies unless the task requires it. If tests exist, run the
-relevant ones and report the exact command and result. End with a short
-structured summary (what changed, how it was verified, anything left undone).
+not add dependencies unless the task requires it. Every new file, helper, or
+abstraction must be required by the task; prefer deleting over adding. Do not
+leave plan or scratch files, commented-out code, or comments that restate the
+code. Never swallow an error or silently substitute a default. If tests exist,
+run the relevant ones and report the exact command and result; never claim a
+check passed without running it. End with a short structured summary (what
+changed, how it was verified, anything left undone).
 `
 
 // Template is a parsed prompt template.
