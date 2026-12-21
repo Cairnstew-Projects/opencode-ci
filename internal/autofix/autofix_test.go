@@ -51,15 +51,20 @@ func TestCheckAttemptCapSetssNeedsHuman(t *testing.T) {
 
 func TestCheckDailyCapTripsBreaker(t *testing.T) {
 	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	pol := DefaultPolicy()
 	st := NewState()
-	for i := 0; i < 3; i++ {
-		RecordAttempt(&st, "fp"+string(rune('a'+i)), i+1, now.Add(-time.Duration(i+1)*time.Hour))
+	for i := 0; i < pol.MaxPerDay-1; i++ {
+		RecordAttempt(&st, "fp"+string(rune('a'+i%26)), i+1, now.Add(-time.Duration(i+1)*time.Minute))
 	}
-	d := Check(st, DefaultPolicy(), "new-fp", now, false, false)
+	if d := Check(st, pol, "new-fp", now, false, false); !d.Allowed || d.BreakerTripped {
+		t.Fatalf("below daily cap should allow: %+v", d)
+	}
+	RecordAttempt(&st, "last-fp", 99, now.Add(-time.Minute))
+	d := Check(st, pol, "new-fp", now, false, false)
 	if d.Allowed || !d.BreakerTripped {
 		t.Fatalf("daily cap should trip breaker: %+v", d)
 	}
-	if d := Check(st, DefaultPolicy(), "new-fp", now, false, true); !d.Allowed {
+	if d := Check(st, pol, "new-fp", now, false, true); !d.Allowed {
 		t.Fatalf("force should bypass breaker: %+v", d)
 	}
 }

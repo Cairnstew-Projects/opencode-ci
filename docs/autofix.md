@@ -43,9 +43,12 @@ the model's workspace, and the protected-path restore keeps `.github/`,
   adding the `opencode-fix` label explicitly overrides the per-fingerprint
   attempt cap, while the run still counts toward the rolling daily cap and
   red-merge breaker.
-- **Rolling daily cap.** At most 3 auto-fix attempts in 24h
-  (`--max-per-day`, `--window-hours`), regardless of fingerprint. Hitting the
-  cap also trips the breaker and opens the single breaker issue.
+- **Rolling daily cap.** At most 20 auto-fix attempts per repository in a
+  rolling 24h (`--max-per-day`, `--window-hours`), regardless of fingerprint
+  and including scheduled generators. State lives on the repository's
+  `opencode/autofix-state` branch, so the cap is per repository, not shared
+  across the network. Hitting the cap also trips the breaker and opens the
+  single breaker issue.
 - **Red-merge circuit breaker.** Three consecutive bot merges whose post-merge
   push CI is red trip the breaker. This includes PR-review merges. A single
   open breaker issue labelled `opencode-autofix-breaker,needs-human` is opened

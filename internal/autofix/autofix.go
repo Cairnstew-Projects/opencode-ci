@@ -34,7 +34,8 @@ type Policy struct {
 	// auto path skips the run and applies needs-human.
 	MaxAttempts int `json:"maxAttempts,omitempty"`
 	// MaxPerDay caps auto-fix attempts in a rolling 24h window (regardless of
-	// cause). 3 is deliberately conservative.
+	// cause) per repository. The state branch is per repository, so this is
+	// not a network-wide cap.
 	MaxPerDay int `json:"maxPerDay,omitempty"`
 	// MaxRedMerges trips the breaker when the newest MaxRedMerges merge
 	// outcomes are all red CI.
@@ -53,7 +54,7 @@ type Policy struct {
 func DefaultPolicy() Policy {
 	return Policy{
 		MaxAttempts:         2,
-		MaxPerDay:           3,
+		MaxPerDay:           20,
 		MaxRedMerges:        3,
 		WindowHours:         24,
 		EventRetentionHours: 30 * 24,
