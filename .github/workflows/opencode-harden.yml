@@ -231,7 +231,7 @@ jobs:
       - name: Restore protected files (before verify)
         # `verify` is a separate action invocation and would read a rewritten
         # budget config; restore it before that step can start.
-        if: env.HARDEN_MODE == 'apply' && steps.harden.outputs.exit_code == '0'
+        if: env.HARDEN_MODE == 'apply' && steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && steps.harden.outputs.exit_code == '0'
         run: |
           set -euo pipefail
           protected=(.github .opencode-ci.json prompts opencode.json)
@@ -253,7 +253,7 @@ jobs:
 
       - name: Verify the change
         id: verify
-        if: steps.harden.outputs.exit_code == '0'
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && steps.harden.outputs.exit_code == '0'
         uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: run
@@ -270,7 +270,7 @@ jobs:
           upload-artifacts: false
 
       - name: Restore protected files (after verify)
-        if: env.HARDEN_MODE == 'apply' && steps.harden.outputs.exit_code == '0'
+        if: env.HARDEN_MODE == 'apply' && steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && steps.harden.outputs.exit_code == '0'
         run: |
           set -euo pipefail
           protected=(.github .opencode-ci.json prompts opencode.json)
@@ -292,7 +292,7 @@ jobs:
 
       - name: Detect changes
         id: changes
-        if: env.HARDEN_MODE == 'apply' && steps.harden.outputs.exit_code == '0'
+        if: env.HARDEN_MODE == 'apply' && steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && steps.harden.outputs.exit_code == '0'
         run: |
           set -euo pipefail
           if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then

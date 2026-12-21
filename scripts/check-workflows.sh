@@ -197,6 +197,17 @@ if defaults_path.exists():
 for path in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     text = path.read_text()
     rel = str(path)
+    # Regression guard: a skipped step's output is null, and GitHub's loose
+    # equality makes `null == '0'` true. Post-run steps must also require the
+    # gate and autofix guard to have allowed the run.
+    for i, line in enumerate(text.splitlines()):
+        if "outputs.exit_code == '0'" not in line:
+            continue
+        if ("steps.gate.outputs.should_run == 'true'" not in line
+                or "steps.autofix.outputs.allowed != 'false'" not in line):
+            problems.append(
+                f"{rel}:{i+1}: exit_code check is not gated on gate and autofix allowed"
+            )
     if re.search(r"(?m)^\s+schedule:\s*$", text):
         if rel not in ALLOWED_SCHEDULED_WORKFLOWS:
             problems.append(f"{rel}: on.schedule is not on the explicit-schedule allowlist")

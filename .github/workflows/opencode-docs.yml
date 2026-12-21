@@ -129,7 +129,7 @@ jobs:
 
       - name: Restore protected files and detect changes
         id: changes
-        if: steps.docs.outputs.exit_code == '0'
+        if: steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && steps.docs.outputs.exit_code == '0'
         run: |
           set -euo pipefail
           protected=(.github .opencode-ci.json prompts opencode.json)
