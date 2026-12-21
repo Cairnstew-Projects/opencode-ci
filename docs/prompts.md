@@ -51,7 +51,12 @@ Return a Markdown list with severity, file and line, the problem, and a fix.
 - **`## Output`.** The exact shape the next step or a human will read.
 
 `prompt lint` fails on a missing task or description and warns on a missing
-output contract or constraints.
+output contract or constraints. It also enforces the anti-slop default rules:
+a template that reads a diff/log/issue/digest/context must say to treat it as
+untrusted data (`untrusted-input`); a `build` template must state a
+verification contract (`verification-honesty`) and a scope limit
+(`scope-limit`). See [`slop.md`](slop.md) and
+[`efficiency.md`](efficiency.md#lint-rules).
 
 ## Variables
 
@@ -169,6 +174,8 @@ it writes `upstream.json`, and `opencode-ci upstream file` validates and files i
 in an owner-controlled repository. See [`upstream.md`](upstream.md).
 
 `harden` → `verify` is the built-in example; see [`harden.md`](harden.md).
+`slop scan` → `slop-review` (plan) or `deslop` → `verify` (apply) is the
+anti-slop chain; see [`slop.md`](slop.md).
 
 `failures list --out digest.md` plus `ci-review` is a third pair: the sweep
 writes a deterministic digest and the prompt classifies each failure, fixing

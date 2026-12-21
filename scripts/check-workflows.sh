@@ -129,6 +129,7 @@ for path in files:
         ".github/workflows/opencode-feature.yml",
         ".github/workflows/opencode-harden.yml",
         ".github/workflows/opencode-docs.yml",
+        ".github/workflows/opencode-slop.yml",
     ):
         gen_wf = pathlib.Path(gen)
         if not gen_wf.exists():
@@ -142,7 +143,14 @@ for path in files:
         # accept `context` and forward it to the action.
         if not re.search(r"(?m)^ {6}context:\n {8}type:\s*string\b", text):
             problems.append(f"{gen_wf}: missing context workflow_call input")
-        if "context: ${{ inputs.context }}" not in text:
+        if gen.endswith("opencode-slop.yml"):
+            # The slop workflow appends its deterministic scan digest to the
+            # caller's context list; both must travel to the prompt.
+            if "inputs.context" not in text or ".opencode-ci/slop.md" not in text:
+                problems.append(
+                    f"{gen_wf}: does not forward inputs.context and the scan digest to the action"
+                )
+        elif "context: ${{ inputs.context }}" not in text:
             problems.append(f"{gen_wf}: does not forward inputs.context to the action")
 
 ALLOWED_SCHEDULED_WORKFLOWS = {
@@ -167,6 +175,7 @@ if defaults_path.exists():
         "opencode-feature.yml",
         "opencode-harden.yml",
         "opencode-docs.yml",
+        "opencode-slop.yml",
     ):
         marker = f"/.github/workflows/{gen}@"
         idx = defaults_text.find(marker)

@@ -11,7 +11,7 @@ on:
   push: { branches: [main] }
   workflow_dispatch:
     inputs:
-      task: { type: choice, options: [issue-fix, triage, pr-review, review, implement, harden, docs, failures, ci-review, fix-ci, gate], default: gate }
+      task: { type: choice, options: [issue-fix, triage, pr-review, review, implement, harden, docs, slop, failures, ci-review, fix-ci, gate], default: gate }
       mode: { type: choice, options: [plan, apply, review, fix], default: plan }
 
 permissions:
@@ -98,7 +98,8 @@ wants it and must be listed in the runbook allowlist. Cadence overrides and
 extensions (`schedules.<group>`) live in `.opencode-ci.json`; see
 [`configuration.md`](configuration.md#schedules) for the full reference. The
 default `day` group runs `implement` (every invocation), `harden` (anchored
-every other day) and `docs` (weekly on Monday unless overridden).
+every other day), `docs` (weekly on Monday unless overridden), and `slop`
+(weekly on Wednesday unless overridden; see [`slop.md`](slop.md)).
 
 ## What runs when
 
@@ -109,8 +110,8 @@ every other day) and `docs` (weekly on Monday unless overridden).
 | `release` published | the publisher workflow (`opencode-release-publish.yml`) dispatches `repo.released` via repo-connect; subscriber digest receivers append locally |
 | `pull_request` | `pr-review-fix` (same-repo, non-draft PRs by trusted authors or third-party bots; autofix-guarded with per-PR attempts/daily cap/breaker, `needs-human` skip; merges only when PR checks are green, then verifies post-merge CI) |
 | `push` to main | `gate` when `enable-gate-on-push: true` (budget check, no model spend) |
-| explicit `schedule-group: <group>` (or legacy `task: daily`) | `schedule plan` resolves `implement` (if enabled), `harden`→`verify` (anchored every-other-day cadence), `docs` (weekly on the configured `day`), and any due extensions from `.opencode-ci.json`. The scheduled caller passes `mode: apply`; no mode is inferred from the event name |
-| explicit `workflow_dispatch` task | `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `failures`, `ci-review`, `fix-ci`, `gate` |
+| explicit `schedule-group: <group>` (or legacy `task: daily`) | `schedule plan` resolves `implement` (if enabled), `harden`→`verify` (anchored every-other-day cadence), `docs` (weekly on the configured `day`), `slop` (deterministic scan → `slop-review` or `deslop`→`verify`, weekly on the configured `day`), and any due extensions from `.opencode-ci.json`. The scheduled caller passes `mode: apply`; no mode is inferred from the event name |
+| explicit `workflow_dispatch` task | `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `slop`, `failures`, `ci-review`, `fix-ci`, `gate` |
 | `repository_dispatch` | subscriber receiver workflows (`upstream-receive.yml`, `release-digest.yml`) call `upstream receive` / `upstream digest receive` locally |
 
 `triage`, `review`, and `fix-ci` are explicit manual tasks:
@@ -129,7 +130,7 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
 
 - **Enable/disable a feature**: the `enable-*` inputs (`enable-issue`,
   `enable-pr-review`, `enable-implement`, `enable-harden`, `enable-docs`,
-  `enable-failures`, `enable-gate-on-push`). For scheduled groups,
+  `enable-slop`, `enable-failures`, `enable-gate-on-push`). For scheduled groups,
   `schedules.<group>.actions.<name>.enabled` can also disable a built-in (and a
   workflow `enable-*: false` always wins). `enable-notify`,
   `enable-broadcast`, `enable-backfill`, `enable-watch`, `enable-sweep`,
@@ -139,8 +140,10 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
 - **Override a template**: pass a name to `*-template` (for example
   `implement-template: feature` uses the repo's `prompts/feature.md`), or add
   `prompts/<name>.md` locally — local templates shadow builtins automatically.
-  Scheduled groups can also set `template` under
-  `schedules.<group>.actions.<name>`; an explicit workflow input wins.
+  `slop-template` overrides the fixer (`deslop`) and `slop-review-template`
+  overrides the read-only review (`slop-review`). Scheduled groups can also set
+  `template` under `schedules.<group>.actions.<name>`; an explicit workflow
+  input wins.
 - **Override a whole action**: set its `enable-*` flag to `false` (or disable it
   in `schedules.<group>.actions`) and add a local workflow. Only that action is
   replaced.
@@ -151,7 +154,8 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
   run. Use a sibling job in the explicit scheduled workflow if you need an
   arbitrary reusable workflow rather than a shell command.
 - **Repo setup and checks**: `setup-python`, `setup-uv`, `setup`, `checks` are
-  run around every model job. `context` feeds `implement`/`harden`/`docs`.
+  run around every model job. `context` feeds `implement`/`harden`/`docs`/`slop`
+  (the slop workflow appends its deterministic scan digest to `context`).
 - **PR paths**: `add-paths` lists the paths a generated PR may include;
   protected paths (`.github/`, `.opencode-ci.json`, `prompts/`,
   `opencode.json`) are always restored before a commit.

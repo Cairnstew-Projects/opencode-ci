@@ -45,6 +45,9 @@ on:
       enable-docs:
         type: boolean
         default: true
+      enable-slop:
+        type: boolean
+        default: true
       enable-failures:
         type: boolean
         default: true
@@ -84,6 +87,12 @@ on:
       docs-template:
         type: string
         default: ""
+      slop-template:
+        type: string
+        default: ""
+      slop-review-template:
+        type: string
+        default: slop-review
       issue-template:
         type: string
         default: issue-fix
@@ -150,6 +159,12 @@ on:
       docs-day:
         type: string
         default: ""
+      slop-cadence:
+        type: string
+        default: ""
+      slop-day:
+        type: string
+        default: ""
       # Explicit task and arguments (workflow_dispatch or explicit scheduled caller).
       schedule-group:
         description: "Named schedule group resolved by `schedule plan` (for example day)."
@@ -198,6 +213,7 @@ jobs:
       run_implement: ${{ steps.p.outputs.run_implement }}
       run_harden: ${{ steps.p.outputs.run_harden }}
       run_docs: ${{ steps.p.outputs.run_docs }}
+      run_slop: ${{ steps.p.outputs.run_slop }}
       run_failures: ${{ steps.p.outputs.run_failures }}
       run_manual: ${{ steps.p.outputs.run_manual }}
       run_gate: ${{ steps.p.outputs.run_gate }}
@@ -208,6 +224,7 @@ jobs:
       implement_template: ${{ steps.p.outputs.implement_template }}
       harden_template: ${{ steps.p.outputs.harden_template }}
       docs_template: ${{ steps.p.outputs.docs_template }}
+      slop_template: ${{ steps.p.outputs.slop_template }}
       harden_anchor: ${{ steps.p.outputs.harden_anchor }}
     steps:
       - name: Check out schedule config
@@ -232,12 +249,16 @@ jobs:
             --enable-implement=${{ inputs.enable-implement }}
             --enable-harden=${{ inputs.enable-harden }}
             --enable-docs=${{ inputs.enable-docs }}
+            --enable-slop=${{ inputs.enable-slop }}
             --implement-template=${{ inputs.implement-template }}
             --harden-template=${{ inputs.harden-template }}
             --docs-template=${{ inputs.docs-template }}
+            --slop-template=${{ inputs.slop-template }}
             --harden-anchor=${{ inputs.harden-anchor }}
             --docs-cadence=${{ inputs.docs-cadence }}
             --docs-day=${{ inputs.docs-day }}
+            --slop-cadence=${{ inputs.slop-cadence }}
+            --slop-day=${{ inputs.slop-day }}
 
       - id: p
         env:
@@ -250,6 +271,7 @@ jobs:
           ENABLE_IMPLEMENT: ${{ inputs.enable-implement }}
           ENABLE_HARDEN: ${{ inputs.enable-harden }}
           ENABLE_DOCS: ${{ inputs.enable-docs }}
+          ENABLE_SLOP: ${{ inputs.enable-slop }}
           ENABLE_FAILURES: ${{ inputs.enable-failures }}
           ENABLE_GATE: ${{ inputs.enable-gate-on-push }}
           DOCS_CADENCE: ${{ inputs.docs-cadence }}
@@ -257,16 +279,19 @@ jobs:
           IMPLEMENT_TEMPLATE: ${{ inputs.implement-template }}
           HARDEN_TEMPLATE: ${{ inputs.harden-template }}
           DOCS_TEMPLATE: ${{ inputs.docs-template }}
+          SLOP_TEMPLATE: ${{ inputs.slop-template }}
           HARDEN_ANCHOR: ${{ inputs.harden-anchor }}
           SCHEDULE_ACTIVE: ${{ inputs.schedule-group != '' || inputs.task == 'daily' }}
           SCHEDULE_RUN_IMPLEMENT: ${{ steps.schedule.outputs.run_implement }}
           SCHEDULE_RUN_HARDEN: ${{ steps.schedule.outputs.run_harden }}
           SCHEDULE_RUN_DOCS: ${{ steps.schedule.outputs.run_docs }}
+          SCHEDULE_RUN_SLOP: ${{ steps.schedule.outputs.run_slop }}
           SCHEDULE_RUN_EXTENSIONS: ${{ steps.schedule.outputs.run_extensions }}
           SCHEDULE_EXTENSIONS_MATRIX: ${{ steps.schedule.outputs.extensions_matrix }}
           SCHEDULE_IMPLEMENT_TEMPLATE: ${{ steps.schedule.outputs.implement_template }}
           SCHEDULE_HARDEN_TEMPLATE: ${{ steps.schedule.outputs.harden_template }}
           SCHEDULE_DOCS_TEMPLATE: ${{ steps.schedule.outputs.docs_template }}
+          SCHEDULE_SLOP_TEMPLATE: ${{ steps.schedule.outputs.slop_template }}
           SCHEDULE_HARDEN_ANCHOR: ${{ steps.schedule.outputs.harden_anchor }}
         run: |
           set -euo pipefail
@@ -277,6 +302,7 @@ jobs:
           run_implement=false
           run_harden=false
           run_docs=false
+          run_slop=false
           run_failures=false
           run_manual=false
           run_gate=false
@@ -286,6 +312,7 @@ jobs:
           implement_template="${IMPLEMENT_TEMPLATE:-implement}"
           harden_template="${HARDEN_TEMPLATE:-harden}"
           docs_template="${DOCS_TEMPLATE:-docs}"
+          slop_template="${SLOP_TEMPLATE:-deslop}"
           harden_anchor="${HARDEN_ANCHOR:-2026-12-11}"
           extensions_matrix='[{"id":"noop","run":"true","timeoutMinutes":1}]'
 
@@ -293,10 +320,12 @@ jobs:
             run_implement="${SCHEDULE_RUN_IMPLEMENT:-false}"
             run_harden="${SCHEDULE_RUN_HARDEN:-false}"
             run_docs="${SCHEDULE_RUN_DOCS:-false}"
+            run_slop="${SCHEDULE_RUN_SLOP:-false}"
             run_extensions="${SCHEDULE_RUN_EXTENSIONS:-false}"
             implement_template="${SCHEDULE_IMPLEMENT_TEMPLATE:-$implement_template}"
             harden_template="${SCHEDULE_HARDEN_TEMPLATE:-$harden_template}"
             docs_template="${SCHEDULE_DOCS_TEMPLATE:-$docs_template}"
+            slop_template="${SCHEDULE_SLOP_TEMPLATE:-$slop_template}"
             harden_anchor="${SCHEDULE_HARDEN_ANCHOR:-$harden_anchor}"
             if [ -n "${SCHEDULE_EXTENSIONS_MATRIX:-}" ]; then
               extensions_matrix="$SCHEDULE_EXTENSIONS_MATRIX"
@@ -327,6 +356,8 @@ jobs:
             if [ "$docs_due" = "true" ]; then run_docs=true; fi
             if [ "$TASK" = "docs" ] && [ "$ENABLE_DOCS" = "true" ]; then run_docs=true; fi
 
+            if [ "$TASK" = "slop" ] && [ "$ENABLE_SLOP" = "true" ]; then run_slop=true; fi
+
             if { [ "$TASK" = "failures" ] || [ "$TASK" = "ci-review" ]; } && [ "$ENABLE_FAILURES" = "true" ]; then run_failures=true; fi
 
             case "$TASK" in
@@ -341,7 +372,7 @@ jobs:
           if [ "${PAUSED:-}" = "true" ] || [ "${PAUSED:-}" = "1" ]; then
             printf '::notice title=opencode paused::Repository or organization variable OPENCODE_CI_PAUSED is set; no jobs will run.\n'
             run_issue=false; run_pr=false; run_implement=false; run_harden=false
-            run_docs=false; run_failures=false; run_manual=false; run_gate=false
+            run_docs=false; run_slop=false; run_failures=false; run_manual=false; run_gate=false
             run_extensions=false
             extensions_matrix='[{"id":"noop","run":"true","timeoutMinutes":1}]'
           fi
@@ -351,6 +382,7 @@ jobs:
           emit run_implement "$run_implement"
           emit run_harden "$run_harden"
           emit run_docs "$run_docs"
+          emit run_slop "$run_slop"
           emit run_failures "$run_failures"
           emit run_manual "$run_manual"
           emit run_extensions "$run_extensions"
@@ -358,6 +390,7 @@ jobs:
           emit implement_template "$implement_template"
           emit harden_template "$harden_template"
           emit docs_template "$docs_template"
+          emit slop_template "$slop_template"
           emit harden_anchor "$harden_anchor"
           emit manual_task "$manual_task"
           emit run_gate "$run_gate"
@@ -480,6 +513,32 @@ jobs:
       setup: ${{ inputs.setup }}
       checks: ${{ inputs.checks }}
       context: ${{ inputs.context }}
+
+  slop:
+    needs: plan
+    if: needs.plan.outputs.run_slop == 'true'
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+      id-token: write
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-slop.yml@main
+    secrets: inherit
+    with:
+      template: ${{ needs.plan.outputs.slop_template }}
+      review-template: ${{ inputs.slop-review-template }}
+      verify-template: ${{ inputs.verify-template }}
+      prompt-dir: ${{ inputs.prompt-dir }}
+      add-paths: ${{ inputs.add-paths }}
+      oidc-client-id: ${{ inputs.oidc-client-id }}
+      setup-python: ${{ inputs.setup-python }}
+      setup-uv: ${{ inputs.setup-uv }}
+      setup: ${{ inputs.setup }}
+      checks: ${{ inputs.checks }}
+      context: ${{ inputs.context }}
+      mode: ${{ inputs.mode == 'apply' && 'apply' || 'plan' }}
+      scope: ${{ inputs.scope }}
 
   extensions:
     name: extension ${{ matrix.id }}
