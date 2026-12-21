@@ -43,7 +43,7 @@ the model's workspace, and the protected-path restore keeps `.github/`,
   adding the `opencode-fix` label explicitly overrides the per-fingerprint
   attempt cap, while the run still counts toward the rolling daily cap and
   red-merge breaker.
-- **Rolling daily cap.** At most 20 auto-fix attempts per repository in a
+- **Rolling daily cap.** At most 50 auto-fix attempts per repository in a
   rolling 24h (`--max-per-day`, `--window-hours`), regardless of fingerprint
   and including scheduled generators. State lives on the repository's
   `opencode/autofix-state` branch, so the cap is per repository, not shared
