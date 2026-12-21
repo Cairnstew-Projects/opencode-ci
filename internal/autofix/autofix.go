@@ -54,7 +54,7 @@ type Policy struct {
 func DefaultPolicy() Policy {
 	return Policy{
 		MaxAttempts:         2,
-		MaxPerDay:           20,
+		MaxPerDay:           50,
 		MaxRedMerges:        3,
 		WindowHours:         24,
 		EventRetentionHours: 30 * 24,
