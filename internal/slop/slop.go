@@ -69,7 +69,8 @@ var (
 	reBroadExcept   = regexp.MustCompile(`^\s*except\s*(?:Exception\b)?\s*(?:as\s+\w+\s*)?:`)
 	reRubyRescue    = regexp.MustCompile(`^\s*rescue\b(?:\s+[\w:]+)?\s*$`)
 	reRubyRescueEnd = regexp.MustCompile(`^\s*(end|nil)\s*$`)
-	reEmptyCatch    = regexp.MustCompile(`^\s*catch\s*(?:\([^)]*\))?\s*\{\s*\}\s*;?\s*$`)
+	reEmptyCatch    = regexp.MustCompile(`\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}`)
+	reCatchHeader   = regexp.MustCompile(`\bcatch\s*(?:\([^)]*\))?\s*\{\s*$`)
 	reGoIfErr       = regexp.MustCompile(`^\s*if\s+\w*[eE]rr\w*\s*!=\s*nil\s*\{\s*$`)
 	reGoIfErrInline = regexp.MustCompile(`^\s*if\s+\w*[eE]rr\w*\s*!=\s*nil\s*\{\s*\}\s*$`)
 	reJustClose     = regexp.MustCompile(`^\s*\}\s*$`)
@@ -207,6 +208,10 @@ func scanFile(path, rel string) ([]Finding, bool, error) {
 		}
 		if reEmptyCatch.MatchString(line) {
 			addLine(FamilyErrorSwallowing, "swallowed-error", "empty catch block")
+		} else if reCatchHeader.MatchString(line) {
+			if j := nextNonEmpty(lines, i); j >= 0 && reJustClose.MatchString(lines[j]) {
+				addLine(FamilyErrorSwallowing, "swallowed-error", "empty catch block")
+			}
 		}
 		if reGoIfErrInline.MatchString(line) {
 			addLine(FamilyErrorSwallowing, "swallowed-error", "empty error branch")

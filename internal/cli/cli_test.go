@@ -573,6 +573,19 @@ func TestSlopScan(t *testing.T) {
 	if len(res.Findings) != 1 || res.Truncated == 0 {
 		t.Fatalf("expected one capped finding with truncation: %+v", res)
 	}
+
+	// `slop scan --config ...` is the other accepted shape.
+	code, out, stderr = runCLI(t, "slop", "scan", "--config", filepath.Join(root, "missing.json"),
+		"--path", root, "--json", "--max", "1")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s", code, stderr)
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("json output: %v\n%s", err, out)
+	}
+	if len(res.Findings) != 1 || res.Truncated == 0 {
+		t.Fatalf("expected one capped finding with truncation: %+v", res)
+	}
 }
 
 func TestScheduleLint(t *testing.T) {

@@ -56,6 +56,7 @@ templates. No model is called, so the scan costs nothing.
 
 func (a *app) cmdSlopScan(args []string) int {
 	fs := newFlagSet("slop scan", a.stderr)
+	_ = fs.String("config", "", "config file path (ignored)")
 	path := fs.String("path", ".", "directory or file to scan")
 	out := fs.String("out", "", "write the digest to this file instead of stdout")
 	jsonOut := fs.Bool("json", false, "print JSON instead of Markdown")

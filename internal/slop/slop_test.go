@@ -126,6 +126,28 @@ func TestScanIgnoresCleanCodeAndSkippedDirs(t *testing.T) {
 	}
 }
 
+func TestScanEmptyCatchForms(t *testing.T) {
+	root := t.TempDir()
+	writeSlopFile(t, root, "src/inline.js", "try { run() } catch (e) {}\n")
+	writeSlopFile(t, root, "src/multiline.js", "try {\n  run()\n} catch (e) {\n}\n")
+
+	res, err := Scan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, f := range res.Findings {
+		if f.Rule == "swallowed-error" {
+			got[f.Path] = true
+		}
+	}
+	for _, path := range []string{"src/inline.js", "src/multiline.js"} {
+		if !got[path] {
+			t.Errorf("missing swallowed-error for %s in %+v", path, res.Findings)
+		}
+	}
+}
+
 func TestScanSingleFile(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "one.go")
