@@ -117,24 +117,46 @@ for repo in "${repos[@]}"; do
     if grep -qE '^[[:space:]]*schedule:' <<<"$caller"; then drift+=("event caller contains on.schedule; move it to an explicit opencode-scheduled.yml"); fi
     task_type="$(printf '%s\n' "$caller" | python3 -c '
 import re, sys
-inside = False
-for line in sys.stdin.read().splitlines():
-    if re.match(r"^\s*task:\s*$", line):
-        inside = True
+lines = sys.stdin.read().splitlines()
+for i, line in enumerate(lines):
+    m = re.match(r"^(\s*)task:\s*(.*?)\s*$", line)
+    if not m:
         continue
-    if not inside:
+    indent = len(m.group(1))
+    rest = m.group(2)
+    if rest.startswith("#"):
+        rest = ""
+    if rest:
+        # Inline flow mapping, e.g. `task: { type: string, default: gate }`.
+        if rest.startswith("{") and rest.endswith("}"):
+            body = rest[1:-1]
+            tm = re.search(r"(?:^|[,{\s])type:\s*([A-Za-z0-9_-]+)", body)
+            if tm:
+                kind = tm.group(1)
+                if re.search(r"(?:^|[,{\s])options:", body):
+                    kind += "+options"
+                print(kind)
+                break
         continue
-    m = re.match(r"^\s*type:\s*(\S+)", line)
-    if m:
-        print(m.group(1))
-        break
-    if re.match(r"^\s*(description|default|options):", line):
-        continue
-    if line.strip():
-        break
+    kind = ""
+    has_options = False
+    for nxt in lines[i + 1:]:
+        stripped = nxt.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if len(nxt) - len(nxt.lstrip()) <= indent:
+            break
+        tm = re.match(r"^type:\s*([A-Za-z0-9_-]+)", stripped)
+        if tm:
+            kind = tm.group(1)
+        if re.match(r"^options:", stripped):
+            has_options = True
+    if kind:
+        print(kind + ("+options" if has_options else ""))
+    break
 ')"
     if [ "$task_type" != "string" ]; then
-      drift+=("task input type is '${task_type:-missing}'; use type: string (validated centrally, no fixed choice list)")
+      drift+=("task input shape is '${task_type:-missing}'; use type: string with no fixed options list (validated centrally)")
     fi
     for retired in daily-cron watch-cron sweep-cron enable-watch enable-sweep; do
       grep -qF "${retired}:" <<<"$caller" || true
