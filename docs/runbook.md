@@ -16,6 +16,10 @@ be detected.
   (daily 18:11 UTC; calls the defaults router with fixed `schedule-group: day`
   and `mode: apply`; `.opencode-ci.json` `schedules.day` disables `implement`,
   sets harden's anchored every-other-day cadence, and runs docs weekly Monday).
+- Explicit automatic failure reviewer: `.github/workflows/opencode-failure-review.yml`
+  (daily 05:41 UTC plus failed `workflow_run`s; files/dedupes `ci-failure`
+  issues, runs `ci-review`, files upstream defects, and dispatches bounded
+  `issue-fix` repairs when `OPENCODE_FAILURE_REPAIR=true`).
 - Alert issue: open issues labelled `ops:alert` in `opencode-ci`. A single
   issue is updated while alerts persist and closed when the next run is clean.
 - Optional webhook: repository secret `OPENCODE_HEALTH_WEBHOOK` receives the
@@ -51,6 +55,7 @@ if `opencode-defaults.yml` reintroduces cron inputs or `github.event.schedule`
 matching:
 
 - `.github/workflows/opencode-scheduled.yml` — explicit productive daily work
+- `.github/workflows/opencode-failure-review.yml` — automatic failure review + bounded repair
 - `.github/workflows/opencode-health.yml` — read-only health/dead-man report
 - `.github/workflows/opencode-janitor.yml` — PR janitor maintenance
 - `.github/workflows/opencode-canary.yml` — spend-free weekly canary
@@ -58,8 +63,8 @@ matching:
 
 Example templates with a documented explicit schedule:
 `examples/repo-scheduled.yml`, `examples/ci-failures.yml`,
-`examples/nightly-docs.yml`. Examples are copied into a repository only when
-that repository deliberately opts into the schedule.
+`examples/failure-review.yml`, `examples/nightly-docs.yml`. Examples are copied
+into a repository only when that repository deliberately opts into the schedule.
 
 Optional health heartbeat configuration: set repository variable
 `HEALTH_EXPECTED_WORKFLOWS` to a comma/space-separated list of
@@ -136,7 +141,7 @@ on a workflow file that has not passed CI.
 
 - Upstream proposal filing is manual: `gh workflow run opencode-upstream-sweep.yml -R Cairnstew-Projects/opencode-ci -f dry_run=false` (run with `dry_run=true` first).
 - Upstream polling for missed events or third-party repos is a manual fallback: copy `examples/upstream-watch.yml` and invoke it with `gh workflow run <watch-workflow>.yml -R <repo>`. Event-driven receivers are the primary path.
-- Failure sweeps are explicit per repository: use `examples/ci-failures.yml` (opt-in schedule or manual dispatch) or dispatch `opencode-ci.yml -f task=failures`. `failures`/`ci-review` are not part of a hidden daily route.
+- Failure review is explicit per repository: copy `examples/failure-review.yml` (failed-`workflow_run` + daily schedule + bounded repair) and set `OPENCODE_FAILURE_REPAIR=true`, or use `examples/ci-failures.yml` / `gh workflow run opencode-ci.yml -f task=failures`. `failures`/`ci-review` are not part of a hidden daily route. Upstream findings recorded by the reviewer/repair are filed via `OPENCODE_UPSTREAM_MODE` (network repos use `file` with the scoped `OPENCODE_UPSTREAM_REPOS` allowlist so opencode-ci-related failures file into opencode-ci).
 
 ## OIDC credential rotation
 

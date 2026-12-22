@@ -47,7 +47,7 @@ once and inherits every action:
   opencode-feature.yml    reusable: implement / feature PR
   opencode-harden.yml     reusable: harden -> verify PR
   opencode-docs.yml       reusable: docs drift PR
-  opencode-failures.yml   reusable: failed-run sweep + ci-review
+  opencode-failures.yml   reusable: failed-run sweep + review + bounded repair
   opencode-manual.yml     reusable: dispatch-only triage/review/fix-ci
   opencode-gate.yml       reusable: budget gate only
   upstream-watch.yml      reusable: manual upstream issue poller fallback
@@ -55,6 +55,7 @@ once and inherits every action:
   opencode-release-publish.yml   repo-connect publisher for repo.released
   opencode-ci.yml         this repository's event/dispatch caller (control settings)
   opencode-scheduled.yml  this repository's explicit scheduled caller (schedule-group: day)
+  opencode-failure-review.yml  this repository's automatic failure reviewer (workflow_run + daily)
   opencode-health.yml     explicit scheduled health/dead-man report
   opencode-janitor.yml    explicit scheduled PR janitor
   opencode-canary.yml     explicit scheduled spend-free canary

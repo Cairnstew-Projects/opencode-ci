@@ -15,6 +15,7 @@ Copy this into the onboarding PR description and tick it off.
 - [ ] Target has a CI workflow on `pull_request` so generated PRs get checks
 - [ ] Subscriber added to `repo-connect.toml` for `upstream.issue.changed` / `repo.released`
 - [ ] Receiver workflows committed from `examples/upstream-receive.yml` and `examples/release-digest.yml`
+- [ ] If automatic failure review is wanted, `.github/workflows/opencode-failure-review.yml` added from `examples/failure-review.yml` (list the repository's workflow names under `workflow_run.workflows`, never this workflow itself; set `OPENCODE_FAILURE_REPAIR=true` for bounded `issue-fix` repairs; set `OPENCODE_UPSTREAM_MODE=file` and `OPENCODE_UPSTREAM_REPOS` to file upstream defects directly)
 - [ ] If a periodic failure sweep is wanted, copied explicitly from `examples/ci-failures.yml` (it is not in the defaults daily route)
 - [ ] No per-action workflow, secret, or variable was copied into the target
 - [ ] Upstream labels exist (`opencode-ci upstream init --repo owner/name`)

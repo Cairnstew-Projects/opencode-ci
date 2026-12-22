@@ -101,9 +101,14 @@ jobs:
         with:
           command: run
           prompt-template: ci-review
-          # Read-only triage by default. Drop this to let the prompt fix
-          # application/test failures; it still refuses to edit the sweep.
-          agent: plan
+          # build lets the review write upstream.json; it does not modify
+          # repository files. Fixes go through `opencode-ci failures repair`.
+          agent: build
+          vars: |
+            upstream_spec=${{ runner.temp }}/upstream.json
+            upstream_mode=${{ vars.OPENCODE_UPSTREAM_MODE || 'propose' }}
+            upstream_allow=${{ vars.OPENCODE_UPSTREAM_ALLOW || github.repository_owner }}
+            repo=${{ github.repository }}
           context: ${{ runner.temp }}/failures.md
           artifacts-dir: .opencode-ci/ci-review
           timeout: 30m

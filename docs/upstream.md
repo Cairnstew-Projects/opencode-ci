@@ -172,9 +172,14 @@ Add to `.opencode-ci.json` (or rely on the defaults):
 }
 ```
 
-`mode: file` still works for a repository holding a scoped App token; the
-recommended shape remains `propose` plus the control repository's manual
-upstream sweep workflow.
+`mode: file` still works for a repository holding a scoped App token (issued
+with explicit `repositories:` and `permission-issues: write`). The network
+repositories set `OPENCODE_UPSTREAM_MODE=file` so the automatic failure reviewer
+and `issue-fix` file upstream defects directly within `OPENCODE_UPSTREAM_REPOS`
+(for example an opencode-ci workflow defect is filed in
+`Cairnstew-Projects/opencode-ci`). `propose` remains the fallback for
+repositories without the App token, with the control repository's manual
+upstream sweep filing those proposals.
 
 Set the repository variable that flips propose to file **after** a trial run:
 

@@ -29,7 +29,7 @@ on:
         default: prompts
       agent:
         type: string
-        default: plan
+        default: build
       repair:
         type: boolean
         default: false
@@ -110,6 +110,17 @@ jobs:
           oidc-client-id: ${{ inputs.oidc-client-id }}
           exit-on: never
 
+      - name: Resolve failure issue
+        id: issue
+        if: ${{ inputs.triage && steps.collect.outputs.found != '0' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LABEL: ${{ inputs.label }}
+        run: |
+          set -euo pipefail
+          number="$(gh issue list -R "$GITHUB_REPOSITORY" --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
       - name: Review the digest
         id: review
         if: ${{ inputs.triage && steps.gate.outputs.should_run == 'true' }}
@@ -119,6 +130,11 @@ jobs:
           prompt-template: ${{ inputs.template }}
           prompt-dir: ${{ inputs.prompt-dir }}
           agent: ${{ inputs.agent }}
+          vars: |
+            upstream_spec=${{ runner.temp }}/upstream.json
+            upstream_mode=${{ vars.OPENCODE_UPSTREAM_MODE || 'propose' }}
+            upstream_allow=${{ vars.OPENCODE_UPSTREAM_ALLOW || github.repository_owner }}
+            repo=${{ github.repository }}
           context: ${{ runner.temp }}/failures.md
           artifacts-dir: .opencode-ci/ci-review
           timeout: 30m
@@ -126,16 +142,52 @@ jobs:
           oidc-client-id: ${{ inputs.oidc-client-id }}
           upload-artifacts: false
 
+      - name: Mint upstream App token
+        id: app
+        if: >-
+          vars.OPENCODE_UPSTREAM_MODE == 'file' &&
+          inputs.triage &&
+          steps.review.outputs.response_file != '' &&
+          steps.issue.outputs.number != ''
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.OPENCODE_UPSTREAM_REPOS }}
+          permission-issues: write
+
+      - name: Publish upstream findings
+        id: upstream
+        if: >-
+          inputs.triage &&
+          steps.review.outputs.response_file != '' &&
+          steps.issue.outputs.number != ''
+        uses: Cairnstew-Projects/opencode-ci/upstream@main
+        continue-on-error: true
+        with:
+          mode: file
+          write-mode: ${{ vars.OPENCODE_UPSTREAM_MODE || 'propose' }}
+          spec: ${{ runner.temp }}/upstream.json
+          issue: ${{ steps.issue.outputs.number }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app.outputs.token }}
+          max: ${{ vars.OPENCODE_UPSTREAM_MAX || '3' }}
+
       - name: Post review comment
         if: ${{ inputs.triage && steps.review.outputs.response_file != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RESPONSE: ${{ steps.review.outputs.response_file }}
           LABEL: ${{ inputs.label }}
+          ISSUE: ${{ steps.issue.outputs.number }}
         run: |
           set -euo pipefail
           if [ ! -s "$RESPONSE" ]; then exit 0; fi
-          issue="$(gh issue list -R "$GITHUB_REPOSITORY" --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')"
+          issue="${ISSUE:-}"
+          if [ -z "$issue" ]; then
+            issue="$(gh issue list -R "$GITHUB_REPOSITORY" --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')"
+          fi
           if [ -z "$issue" ]; then
             echo "::notice::no open failure issue; posting the review to the step summary"
             { echo; echo "### ci-review"; echo; cat "$RESPONSE"; } >> "$GITHUB_STEP_SUMMARY"
