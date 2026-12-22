@@ -107,7 +107,8 @@ and spin. Every guard below exists because of that:
   sweep-filed ci-failure may patch the single non-automation workflow file it
   names. `opencode-*.yml` and `upstream-*.yml` automation workflows, plus
   `.opencode-ci.json`, `prompts/`, and `opencode.json`, stay protected and are
-  restored before a commit. Its attempt markers are
+  restored before a commit. Pushing such a workflow fix requires the App
+  installation to grant `Workflows: Read and write`. Its attempt markers are
   bot-only, so a human comment cannot suppress or forge a repair.
 - **The sweep always ignores its own workflow.** `failures.Collect` excludes the
   workflow named by `GITHUB_WORKFLOW_REF`/`GITHUB_WORKFLOW` in addition to

@@ -33,7 +33,8 @@ one.
 
 Permissions: `Actions: Read` (optional verify/doctor), `Contents: Read and
 write`, `Pull requests: Read and write`, `Issues: Read and write`, `Metadata:
-Read`. Publisher workflows need `Contents: write` on subscribers to call
+Read`, `Workflows: Read and write` (required for issue-fix to push a fix to a
+workflow file). Publisher workflows need `Contents: write` on subscribers to call
 `repository_dispatch`; subscriber receivers write their own labels, comments
 and local dispatches with the local `GITHUB_TOKEN`. `Issues: write` is needed
 only by the control repository's manual `opencode-upstream-sweep.yml`
