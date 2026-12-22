@@ -265,7 +265,10 @@ permissions:
 ```
 
 `workflow_dispatch` defaults to `dry_run: true`; the explicit schedule runs
-with `dry_run: false` and files issues. The optional review step runs the
+with `dry_run: false` and files issues. Pass the repository's own
+`oidc-client-id` (the same value as its `opencode-ci.yml` caller) to the
+reusable workflow; the reusable default only matches the control repository's
+OpenCode OAuth client. The optional review step runs the
 [`ci-review`](../internal/prompt/builtin/ci-review.md) prompt over the digest,
 gated first so a tight budget turns it into a no-op. Set the repository
 variable `OPENCODE_FAILURE_REPAIR=true` to let the reusable workflow dispatch at
