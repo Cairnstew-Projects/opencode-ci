@@ -87,7 +87,13 @@ func (a *app) cmdRun(args []string) int {
 	}
 	a.log.Info("run started", "run_id", runID, "artifacts", runDir)
 
-	promptText, tmpl, err := a.assemblePrompt(cfg, *promptLiteral, *promptFile, *promptTemplate, *promptDir, vars, contexts, *diffPath, *noPreamble)
+	warn := func(path string) {
+		a.log.Warn("context file not found; skipping", "path", path)
+		if !*noGitHub && a.gh.Enabled {
+			a.gh.Annotate("warning", "opencode-ci context", "context file not found; skipping: "+path)
+		}
+	}
+	promptText, tmpl, err := a.assemblePrompt(cfg, *promptLiteral, *promptFile, *promptTemplate, *promptDir, vars, contexts, *diffPath, *noPreamble, warn)
 	if err != nil {
 		fmt.Fprintf(a.stderr, "opencode-ci run: %v\n", err)
 		return 1
@@ -374,6 +380,7 @@ func (a *app) assemblePrompt(
 	contexts stringList,
 	diffPath string,
 	noPreamble bool,
+	warn func(string),
 ) (string, prompt.Template, error) {
 	sources := 0
 	for _, s := range []string{literal, file, templateName} {
@@ -406,7 +413,7 @@ func (a *app) assemblePrompt(
 	if err != nil {
 		return "", tmpl, err
 	}
-	renderOpts, err := promptRenderOptions(parsedVars, contexts, diffPath, cfg.Run.MaxContextBytes, noPreamble)
+	renderOpts, err := promptRenderOptions(parsedVars, contexts, diffPath, cfg.Run.MaxContextBytes, noPreamble, warn)
 	if err != nil {
 		return "", tmpl, err
 	}

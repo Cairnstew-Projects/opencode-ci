@@ -253,6 +253,26 @@ func TestPromptRenderReview(t *testing.T) {
 	}
 }
 
+func TestPromptRenderSkipsMissingContext(t *testing.T) {
+	dir := t.TempDir()
+	readme := writeFile(t, dir, "README.md", "present context\n")
+	missing := filepath.Join(dir, "AGENTS.md")
+	code, out, stderr := runCLI(t, "prompt", "render", "--template", "review", "--no-preamble",
+		"--context", readme, "--context", missing)
+	if code != 0 {
+		t.Fatalf("missing context should be skipped, not fatal: code=%d stderr=%s", code, stderr)
+	}
+	if !strings.Contains(out, "present context") {
+		t.Fatalf("existing context missing from prompt: %s", out)
+	}
+	if strings.Contains(out, "### "+missing) {
+		t.Fatalf("missing context was injected into prompt: %s", out)
+	}
+	if !strings.Contains(stderr, "context file "+missing+" not found; skipping") {
+		t.Fatalf("missing context did not emit a warning: %s", stderr)
+	}
+}
+
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
 	events := writeFile(t, dir, "events.ndjson", `{"type":"session","sessionID":"ses_1"}

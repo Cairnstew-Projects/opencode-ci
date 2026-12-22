@@ -14,23 +14,8 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "Task to run"
-        type: choice
-        options:
-          [
-            issue-fix,
-            triage,
-            pr-review,
-            review,
-            implement,
-            harden,
-            docs,
-            slop,
-            failures,
-            ci-review,
-            fix-ci,
-            gate,
-          ]
+        description: "Task to run (see docs/defaults.md for valid tasks)"
+        type: string
         default: gate
       mode:
         description: "Task mode (plan/apply/review/fix)"

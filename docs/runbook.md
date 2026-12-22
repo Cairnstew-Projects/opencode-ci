@@ -34,7 +34,8 @@ The health report covers the org repositories resolved from `repo-connect.toml`
 plus the explicit control repository (`opencode-ci`, `tickerkit`, `ticker-ml`,
 `ticker-news-signals`, `researcher-python`, `Cairnstew-Projects.github.io`,
 `paper-handler`): workflow enabled, event-caller shape and retired-schedule
-drift, optional explicit `opencode-scheduled.yml` shape when present, open
+drift, task-input shape, missing context files, optional explicit
+`opencode-scheduled.yml` shape when present, open
 `ci-failure`/`needs-human` issues, stale `opencode/*` PRs, production
 environment protection, and the weekly canary. It does not assume every
 repository has crons or a recent scheduled `opencode-ci.yml` run. The separate

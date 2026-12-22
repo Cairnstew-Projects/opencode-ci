@@ -318,12 +318,20 @@ func parseVars(pairs []string) (map[string]string, error) {
 // promptRenderOptions builds the inputs shared by `run` and `prompt render`:
 // variables, repository context, and an optional diff. Reads are bounded by the
 // same byte budget Render uses for truncation, so a large file cannot allocate
-// without limit before it is shortened.
-func promptRenderOptions(vars map[string]string, contexts stringList, diffPath string, maxContextBytes int, noPreamble bool) (prompt.RenderOptions, error) {
+// without limit before it is shortened. A context file that does not exist is
+// reported through warn and skipped: caller repositories share context lists
+// across repos and a single optional doc must not fail the whole run.
+func promptRenderOptions(vars map[string]string, contexts stringList, diffPath string, maxContextBytes int, noPreamble bool, warn func(string)) (prompt.RenderOptions, error) {
 	ctxFiles := make([]prompt.ContextFile, 0, len(contexts))
 	for _, path := range contexts {
 		data, rerr := readFileLimited(path, maxContextBytes)
 		if rerr != nil {
+			if errors.Is(rerr, os.ErrNotExist) {
+				if warn != nil {
+					warn(path)
+				}
+				continue
+			}
 			return prompt.RenderOptions{}, fmt.Errorf("read context %s: %w", path, rerr)
 		}
 		ctxFiles = append(ctxFiles, prompt.ContextFile{Path: path, Content: string(data)})

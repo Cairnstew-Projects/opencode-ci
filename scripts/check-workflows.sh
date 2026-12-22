@@ -202,6 +202,22 @@ if defaults_path.exists():
             )
     if re.search(r"github\.event_name\s*==\s*['\"]schedule['\"]", defaults_text):
         problems.append(f"{defaults_path}: behaviour derived from github.event_name == 'schedule'")
+    if "unsupported task" not in defaults_text:
+        problems.append(f"{defaults_path}: plan job does not validate unknown task values centrally")
+
+defaults_example = pathlib.Path("examples/repo-defaults.yml")
+if defaults_example.exists():
+    text = defaults_example.read_text()
+    m = re.search(r"(?m)^ {6}task:\n((?: {8}.*\n)+)", text)
+    if not m:
+        problems.append(f"{defaults_example}: missing workflow_dispatch task input block")
+    else:
+        block = m.group(1)
+        if not re.search(r"(?m)^ {8}type:\s*string\s*$", block) or "options:" in block:
+            problems.append(
+                f"{defaults_example}: task input must be type: string with no fixed "
+                "options list (the router validates task names centrally)"
+            )
 
 for path in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
     text = path.read_text()
