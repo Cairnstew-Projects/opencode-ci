@@ -9,7 +9,8 @@
   },
   "failures": {
     "excludeWorkflows": [
-      "opencode-health.yml"
+      "opencode-health.yml",
+      "opencode-failure-review.yml"
     ]
   },
   "schedules": {

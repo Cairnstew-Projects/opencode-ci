@@ -99,9 +99,12 @@ and spin. Every guard below exists because of that:
   jobs and writes issues. The separate `failures repair` command is opt-in
   (`OPENCODE_FAILURE_REPAIR=true`) and bounded: one dispatch per repository per
   day, one per latest failed run id, a `needs-human` escalation at the attempt
-  cap, and automation workflows (`opencode-failures.yml`, `opencode-ci.yml`,
-  `opencode-health.yml`, `opencode-janitor.yml`, `opencode-scheduled.yml`,
-  `opencode-upstream-sweep.yml`) are always skipped. Its attempt markers are
+  cap, and automation workflows (`opencode-failures.yml`,
+  `opencode-failure-review.yml`, `opencode-ci.yml`, `opencode-health.yml`,
+  `opencode-janitor.yml`, `opencode-upstream-sweep.yml`) are always skipped.
+  Scheduled productive workflow failures (`opencode-scheduled.yml`) are
+  eligible: the fixer still cannot edit `.github/` (protected-path restore), so
+  it fixes repository code or files an upstream defect instead. Its attempt markers are
   bot-only, so a human comment cannot suppress or forge a repair.
 - **The sweep always ignores its own workflow.** `failures.Collect` excludes the
   workflow named by `GITHUB_WORKFLOW_REF`/`GITHUB_WORKFLOW` in addition to
@@ -208,15 +211,32 @@ before a commit.
 | `excludeWorkflows` | `[]` | Names, paths, or basenames to ignore. |
 | `closeResolved` | `true` | Close an issue when its workflow passes again. |
 
+## Upstream defects found by the reviewer
+
+The `ci-review` prompt can also record upstream root causes (a shared reusable
+workflow/action such as `Cairnstew-Projects/opencode-ci`, a dependency, or a
+tool) in `upstream.json`. The reusable failure workflow publishes that artifact
+through the `upstream` action: `OPENCODE_UPSTREAM_MODE=file` files the issue
+directly within the scoped `OPENCODE_UPSTREAM_REPOS` allowlist (network repos
+use this so an opencode-ci-caused failure files an issue in opencode-ci);
+`propose` records a proposal on the failure issue for the central sweep.
+`issue-fix` runs dispatched by `failures repair` carry the same upstream
+mechanism, and the executor is instructed never to propose the source
+repository itself.
+
 ## Wiring an explicit schedule
 
 There is no hidden daily failure route in `opencode-defaults.yml`. A repository
 chooses its own trigger: an explicit purpose-named scheduled workflow (allowed
 in the runbook explicit-schedule allowlist), manual `workflow_dispatch`, or a
 loop-safe `workflow_run` handler that excludes the sweep itself and caps its
-own restarts. [`examples/ci-failures.yml`](../examples/ci-failures.yml) is the
-complete explicit-schedule example; it can also be dispatched manually. The
-important parts:
+own restarts. [`examples/failure-review.yml`](../examples/failure-review.yml)
+is the canonical automatic reviewer: it fires on failed `workflow_run`s for the
+listed workflows, has a daily explicit schedule as a safety net, runs
+`ci-review`, publishes upstream findings, and dispatches bounded repairs when
+`OPENCODE_FAILURE_REPAIR=true`. Customers can still copy the simpler
+[`examples/ci-failures.yml`](../examples/ci-failures.yml) if they only want a
+daily sweep. The important parts:
 
 ```yaml
 permissions:
@@ -245,9 +265,13 @@ permissions:
 ```
 
 `workflow_dispatch` defaults to `dry_run: true`; the explicit schedule runs
-with `dry_run: false` and files issues. The optional triage step runs the
+with `dry_run: false` and files issues. The optional review step runs the
 [`ci-review`](../internal/prompt/builtin/ci-review.md) prompt over the digest,
-gated first so a tight budget turns it into a no-op.
+gated first so a tight budget turns it into a no-op. Set the repository
+variable `OPENCODE_FAILURE_REPAIR=true` to let the reusable workflow dispatch at
+most one bounded `issue-fix` repair per repository per day; failures of
+`opencode-scheduled.yml` are repairable, while the sweep/reviewer/dispatch
+workflows themselves stay skipped to keep the loop closed.
 
 ## Outputs and exit codes
 

@@ -44,10 +44,10 @@ var (
 func DefaultSkipWorkflows() []string {
 	return []string{
 		"opencode-failures.yml",
+		"opencode-failure-review.yml",
 		"opencode-ci.yml",
 		"opencode-health.yml",
 		"opencode-janitor.yml",
-		"opencode-scheduled.yml",
 		"opencode-upstream-sweep.yml",
 	}
 }

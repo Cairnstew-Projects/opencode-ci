@@ -82,7 +82,13 @@ repository yourself.
 ```
 
 - Only propose repositories matching `{{default "the configured upstream allowlist" .upstream_allow}}`.
+  Never propose the source repository itself (`{{default "GITHUB_REPOSITORY" .repo}}`):
+  a defect here is local, not upstream.
   Anything else is a local workaround plus a note in `## Follow-ups`.
+- A CI failure caused by a shared reusable workflow, composite action, tool, or
+  dependency owned by another repository (for example `Cairnstew-Projects/opencode-ci`
+  when a step calls its workflow/action) is an upstream defect: record it in
+  `upstream.json` instead of trying to patch the protected workflow locally.
 - Mark `sensitive: true` for vulnerabilities or credential exposure. Those are
   never filed automatically.
 - Then continue as far as possible locally: land a workaround, pin, or

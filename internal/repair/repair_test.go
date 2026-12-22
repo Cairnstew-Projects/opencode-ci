@@ -133,10 +133,10 @@ func TestRunSkipsNeedsHuman(t *testing.T) {
 func TestRunSkipsAutomationWorkflows(t *testing.T) {
 	for _, wf := range []string{
 		".github/workflows/opencode-failures.yml",
+		".github/workflows/opencode-failure-review.yml",
 		".github/workflows/opencode-ci.yml",
 		".github/workflows/opencode-health.yml",
 		".github/workflows/opencode-janitor.yml",
-		".github/workflows/opencode-scheduled.yml",
 		".github/workflows/opencode-upstream-sweep.yml",
 	} {
 		store := newFakeStore(issue(9, wf, 100, "ci-failure"))
@@ -147,6 +147,20 @@ func TestRunSkipsAutomationWorkflows(t *testing.T) {
 		if res.Dispatched || len(store.dispatched) != 0 {
 			t.Fatalf("%s issue was dispatched: %+v", wf, res)
 		}
+	}
+}
+
+func TestRunRepairsScheduledWorkflowFailures(t *testing.T) {
+	// Scheduled productive workflows are protected by the protected-path
+	// restore, so a repair cannot edit their workflow; allowing repair lets
+	// issue-fix fix repo code or file an upstream defect instead of stalling.
+	store := newFakeStore(issue(12, ".github/workflows/opencode-scheduled.yml", 100, "ci-failure"))
+	res, err := Run(context.Background(), Options{Repo: "o/r", Now: testNow, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Dispatched || res.Issue != 12 {
+		t.Fatalf("scheduled workflow failure was not dispatched: %+v", res)
 	}
 }
 

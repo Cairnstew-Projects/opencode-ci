@@ -155,6 +155,7 @@ for path in files:
 
 ALLOWED_SCHEDULED_WORKFLOWS = {
     ".github/workflows/opencode-scheduled.yml",
+    ".github/workflows/opencode-failure-review.yml",
     ".github/workflows/opencode-health.yml",
     ".github/workflows/opencode-janitor.yml",
     ".github/workflows/opencode-canary.yml",
@@ -163,6 +164,7 @@ ALLOWED_SCHEDULED_WORKFLOWS = {
 ALLOWED_SCHEDULED_EXAMPLES = {
     "examples/repo-scheduled.yml",
     "examples/ci-failures.yml",
+    "examples/failure-review.yml",
     "examples/nightly-docs.yml",
 }
 
