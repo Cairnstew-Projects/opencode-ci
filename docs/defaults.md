@@ -11,7 +11,7 @@ on:
   push: { branches: [main] }
   workflow_dispatch:
     inputs:
-      task: { type: choice, options: [issue-fix, triage, pr-review, review, implement, harden, docs, slop, failures, ci-review, fix-ci, gate], default: gate }
+      task: { type: string, description: "Task to run (see defaults.md)", default: gate }
       mode: { type: choice, options: [plan, apply, review, fix], default: plan }
 
 permissions:
@@ -41,7 +41,11 @@ jobs:
 
 A complete event caller is [`examples/repo-defaults.yml`](../examples/repo-defaults.yml).
 The caller declares the events because GitHub requires it; every action's steps
-live in opencode-ci.
+live in opencode-ci. Keep `workflow_dispatch.inputs.task` a plain `string`
+(not a fixed `choice` list): the router validates the task name against the
+central list in `opencode-defaults.yml`, so adding a task in opencode-ci does
+not require editing every repository's caller. An unknown task fails the
+`plan` job with an error annotation instead of running no jobs silently.
 
 ## Explicit scheduled work
 
@@ -155,7 +159,11 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
   arbitrary reusable workflow rather than a shell command.
 - **Repo setup and checks**: `setup-python`, `setup-uv`, `setup`, `checks` are
   run around every model job. `context` feeds `implement`/`harden`/`docs`/`slop`
-  (the slop workflow appends its deterministic scan digest to `context`).
+  (the slop workflow appends its deterministic scan digest to `context`). A
+  listed context file that does not exist is skipped with a warning instead of
+  failing the run, so a shared caller context list is safe when one repo does
+  not have every file; the central health report warns about missing entries so
+  callers can still be cleaned up.
 - **PR paths**: `add-paths` lists the paths a generated PR may include;
   protected paths (`.github/`, `.opencode-ci.json`, `prompts/`,
   `opencode.json`) are always restored before a commit.

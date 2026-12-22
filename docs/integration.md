@@ -275,7 +275,7 @@ See [`action.yml`](../action.yml). The most useful ones:
 | `prompt` / `prompt-file` / `prompt-template` | — | Use exactly one. |
 | `prompt-dir` | `prompts` | Local template directory. |
 | `vars` | — | Newline-separated `key=value` template variables. |
-| `context` | — | Newline-separated files to inject. |
+| `context` | — | Newline-separated files to inject. Missing files are skipped with a warning. |
 | `diff` | — | Path to a diff file. |
 | `max-context-bytes` | config | Per-file truncation. |
 | `model` / `agent` | chain / `build` | Explicit overrides. |

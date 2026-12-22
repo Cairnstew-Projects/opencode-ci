@@ -23,6 +23,38 @@ alert() { alerts=$((alerts + 1)); lines+=("- **ALERT**: $1"); }
 warn() { warnings=$((warnings + 1)); lines+=("- **warn**: $1"); }
 ok() { lines+=("- **ok**: $1"); }
 
+# Extract the newline-separated files from a workflow's `context: |` block.
+workflow_context_paths() {
+  python3 -c '
+import re, sys
+lines = sys.stdin.read().splitlines()
+for i, line in enumerate(lines):
+    m = re.match(r"^(\s*)context:\s*\|\s*$", line)
+    if not m:
+        continue
+    indent = len(m.group(1))
+    for nxt in lines[i + 1:]:
+        if not nxt.strip():
+            continue
+        if len(nxt) - len(nxt.lstrip()) <= indent:
+            break
+        print(nxt.strip())
+    break
+'
+}
+
+# Missing context files are skipped with a warning by the CLI, but the caller
+# should still not drift from the repository's real file list.
+check_context_files() {
+  local repo="$1" workflow="$2" text="$3" path
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    if ! gh api "repos/${repo}/contents/${path}" >/dev/null 2>&1; then
+      warn "${workflow} context file missing: ${path}"
+    fi
+  done < <(workflow_context_paths <<<"$text")
+}
+
 for repo in "${repos[@]}"; do
   lines+=("### ${repo}")
 
@@ -83,6 +115,27 @@ for repo in "${repos[@]}"; do
       grep -qF -- "$needle" <<<"$caller" || drift+=("missing ${needle}")
     done
     if grep -qE '^[[:space:]]*schedule:' <<<"$caller"; then drift+=("event caller contains on.schedule; move it to an explicit opencode-scheduled.yml"); fi
+    task_type="$(printf '%s\n' "$caller" | python3 -c '
+import re, sys
+inside = False
+for line in sys.stdin.read().splitlines():
+    if re.match(r"^\s*task:\s*$", line):
+        inside = True
+        continue
+    if not inside:
+        continue
+    m = re.match(r"^\s*type:\s*(\S+)", line)
+    if m:
+        print(m.group(1))
+        break
+    if re.match(r"^\s*(description|default|options):", line):
+        continue
+    if line.strip():
+        break
+')"
+    if [ "$task_type" != "string" ]; then
+      drift+=("task input type is '${task_type:-missing}'; use type: string (validated centrally, no fixed choice list)")
+    fi
     for retired in daily-cron watch-cron sweep-cron enable-watch enable-sweep; do
       grep -qF "${retired}:" <<<"$caller" || true
       if grep -qF "${retired}:" <<<"$caller"; then drift+=("retired schedule input ${retired}"); fi
@@ -92,6 +145,7 @@ for repo in "${repos[@]}"; do
     else
       ok "event caller matches baseline and has no hidden schedule"
     fi
+    check_context_files "$repo" "opencode-ci.yml" "$caller"
   fi
 
   scheduled="$(gh api -H 'Accept: application/vnd.github.raw' "repos/${repo}/contents/.github/workflows/opencode-scheduled.yml" 2>/dev/null || true)"
@@ -107,6 +161,7 @@ for repo in "${repos[@]}"; do
     else
       ok "explicit scheduled workflow has visible schedule and schedule-group/mode"
     fi
+    check_context_files "$repo" "opencode-scheduled.yml" "$scheduled"
   fi
 
   for label in ci-failure needs-human; do

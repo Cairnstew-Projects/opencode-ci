@@ -74,7 +74,10 @@ workflow remains as the single documented cross-repository issue write.
 
 `opencode-defaults.yml` has a `plan` job that maps the trigger (GitHub events
 such as `issues`, `pull_request`, or `push`, plus an explicit `task`) and the
-`enable-*` inputs onto per-action jobs. For an explicit `schedule-group` (or
+`enable-*` inputs onto per-action jobs. The `task` input is a free string
+validated centrally against the router's supported task list (an unknown value
+fails `plan`) rather than a choice list copied into every caller, so new tasks
+do not require caller edits. For an explicit `schedule-group` (or
 legacy `task: daily`) it invokes `internal/schedule` via
 `opencode-ci schedule plan`, which resolves built-in cadence, `.opencode-ci.json`
 overrides and extension actions for that group without accepting cron strings,

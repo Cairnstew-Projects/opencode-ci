@@ -171,7 +171,10 @@ func (a *app) cmdPromptRender(args []string) int {
 		fmt.Fprintf(a.stderr, "opencode-ci prompt render: %v\n", err)
 		return 2
 	}
-	renderOpts, err := promptRenderOptions(parsedVars, contexts, *diff, *maxBytes, *noPreamble)
+	warn := func(path string) {
+		fmt.Fprintf(a.stderr, "opencode-ci prompt render: context file %s not found; skipping\n", path)
+	}
+	renderOpts, err := promptRenderOptions(parsedVars, contexts, *diff, *maxBytes, *noPreamble, warn)
 	if err != nil {
 		fmt.Fprintf(a.stderr, "opencode-ci prompt render: %v\n", err)
 		return 1

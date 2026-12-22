@@ -316,6 +316,17 @@ jobs:
           harden_anchor="${HARDEN_ANCHOR:-2026-12-11}"
           extensions_matrix='[{"id":"noop","run":"true","timeoutMinutes":1}]'
 
+          # The task input is a plain string in callers so adding a task never
+          # requires editing every repository's caller. Validate the value here,
+          # where the canonical task list lives, instead of a caller choice list.
+          case "$TASK" in
+            ""|issue-fix|triage|pr-review|review|implement|harden|docs|slop|failures|ci-review|fix-ci|gate|daily) ;;
+            *)
+              printf '::error title=opencode task::unsupported task "%s"; see docs/defaults.md\n' "$TASK" >&2
+              exit 1
+              ;;
+          esac
+
           if [ "$SCHEDULE_ACTIVE" = "true" ]; then
             run_implement="${SCHEDULE_RUN_IMPLEMENT:-false}"
             run_harden="${SCHEDULE_RUN_HARDEN:-false}"

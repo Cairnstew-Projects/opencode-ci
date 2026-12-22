@@ -74,7 +74,11 @@ to the publisher App/bot; when unset the receiver requires a bot sender.
 
 Copy [`examples/repo-defaults.yml`](../examples/repo-defaults.yml) to
 `.github/workflows/opencode-ci.yml`, set OIDC client ids, `setup`/`checks`,
-and enable flags. That event caller applies issue triage/fix, PR review, push
+and enable flags. Keep the `task` dispatch input a plain `string` (the router
+validates task names centrally; do not copy a fixed `choice` list). List only
+context files that exist in the repository — or rely on missing files being
+skipped with a warning; the central health report warns about missing context
+entries. That event caller applies issue triage/fix, PR review, push
 gate, and explicit `workflow_dispatch` tasks. It has no cron inputs or
 `on.schedule`; `opencode-defaults.yml` never matches `github.event.schedule`.
 
