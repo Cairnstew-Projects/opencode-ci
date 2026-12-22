@@ -439,6 +439,9 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write
+          # Needed when a ci-failure repair patches a non-automation workflow
+          # file; without this the push is rejected for ".github/workflows".
+          permission-workflows: write
 
       - name: Push fix, open pull request, and merge
         id: pr
