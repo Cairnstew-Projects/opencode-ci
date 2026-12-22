@@ -439,9 +439,39 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-issues: write
-          # Needed when a ci-failure repair patches a non-automation workflow
-          # file; without this the push is rejected for ".github/workflows".
+
+      - name: Mint workflow push token
+        id: app_workflows
+        # Only needed when a ci-failure repair patches a non-automation
+        # workflow file: the token must carry Workflows: write, which the
+        # installation may not grant. Mint separately so ordinary fixes still
+        # use the base token if this request is refused.
+        if: >-
+          steps.ctx.outputs.mode == 'fix' &&
+          steps.verdict.outputs.verdict == 'actionable' &&
+          steps.changes.outputs.changed == 'true' &&
+          steps.issue.outputs.writable_workflow != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
           permission-workflows: write
+
+      - name: Note workflow push token
+        if: >-
+          steps.ctx.outputs.mode == 'fix' &&
+          steps.verdict.outputs.verdict == 'actionable' &&
+          steps.changes.outputs.changed == 'true' &&
+          steps.issue.outputs.writable_workflow != '' &&
+          steps.app_workflows.outputs.token == ''
+        run: |
+          echo "::warning title=Workflows permission missing::The App installation cannot push workflow files; grant Workflows: Read and write to opencode-ci-network."
 
       - name: Push fix, open pull request, and merge
         id: pr
@@ -451,7 +481,7 @@ jobs:
           steps.verdict.outputs.verdict == 'actionable' &&
           steps.changes.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app_push.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app_workflows.outputs.token || steps.app_push.outputs.token || secrets.GITHUB_TOKEN }}
           ISSUE: ${{ steps.ctx.outputs.issue }}
           TITLE: ${{ steps.issue.outputs.title }}
           MODEL: ${{ steps.run.outputs.model }}

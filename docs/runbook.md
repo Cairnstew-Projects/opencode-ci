@@ -194,7 +194,8 @@ manual GitHub UI step:
 1. Create a new GitHub App owned by `Cairnstew-Projects` (or transfer ownership
    from the App's Advanced settings) with repository permissions: `Actions:
    Read and write`, `Contents: Read and write`, `Issues: Read and write`,
-   `Pull requests: Read and write`, `Metadata: Read`.
+   `Pull requests: Read and write`, `Metadata: Read`, `Workflows: Read and
+   write` (required for issue-fix to push fixes to workflow files).
 2. Install it on the org repositories.
 3. Update `OPENCODE_CI_APP_ID` and the `OPENCODE_CI_APP_PRIVATE_KEY` secret
    (and any other App secret name in callers) in every repository.
