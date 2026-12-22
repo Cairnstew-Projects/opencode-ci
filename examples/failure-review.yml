@@ -62,6 +62,9 @@ jobs:
     secrets: inherit
     with:
       since: 24h
+      # Each repository has its own OpenCode OIDC client id; use the same value
+      # as this repo's opencode-ci.yml caller (oidc-client-id input).
+      oidc-client-id: sk_replace_me
       dry-run: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) || false }}
       triage: ${{ (github.event_name == 'workflow_dispatch' && inputs.triage) || (github.event_name != 'workflow_dispatch') }}
       repair: ${{ (github.event_name == 'workflow_dispatch' && inputs.repair) || (github.event_name != 'workflow_dispatch' && vars.OPENCODE_FAILURE_REPAIR == 'true') }}

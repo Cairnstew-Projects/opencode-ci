@@ -69,6 +69,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: File or update issues
+        id: file
         if: ${{ !inputs.dry-run }}
         uses: Cairnstew-Projects/opencode-ci@main
         with:
@@ -83,9 +84,32 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Wait for failure issue visibility
+        id: wait_issue
+        if: ${{ inputs.repair && !inputs.dry-run && steps.collect.outputs.found != '0' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LABEL: ${{ inputs.label }}
+        run: |
+          set -euo pipefail
+          visible=false
+          # The issues list endpoint can lag just behind a fresh create; wait
+          # briefly so repair sees the issue this pass filed.
+          for _ in $(seq 1 10); do
+            if gh issue list -R "$GITHUB_REPOSITORY" --label "$LABEL" --state open --limit 1 --json number --jq -e 'length > 0' >/dev/null 2>&1; then
+              visible=true
+              break
+            fi
+            sleep 3
+          done
+          echo "visible=$visible" >> "$GITHUB_OUTPUT"
+          if [ "$visible" != "true" ]; then
+            echo "::warning title=failure repair skipped::no open failure issue is visible yet; repair will retry next pass"
+          fi
+
       - name: Dispatch bounded repair
         id: repair
-        if: ${{ inputs.repair && !inputs.dry-run }}
+        if: ${{ inputs.repair && !inputs.dry-run && steps.collect.outputs.found != '0' && steps.wait_issue.outputs.visible == 'true' }}
         uses: Cairnstew-Projects/opencode-ci@main
         with:
           command: failures
@@ -109,6 +133,10 @@ jobs:
           oidc: true
           oidc-client-id: ${{ inputs.oidc-client-id }}
           exit-on: never
+
+      - name: Note skipped review
+        if: ${{ inputs.triage && steps.collect.outputs.found != '0' && steps.gate.outputs.should_run != 'true' }}
+        run: echo "::warning title=ci-review skipped::usage gate did not allow the review (should_run=${{ steps.gate.outputs.should_run }})"
 
       - name: Resolve failure issue
         id: issue
