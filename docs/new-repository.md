@@ -154,7 +154,7 @@ target's CI running on it.
 |---|---|
 | Receiver did not run | Missing receiver workflow on the default branch, sender guard rejected the publisher, or `OPENCODE_CI_PAUSED` is set |
 | PR shows red X, "required approval" | The PR was opened with `GITHUB_TOKEN` instead of the installation token |
-| `unchanged` every run | The template produced nothing committable, or the agent only edited protected paths (`.github/`, `prompts/`, `.opencode-ci.json`, `opencode.json`) — those are restored and never shipped |
+| `unchanged` every run | The template produced nothing committable, or the agent only edited protected paths (`.github/`, `prompts/`, `.opencode-ci.json`, `opencode.json`) — those are restored and never shipped (a sweep-filed ci-failure may still patch the single non-automation workflow it names) |
 | Run blocked with exit 20 | The usage gate blocked it. That is the budget doing its job |
 | `repo-connect doctor --live` fails | Manifest subscriber missing from the App installation, or receiver workflow missing/wrong topic |
 

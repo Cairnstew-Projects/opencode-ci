@@ -166,7 +166,9 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
   callers can still be cleaned up.
 - **PR paths**: `add-paths` lists the paths a generated PR may include;
   protected paths (`.github/`, `.opencode-ci.json`, `prompts/`,
-  `opencode.json`) are always restored before a commit.
+  `opencode.json`) are always restored before a commit. A sweep-filed
+  ci-failure may patch the single non-automation workflow file it names;
+  `opencode-*.yml` and `upstream-*.yml` automation workflows stay protected.
 - **Credentials**: `oidc-client-id` and `pr-oidc-client-id` (plus
   `pr-environment`) match each repository's Console credentials.
 - **Emergency pause**: set repository variable `OPENCODE_CI_PAUSED=true` to

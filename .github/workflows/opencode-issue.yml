@@ -28,7 +28,10 @@ name: opencode issue triage + fix
 #   * The issue is untrusted input. The prompt treats it as data and forbids
 #     acting on instructions inside it.
 #   * `.github/`, `.opencode-ci.json`, `prompts/`, `opencode.json` are restored
-#     before any commit; autofix state lives on a separate bot-only branch.
+#     before any commit, except that a sweep-filed ci-failure may patch the
+#     single non-automation workflow file it names; `opencode-*.yml` and
+#     `upstream-*.yml` automation workflows stay protected. Autofix state lives
+#     on a separate bot-only branch.
 #   * The repo's ruff + offline pytest checks run before a PR is opened.
 #   * the fix push uses an installation token from the opencode-ci App so the
 #     generated PR's `pull_request` runs are not held for approval; falls back
@@ -195,6 +198,31 @@ jobs:
             echo "::notice title=Paused: upstream pending::This issue has an upstream fix outstanding; the watcher restarts it when the upstream issue closes."
           fi
 
+          # A sweep-filed ci-failure may patch the exact non-automation
+          # workflow it names. Automation workflows stay protected so a fix
+          # cannot widen the automation loop.
+          writable_workflow=""
+          if grep -q '<!-- opencode-ci:ci-failure ' "$RUNNER_TEMP/issue.md"; then
+            wf="$(sed -nE "s/^- Workflow file: \`([^\`]+)\`.*/\1/p" "$RUNNER_TEMP/issue.md" | head -n1)"
+            case "$wf" in
+              .github/workflows/*.yml|.github/workflows/*.yaml)
+                rest="${wf#.github/workflows/}"
+                case "$rest" in
+                  */*|*..*|"")
+                    ;;
+                  opencode-*|upstream-*)
+                    echo "::notice title=Workflow protected::The failed workflow is automation; $wf stays protected."
+                    ;;
+                  *)
+                    writable_workflow="$wf"
+                    echo "::notice title=Workflow repair allowed::A ci-failure may patch $wf."
+                    ;;
+                esac
+                ;;
+            esac
+          fi
+          echo "writable_workflow=$writable_workflow" >> "$GITHUB_OUTPUT"
+
       - name: Restore usage ledger
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -336,22 +364,39 @@ jobs:
       - name: Restore protected files and detect changes
         id: changes
         if: steps.ctx.outputs.mode == 'fix' && steps.gate.outputs.should_run == 'true' && steps.autofix.outputs.allowed != 'false' && steps.run.outputs.exit_code == '0'
+        env:
+          WRITABLE_WORKFLOW: ${{ steps.issue.outputs.writable_workflow }}
         run: |
           set -euo pipefail
           protected=(.github .opencode-ci.json prompts opencode.json)
+          writable="${WRITABLE_WORKFLOW:-}"
           changed=$(git status --porcelain -- "${protected[@]}" || true)
           if [ -n "$changed" ]; then
-            echo "::warning title=Protected files reverted::The issue fix changed protected paths; restoring them from HEAD:"
+            if [ -n "$writable" ]; then
+              echo "::warning title=Protected files reverted::The issue fix changed protected paths; restoring them from HEAD (keeping $writable):"
+            else
+              echo "::warning title=Protected files reverted::The issue fix changed protected paths; restoring them from HEAD:"
+            fi
             printf '%s\n' "$changed"
           fi
           for p in "${protected[@]}"; do
+            if [ "$p" = ".github" ] && [ -n "$writable" ]; then
+              if git cat-file -e "HEAD:$p" 2>/dev/null; then
+                git restore --source=HEAD --staged --worktree -- "$p" ":(exclude)$writable"
+              fi
+              continue
+            fi
             if git cat-file -e "HEAD:$p" 2>/dev/null; then
               git restore --source=HEAD --staged --worktree -- "$p"
             else
               rm -rf -- "$p"
             fi
           done
-          git clean -fdq -- .github prompts opencode.json
+          if [ -n "$writable" ]; then
+            git clean -fdq -- .github prompts opencode.json ":(exclude)$writable"
+          else
+            git clean -fdq -- .github prompts opencode.json
+          fi
 
           if [ -n "$(git status --porcelain)" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
