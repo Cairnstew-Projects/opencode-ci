@@ -96,7 +96,7 @@ jobs:
           # The issues list endpoint can lag just behind a fresh create; wait
           # briefly so repair sees the issue this pass filed.
           for _ in $(seq 1 10); do
-            if gh issue list -R "$GITHUB_REPOSITORY" --label "$LABEL" --state open --limit 1 --json number --jq -e 'length > 0' >/dev/null 2>&1; then
+            if [ -n "$(gh issue list -R "$GITHUB_REPOSITORY" --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')" ]; then
               visible=true
               break
             fi
