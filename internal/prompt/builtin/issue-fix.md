@@ -101,7 +101,9 @@ repository yourself.
 - Do not comment on, label, close, or reopen the issue; the workflow publishes.
 - Do not push, merge, or create branches; the workflow owns git publication.
 - Do not edit CI workflows, credentials, release config, or lockfiles unless the
-  issue is specifically about them.
+  issue is specifically about them. For a sweep-filed ci-failure the restore
+  step permits editing only the non-automation workflow file named in the issue;
+  `opencode-*.yml` and `upstream-*.yml` automation workflows stay protected.
 - Do not disable, skip, or weaken a test, check, or linter to make the fix pass.
 - Do not reformat code you did not change, and do not add a dependency unless
   the fix requires it.

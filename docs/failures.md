@@ -103,8 +103,11 @@ and spin. Every guard below exists because of that:
   `opencode-failure-review.yml`, `opencode-ci.yml`, `opencode-health.yml`,
   `opencode-janitor.yml`, `opencode-upstream-sweep.yml`) are always skipped.
   Scheduled productive workflow failures (`opencode-scheduled.yml`) are
-  eligible: the fixer still cannot edit `.github/` (protected-path restore), so
-  it fixes repository code or files an upstream defect instead. Its attempt markers are
+  eligible: the fixer fixes repository code or files an upstream defect, and a
+  sweep-filed ci-failure may patch the single non-automation workflow file it
+  names. `opencode-*.yml` and `upstream-*.yml` automation workflows, plus
+  `.opencode-ci.json`, `prompts/`, and `opencode.json`, stay protected and are
+  restored before a commit. Its attempt markers are
   bot-only, so a human comment cannot suppress or forge a repair.
 - **The sweep always ignores its own workflow.** `failures.Collect` excludes the
   workflow named by `GITHUB_WORKFLOW_REF`/`GITHUB_WORKFLOW` in addition to
@@ -165,9 +168,11 @@ opt-in triage is read-only until you remove that override.
 `failures repair` consumes sweep-owned issues only after a human sets the
 repository variable `OPENCODE_FAILURE_REPAIR=true`. It never edits files itself;
 it dispatches the caller workflow with `task=issue-fix`, `issue-number=<n>`,
-and `mode=fix`, and the issue workflow's protected-path restore still reverts
-any change to `.github/`, `.opencode-ci.json`, `prompts/`, or `opencode.json`
-before a commit.
+and `mode=fix`. The issue workflow's protected-path restore always reverts
+`.opencode-ci.json`, `prompts/`, `opencode.json`, and `.github/` — except that
+a sweep-filed ci-failure may patch the single non-automation workflow file it
+names. `opencode-*.yml` and `upstream-*.yml` automation workflows always stay
+protected, so a repair cannot widen the automation loop.
 
 | Guard | Behaviour |
 |---|---|

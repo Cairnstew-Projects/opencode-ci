@@ -34,7 +34,10 @@ State lives in `.opencode-ci/autofix-state.json` on the bot-owned branch
 `opencode/autofix-state`, read and written only through the GitHub Contents API
 (`opencode-ci autofix guard` / `autofix record`). It is never checked out into
 the model's workspace, and the protected-path restore keeps `.github/`,
-`.opencode-ci.json`, `prompts/` and `opencode.json` out of fixes.
+`.opencode-ci.json`, `prompts/` and `opencode.json` out of fixes. A sweep-filed
+ci-failure is the one exception: it may patch the single non-automation workflow
+file it names, while `opencode-*.yml` and `upstream-*.yml` automation workflows
+stay protected.
 
 - **Per-failure fingerprint cap.** Sweep-filed failure issues carry a
   fingerprint of workflow path + failing job names. Each fingerprint allows
