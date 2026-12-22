@@ -119,6 +119,13 @@ for repo in "${repos[@]}"; do
 import re, sys
 inside = False
 for line in sys.stdin.read().splitlines():
+    inline = re.match(r"^\s*task:\s*\{(.*)\}\s*$", line)
+    if inline:
+        m = re.search(r"type:\s*([A-Za-z]+)", inline.group(1))
+        if m:
+            print(m.group(1))
+            break
+        continue
     if re.match(r"^\s*task:\s*$", line):
         inside = True
         continue
