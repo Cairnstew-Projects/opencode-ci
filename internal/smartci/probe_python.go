@@ -140,24 +140,33 @@ func selectPythonTests(f *Facts, tools ToolLookup) Selection {
 	// Prefer the project's managed environment when a lockfile exists, so
 	// imports resolve against installed dependencies rather than the global
 	// interpreter the workflow happens to install pytest into.
+	// `python -m pytest` puts the working directory on sys.path, so tests can
+	// import repository-level helpers (tests.fakes, conftest helpers) without
+	// requiring editable installation; the bare pytest entry point does not.
 	if len(f.FindBase("uv.lock")) > 0 && tools.Has("uv") {
 		return Selection{
 			Applies: true,
-			Command: cmd(pythonRoot(f), "uv", "run", "pytest", "-q"),
+			Command: cmd(pythonRoot(f), "uv", "run", "python", "-m", "pytest", "-q"),
 			Reason:  "pytest via uv.lock",
 		}
 	}
 	if len(f.FindBase("poetry.lock")) > 0 && tools.Has("poetry") {
 		return Selection{
 			Applies: true,
-			Command: cmd(pythonRoot(f), "poetry", "run", "pytest", "-q"),
+			Command: cmd(pythonRoot(f), "poetry", "run", "python", "-m", "pytest", "-q"),
 			Reason:  "pytest via poetry.lock",
 		}
 	}
 	if tools.Has("pytest") {
+		argv := []string{"pytest", "-q"}
+		if tools.Has("python3") {
+			argv = []string{"python3", "-m", "pytest", "-q"}
+		} else if tools.Has("python") {
+			argv = []string{"python", "-m", "pytest", "-q"}
+		}
 		return Selection{
 			Applies: true,
-			Command: cmd(pythonRoot(f), "pytest", "-q"),
+			Command: cmd(pythonRoot(f), argv...),
 			Reason:  "pytest available",
 		}
 	}

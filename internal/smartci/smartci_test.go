@@ -162,10 +162,17 @@ func TestPythonTestsSelection(t *testing.T) {
 		"pyproject.toml":    "[tool.pytest.ini_options]\n",
 		"tests/test_app.py": "def test_ok():\n    assert True\n",
 	}
-	plan := planFor(t, files, fakeTools{"pytest": true}, Config{})
+	plan := planFor(t, files, fakeTools{"pytest": true, "python3": true}, Config{})
 	p, ok := probeByID(plan, "python-tests")
-	if !ok || !p.Runnable || strings.Join(p.Command.Argv, " ") != "pytest -q" {
+	if !ok || !p.Runnable || strings.Join(p.Command.Argv, " ") != "python3 -m pytest -q" {
 		t.Fatalf("python-tests = %+v", p)
+	}
+
+	// Without python3/python the bare pytest entry point remains the fallback.
+	bare := planFor(t, files, fakeTools{"pytest": true}, Config{})
+	bp, ok := probeByID(bare, "python-tests")
+	if !ok || strings.Join(bp.Command.Argv, " ") != "pytest -q" {
+		t.Fatalf("bare python-tests = %+v", bp)
 	}
 
 	noLock := planFor(t, files, fakeTools{"uv": true}, Config{})
@@ -179,9 +186,9 @@ func TestPythonTestsSelection(t *testing.T) {
 		"pyproject.toml": "[project]\nname = \"demo\"\n",
 		"test_demo.py":   "def test_ok():\n    assert True\n",
 	}
-	uvLock := planFor(t, withLock, fakeTools{"uv": true, "pytest": true}, Config{})
+	uvLock := planFor(t, withLock, fakeTools{"uv": true, "pytest": true, "python3": true}, Config{})
 	ulp, ok := probeByID(uvLock, "python-tests")
-	if !ok || !ulp.Runnable || strings.Join(ulp.Command.Argv, " ") != "uv run pytest -q" {
+	if !ok || !ulp.Runnable || strings.Join(ulp.Command.Argv, " ") != "uv run python -m pytest -q" {
 		t.Fatalf("uv python-tests = %+v", ulp)
 	}
 
@@ -192,7 +199,7 @@ func TestPythonTestsSelection(t *testing.T) {
 	}
 	poetryLock := planFor(t, withPoetry, fakeTools{"poetry": true, "pytest": true}, Config{})
 	plp, ok := probeByID(poetryLock, "python-tests")
-	if !ok || !plp.Runnable || strings.Join(plp.Command.Argv, " ") != "poetry run pytest -q" {
+	if !ok || !plp.Runnable || strings.Join(plp.Command.Argv, " ") != "poetry run python -m pytest -q" {
 		t.Fatalf("poetry python-tests = %+v", plp)
 	}
 
