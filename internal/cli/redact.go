@@ -56,7 +56,7 @@ func redactArtifacts(dir string, secrets []string, log *logx.Logger) {
 	}
 
 	scrubbed := 0
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	walkErr := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}
@@ -83,6 +83,9 @@ func redactArtifacts(dir string, secrets []string, log *logx.Logger) {
 		}
 		return nil
 	})
+	if walkErr != nil && log != nil {
+		log.Warn("could not scan artifacts for redaction", "error", walkErr.Error())
+	}
 	if scrubbed > 0 && log != nil {
 		log.Warn("redacted credential material from artifacts", "files", scrubbed)
 	}
