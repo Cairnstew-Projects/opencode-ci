@@ -48,6 +48,10 @@ on:
       enable-slop:
         type: boolean
         default: true
+      enable-smartci:
+        description: "Run the deterministic smart-ci test suite on push/pull_request (no model spend)."
+        type: boolean
+        default: true
       enable-failures:
         type: boolean
         default: true
@@ -214,6 +218,7 @@ jobs:
       run_harden: ${{ steps.p.outputs.run_harden }}
       run_docs: ${{ steps.p.outputs.run_docs }}
       run_slop: ${{ steps.p.outputs.run_slop }}
+      run_smartci: ${{ steps.p.outputs.run_smartci }}
       run_failures: ${{ steps.p.outputs.run_failures }}
       run_manual: ${{ steps.p.outputs.run_manual }}
       run_gate: ${{ steps.p.outputs.run_gate }}
@@ -272,6 +277,7 @@ jobs:
           ENABLE_HARDEN: ${{ inputs.enable-harden }}
           ENABLE_DOCS: ${{ inputs.enable-docs }}
           ENABLE_SLOP: ${{ inputs.enable-slop }}
+          ENABLE_SMARTCI: ${{ inputs.enable-smartci }}
           ENABLE_FAILURES: ${{ inputs.enable-failures }}
           ENABLE_GATE: ${{ inputs.enable-gate-on-push }}
           DOCS_CADENCE: ${{ inputs.docs-cadence }}
@@ -303,6 +309,7 @@ jobs:
           run_harden=false
           run_docs=false
           run_slop=false
+          run_smartci=false
           run_failures=false
           run_manual=false
           run_gate=false
@@ -320,7 +327,7 @@ jobs:
           # requires editing every repository's caller. Validate the value here,
           # where the canonical task list lives, instead of a caller choice list.
           case "$TASK" in
-            ""|issue-fix|triage|pr-review|review|implement|harden|docs|slop|failures|ci-review|fix-ci|gate|daily) ;;
+            ""|issue-fix|triage|pr-review|review|implement|harden|docs|slop|smartci|failures|ci-review|fix-ci|gate|daily) ;;
             *)
               printf '::error title=opencode task::unsupported task "%s"; see docs/defaults.md\n' "$TASK" >&2
               exit 1
@@ -369,6 +376,11 @@ jobs:
 
             if [ "$TASK" = "slop" ] && [ "$ENABLE_SLOP" = "true" ]; then run_slop=true; fi
 
+            # Deterministic test suite: on push/PR for every enabled repository
+            # (and explicit task), no model spend and no credentials.
+            if { [ "$EVENT" = "push" ] || [ "$EVENT" = "pull_request" ]; } && [ "$ENABLE_SMARTCI" = "true" ]; then run_smartci=true; fi
+            if [ "$TASK" = "smartci" ] && [ "$ENABLE_SMARTCI" = "true" ]; then run_smartci=true; fi
+
             if { [ "$TASK" = "failures" ] || [ "$TASK" = "ci-review" ]; } && [ "$ENABLE_FAILURES" = "true" ]; then run_failures=true; fi
 
             case "$TASK" in
@@ -383,7 +395,7 @@ jobs:
           if [ "${PAUSED:-}" = "true" ] || [ "${PAUSED:-}" = "1" ]; then
             printf '::notice title=opencode paused::Repository or organization variable OPENCODE_CI_PAUSED is set; no jobs will run.\n'
             run_issue=false; run_pr=false; run_implement=false; run_harden=false
-            run_docs=false; run_slop=false; run_failures=false; run_manual=false; run_gate=false
+            run_docs=false; run_slop=false; run_smartci=false; run_failures=false; run_manual=false; run_gate=false
             run_extensions=false
             extensions_matrix='[{"id":"noop","run":"true","timeoutMinutes":1}]'
           fi
@@ -394,6 +406,7 @@ jobs:
           emit run_harden "$run_harden"
           emit run_docs "$run_docs"
           emit run_slop "$run_slop"
+          emit run_smartci "$run_smartci"
           emit run_failures "$run_failures"
           emit run_manual "$run_manual"
           emit run_extensions "$run_extensions"
@@ -584,6 +597,13 @@ jobs:
           echo "::group::schedule extension: ${EXTENSION_ID}"
           bash --noprofile --norc -euo pipefail -c "$EXTENSION_RUN"
           echo "::endgroup::"
+
+  smartci:
+    needs: plan
+    if: needs.plan.outputs.run_smartci == 'true'
+    permissions:
+      contents: read
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-smartci.yml@main
 
   failures:
     needs: plan

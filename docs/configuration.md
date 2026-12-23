@@ -76,6 +76,7 @@ declare the matching `environment:`; otherwise the exchange returns
 | `upstream` | object | see below | Cross-repository issue reporting. |
 | `failures` | object | see below | Scheduled failed-run sweep. |
 | `schedules` | object | `{}` | Named schedule groups: built-in action overrides and repository extensions. |
+| `smartci` | object | see below | Auto-selected test suite overrides. |
 
 ### `gate`
 
@@ -195,6 +196,31 @@ issues only; it never dispatches a workflow. See
 
 Labels on the repository: `ci-failure`, `needs-human`. The first `file` run
 creates both when absent (idempotent), so no init step is required.
+
+### `smartci`
+
+Overrides for the deterministic, model-free test suite. Zero configuration is
+required: stacks and probes are auto-selected from the project. See
+[`docs/smartci.md`](smartci.md) for the stacks and probes.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `disable` | string[] | `[]` | Stacks or probe ids to exclude from selection. |
+| `only` | string[] | `[]` | Restrict selection to these stacks or probe ids. |
+| `timeout` | duration | `10m` | Per-probe command timeout. |
+| `failOnMissingTools` | bool | `false` | Count a selected probe whose tool is unavailable as a failure instead of a skip. |
+
+`disable` wins over `only`; entries must name a known stack or probe id.
+Example:
+
+```json
+{
+  "smartci": {
+    "disable": ["docker", "nix-flake-check"],
+    "timeout": "5m"
+  }
+}
+```
 
 ### `schedules`
 

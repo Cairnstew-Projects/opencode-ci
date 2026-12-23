@@ -1,0 +1,214 @@
+name: opencode smart-ci
+
+# Deterministic, model-free test suite that auto-selects modular probes from
+# the infrastructure detected in the project (python, nix, go, node, rust,
+# shell, terraform, docker, github-actions).
+#
+# Use from any repository without per-repo tuning:
+#
+#   on: [push]
+#   jobs:
+#     smartci:
+#       uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-smartci.yml@main
+#
+# `plan` detects the stacks and chooses probes; `run` installs only the
+# runtimes for detected stacks and executes the selected probes. Missing
+# tools are reported as skipped probes instead of failing the build, so the
+# workflow works before a repository configures its own setup. No model is
+# called and no credential is needed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      path:
+        description: "Directory to detect and test"
+        type: string
+        default: "."
+      mode:
+        description: "plan only or run the probes"
+        type: choice
+        options: [run, plan]
+        default: run
+  workflow_call:
+    inputs:
+      path:
+        description: "Directory to detect and test"
+        type: string
+        default: "."
+      out:
+        description: "Report file path"
+        type: string
+        default: ".opencode-ci/smartci.md"
+      mode:
+        description: "plan only or run the probes"
+        type: string
+        default: "run"
+      only:
+        description: "Comma-separated stacks or probe ids to restrict selection to"
+        type: string
+        default: ""
+      disable:
+        description: "Comma-separated stacks or probe ids to exclude"
+        type: string
+        default: ""
+      timeout:
+        description: "Per-probe timeout (Go duration, default 10m)"
+        type: string
+        default: ""
+      setup:
+        description: "Optional shell command to prepare project dependencies before the run"
+        type: string
+        default: ""
+      install-tools:
+        description: "Install lightweight test tools for detected Python projects"
+        type: boolean
+        default: true
+    outputs:
+      status:
+        description: "passed or failed"
+        value: ${{ jobs.run.outputs.status }}
+      passed:
+        description: "Probes that passed"
+        value: ${{ jobs.run.outputs.passed }}
+      failed:
+        description: "Probes that failed"
+        value: ${{ jobs.run.outputs.failed }}
+      skipped:
+        description: "Probes skipped (missing tools)"
+        value: ${{ jobs.run.outputs.skipped }}
+      failed_probes:
+        description: "Comma-separated ids of failing probes"
+        value: ${{ jobs.run.outputs.failed_probes }}
+      report:
+        description: "Report file path"
+        value: ${{ jobs.run.outputs.report }}
+      probe_count:
+        description: "Number of probes selected by plan"
+        value: ${{ jobs.plan.outputs.probe_count }}
+      has_python:
+        value: ${{ jobs.plan.outputs.has_python }}
+      has_nix:
+        value: ${{ jobs.plan.outputs.has_nix }}
+      has_go:
+        value: ${{ jobs.plan.outputs.has_go }}
+      has_node:
+        value: ${{ jobs.plan.outputs.has_node }}
+      has_rust:
+        value: ${{ jobs.plan.outputs.has_rust }}
+      has_shell:
+        value: ${{ jobs.plan.outputs.has_shell }}
+      has_terraform:
+        value: ${{ jobs.plan.outputs.has_terraform }}
+      has_docker:
+        value: ${{ jobs.plan.outputs.has_docker }}
+      has_github_actions:
+        value: ${{ jobs.plan.outputs.has_github_actions }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-smartci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      has_python: ${{ steps.plan.outputs.smartci_has_python }}
+      has_nix: ${{ steps.plan.outputs.smartci_has_nix }}
+      has_go: ${{ steps.plan.outputs.smartci_has_go }}
+      has_node: ${{ steps.plan.outputs.smartci_has_node }}
+      has_rust: ${{ steps.plan.outputs.smartci_has_rust }}
+      has_shell: ${{ steps.plan.outputs.smartci_has_shell }}
+      has_terraform: ${{ steps.plan.outputs.smartci_has_terraform }}
+      has_docker: ${{ steps.plan.outputs.smartci_has_docker }}
+      has_github_actions: ${{ steps.plan.outputs.smartci_has_github_actions }}
+      probe_count: ${{ steps.plan.outputs.smartci_probe_count }}
+      probes: ${{ steps.plan.outputs.smartci_probes }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Detect infrastructure and select probes
+        id: plan
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: smartci
+          extra-args: >-
+            plan
+            --path ${{ inputs.path || '.' }}
+            ${{ format('{0}', inputs.only) != '' && format('--only {0}', inputs.only) || '' }}
+            ${{ format('{0}', inputs.disable) != '' && format('--disable {0}', inputs.disable) || '' }}
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+
+  run:
+    name: run
+    needs: plan
+    if: needs.plan.outputs.probe_count != '0' && format('{0}', inputs.mode) != 'plan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      status: ${{ steps.run.outputs.smartci_status }}
+      passed: ${{ steps.run.outputs.smartci_passed }}
+      failed: ${{ steps.run.outputs.smartci_failed }}
+      skipped: ${{ steps.run.outputs.smartci_skipped }}
+      failed_probes: ${{ steps.run.outputs.smartci_failed_probes }}
+      report: ${{ steps.run.outputs.smartci_report }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        if: needs.plan.outputs.has_python == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up Go
+        if: needs.plan.outputs.has_go == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.23"
+          cache: false
+
+      - name: Install Nix
+        if: needs.plan.outputs.has_nix == 'true'
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Install Python test tools
+        if: needs.plan.outputs.has_python == 'true' && format('{0}', inputs.install-tools) != 'false'
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --disable-pip-version-check pytest ruff pylint
+
+      - name: Prepare project
+        if: format('{0}', inputs.setup) != ''
+        run: ${{ inputs.setup }}
+
+      - name: Run selected probes
+        id: run
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: smartci
+          artifacts-dir: .opencode-ci
+          extra-args: >-
+            run
+            --path ${{ inputs.path || '.' }}
+            --out ${{ inputs.out || '.opencode-ci/smartci.md' }}
+            ${{ format('{0}', inputs.only) != '' && format('--only {0}', inputs.only) || '' }}
+            ${{ format('{0}', inputs.disable) != '' && format('--disable {0}', inputs.disable) || '' }}
+            ${{ format('{0}', inputs.timeout) != '' && format('--timeout {0}', inputs.timeout) || '' }}
+          oidc: false
+          install-opencode: false

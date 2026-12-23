@@ -1,0 +1,30 @@
+# Auto-select and run the smart-ci test suite on every push and pull request.
+#
+# This is the entire integration: no repository configuration, no tool
+# installs, and no credentials. The reusable workflow detects the project's
+# infrastructure (python, nix, go, node, rust, shell, terraform, docker,
+# github-actions), selects only the matching probes, and installs the runtime
+# for each detected stack. See docs/smartci.md.
+name: smart-ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smart-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smartci:
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-smartci.yml@main
+    # Optional inputs (all default to auto-detection):
+    # with:
+    #   disable: "docker,terraform"      # skip stacks or probe ids
+    #   only: "python"                   # restrict selection
+    #   setup: "pip install -r requirements.txt"
+    #   out: ".opencode-ci/smartci.md"

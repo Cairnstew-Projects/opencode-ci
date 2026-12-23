@@ -114,8 +114,9 @@ every other day), `docs` (weekly on Monday unless overridden), and `slop`
 | `release` published | the publisher workflow (`opencode-release-publish.yml`) dispatches `repo.released` via repo-connect; subscriber digest receivers append locally |
 | `pull_request` | `pr-review-fix` (same-repo, non-draft PRs by trusted authors or third-party bots; autofix-guarded with per-PR attempts/daily cap/breaker, `needs-human` skip; merges only when PR checks are green, then verifies post-merge CI) |
 | `push` to main | `gate` when `enable-gate-on-push: true` (budget check, no model spend) |
+| `push` / `pull_request` | `smartci` when `enable-smartci: true` (the default): deterministic, model-free, auto-selected test probes for the detected stacks; see [`smartci.md`](smartci.md) |
 | explicit `schedule-group: <group>` (or legacy `task: daily`) | `schedule plan` resolves `implement` (if enabled), `harden`→`verify` (anchored every-other-day cadence), `docs` (weekly on the configured `day`), `slop` (deterministic scan → `slop-review` or `deslop`→`verify`, weekly on the configured `day`), and any due extensions from `.opencode-ci.json`. The scheduled caller passes `mode: apply`; no mode is inferred from the event name |
-| explicit `workflow_dispatch` task | `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `slop`, `failures`, `ci-review`, `fix-ci`, `gate` |
+| explicit `workflow_dispatch` task | `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `slop`, `smartci`, `failures`, `ci-review`, `fix-ci`, `gate` |
 | `repository_dispatch` | subscriber receiver workflows (`upstream-receive.yml`, `release-digest.yml`) call `upstream receive` / `upstream digest receive` locally |
 
 `triage`, `review`, and `fix-ci` are explicit manual tasks:
@@ -134,7 +135,7 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
 
 - **Enable/disable a feature**: the `enable-*` inputs (`enable-issue`,
   `enable-pr-review`, `enable-implement`, `enable-harden`, `enable-docs`,
-  `enable-slop`, `enable-failures`, `enable-gate-on-push`). For scheduled groups,
+  `enable-slop`, `enable-smartci`, `enable-failures`, `enable-gate-on-push`). For scheduled groups,
   `schedules.<group>.actions.<name>.enabled` can also disable a built-in (and a
   workflow `enable-*: false` always wins). `enable-notify`,
   `enable-broadcast`, `enable-backfill`, `enable-watch`, `enable-sweep`,
