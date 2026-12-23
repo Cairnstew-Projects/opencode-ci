@@ -98,7 +98,7 @@ func Execute(ctx context.Context, plan Plan, opts RunOptions) Result {
 		if p.Command.Dir != "" {
 			dir = filepath.Join(plan.Root, filepath.FromSlash(p.Command.Dir))
 		}
-		runErr, exitCode, timedOut, dur := runCommand(ctx, p.Command.Argv, dir, timeout, out, opts.Env)
+		exitCode, timedOut, dur, runErr := runCommand(ctx, p.Command.Argv, dir, timeout, out, opts.Env)
 		pr.Output = strings.TrimSpace(out.String())
 		pr.Truncated = out.truncated
 		pr.DurationMS = dur.Milliseconds()
@@ -171,9 +171,9 @@ func displayCommand(c Command) string {
 }
 
 // runCommand executes argv in dir with a per-probe timeout and returns the
-// process error (nil for exit 0), exit code (-1 when it did not exit), timeout
-// flag, and duration.
-func runCommand(parent context.Context, argv []string, dir string, timeout time.Duration, out io.Writer, env []string) (error, int, bool, time.Duration) {
+// exit code (-1 when it did not exit), timeout flag, duration, and the
+// process error (nil for exit 0).
+func runCommand(parent context.Context, argv []string, dir string, timeout time.Duration, out io.Writer, env []string) (int, bool, time.Duration, error) {
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
@@ -189,16 +189,16 @@ func runCommand(parent context.Context, argv []string, dir string, timeout time.
 	err := c.Run()
 	dur := time.Since(started)
 	if ctx.Err() == context.DeadlineExceeded {
-		return nil, 124, true, dur
+		return 124, true, dur, nil
 	}
 	if err == nil {
-		return nil, 0, false, dur
+		return 0, false, dur, nil
 	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		return err, exitErr.ExitCode(), false, dur
+		return exitErr.ExitCode(), false, dur, err
 	}
-	return err, -1, false, dur
+	return -1, false, dur, err
 }
 
 // tailWriter keeps the first half and the most recent half of a large output

@@ -18,10 +18,7 @@ func shellProbes() []Probe {
 }
 
 func shellFiles(f *Facts) []string {
-	var out []string
-	for _, rel := range f.FindExt(".sh") {
-		out = append(out, rel)
-	}
+	out := append([]string(nil), f.FindExt(".sh")...)
 	for _, rel := range f.Files {
 		if filepath.Ext(rel) == "" && isShellShebang(f, rel) {
 			out = append(out, rel)

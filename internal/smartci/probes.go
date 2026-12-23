@@ -204,12 +204,3 @@ func hasAny(tools ToolLookup, names ...string) string {
 	}
 	return ""
 }
-
-func containsAny(text string, needles ...string) bool {
-	for _, n := range needles {
-		if strings.Contains(text, n) {
-			return true
-		}
-	}
-	return false
-}
