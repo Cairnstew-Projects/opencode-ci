@@ -59,6 +59,15 @@
         }
       ]
     },
+    "pr-106": {
+      "attempts": [
+        {
+          "issue": 106,
+          "at": "2026-12-23T13:36:21.099470678Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-92": {
       "attempts": [
         {
@@ -293,6 +302,12 @@
       "at": "2026-12-23T12:44:58.565669745Z",
       "sha": "8face255a05e3f59c41e1c045deb53f4ca5bbcdc",
       "ci": "green"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-106",
+      "issue": 106,
+      "at": "2026-12-23T13:36:21.099470678Z"
     }
   ]
 }
