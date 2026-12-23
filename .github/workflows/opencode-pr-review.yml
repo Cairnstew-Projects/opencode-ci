@@ -105,33 +105,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  review-fix:
-    # Unset vars coerce to null/0 in loose equality; format() keeps unset enabled.
-    if: >-
-      (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
-      (github.event_name == 'workflow_dispatch' ||
-       !(format('{0}', vars.OPENCODE_AUTOFIX_ENABLED) == 'false' || format('{0}', vars.OPENCODE_AUTOFIX_ENABLED) == '0')) &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.pull_request.draft == false &&
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        !startsWith(github.event.pull_request.head.ref, 'opencode/issue-') &&
-        !contains(github.event.pull_request.labels.*.name, 'needs-human') &&
-        !contains(github.event.pull_request.labels.*.name, 'opencode-autofix-breaker') &&
-        (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) ||
-         (github.event.pull_request.user.type == 'Bot' &&
-          !contains(fromJSON('["github-actions[bot]"]'), github.event.pull_request.user.login))
-        )))
+  # Resolve the PR before spending any model budget. A PR that merged or
+  # closed between the triggering event and this run is a normal race
+  # (auto-merge, a human click, another automation, a dispatch racing a merge),
+  # not a failure: report `active=false` and skip the review-fix job cleanly.
+  resolve:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-    environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || inputs.pr-environment }}
+    timeout-minutes: 5
     permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      actions: read
-      id-token: write
-    env:
-      AUTOMERGE: ${{ vars.OPENCODE_PR_AUTOMERGE }}
+      contents: read
+      pull-requests: read
+    outputs:
+      active: ${{ steps.ctx.outputs.active }}
+      pr: ${{ steps.ctx.outputs.pr }}
+      head_ref: ${{ steps.ctx.outputs.head_ref }}
+      base: ${{ steps.ctx.outputs.base }}
+      title: ${{ steps.ctx.outputs.title }}
     steps:
       - name: Resolve PR
         id: ctx
@@ -156,34 +145,68 @@ jobs:
           head="$(printf '%s' "$json" | jq -r '.headRefName')"
           base="$(printf '%s' "$json" | jq -r '.baseRefName')"
           title="$(printf '%s' "$json" | jq -r '.title' | tr '\n' ' ')"
-          same="$(printf '%s' "$json" | jq -r '.headRepository.nameWithOwner // ""')"
 
           if [ "$state" != "OPEN" ]; then
-            echo "PR #$pr is $state; nothing to review" >&2
-            exit 1
+            echo "PR #$pr is $state; nothing to review"
+            echo "active=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if [ "$draft" = "true" ]; then
             echo "PR #$pr is a draft" >&2
             exit 1
           fi
+          same="$(printf '%s' "$json" | jq -r '.headRepository.nameWithOwner // ""')"
           if [ "$same" != "$GITHUB_REPOSITORY" ]; then
             echo "PR #$pr is not same-repo ($same)" >&2
             exit 1
           fi
 
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          echo "head_ref=$head" >> "$GITHUB_OUTPUT"
           {
-            echo "PR=$pr"
-            echo "BASE=$base"
-            echo "HEAD_REF=$head"
-            echo "TITLE=$title"
-          } >> "$GITHUB_ENV"
+            echo "active=true"
+            echo "pr=$pr"
+            echo "head_ref=$head"
+            echo "base=$base"
+            echo "title=$title"
+          } >> "$GITHUB_OUTPUT"
 
+  review-fix:
+    needs: resolve
+    # Unset vars coerce to null/0 in loose equality; format() keeps unset enabled.
+    if: >-
+      needs.resolve.outputs.active == 'true' &&
+      (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
+      (github.event_name == 'workflow_dispatch' ||
+       !(format('{0}', vars.OPENCODE_AUTOFIX_ENABLED) == 'false' || format('{0}', vars.OPENCODE_AUTOFIX_ENABLED) == '0')) &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.pull_request.draft == false &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        !startsWith(github.event.pull_request.head.ref, 'opencode/issue-') &&
+        !contains(github.event.pull_request.labels.*.name, 'needs-human') &&
+        !contains(github.event.pull_request.labels.*.name, 'opencode-autofix-breaker') &&
+        (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) ||
+         (github.event.pull_request.user.type == 'Bot' &&
+          !contains(fromJSON('["github-actions[bot]"]'), github.event.pull_request.user.login))
+        )))
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || inputs.pr-environment }}
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+      id-token: write
+    env:
+      AUTOMERGE: ${{ vars.OPENCODE_PR_AUTOMERGE }}
+      PR: ${{ needs.resolve.outputs.pr }}
+      BASE: ${{ needs.resolve.outputs.base }}
+      HEAD_REF: ${{ needs.resolve.outputs.head_ref }}
+      TITLE: ${{ needs.resolve.outputs.title }}
+    steps:
       - name: Check out the PR branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ steps.ctx.outputs.head_ref }}
+          ref: ${{ needs.resolve.outputs.head_ref }}
           persist-credentials: false
           fetch-depth: 0
 
@@ -214,8 +237,8 @@ jobs:
           command: autofix
           extra-args: >-
             guard
-            --issue ${{ steps.ctx.outputs.pr }}
-            --fingerprint pr-${{ steps.ctx.outputs.pr }}
+            --issue ${{ needs.resolve.outputs.pr }}
+            --fingerprint pr-${{ needs.resolve.outputs.pr }}
             --base-branch ${{ github.event.repository.default_branch }}
           oidc: false
           install-opencode: false
@@ -509,8 +532,8 @@ jobs:
           command: autofix
           extra-args: >-
             record
-            --fingerprint pr-${{ steps.ctx.outputs.pr }}
-            --issue ${{ steps.ctx.outputs.pr }}
+            --fingerprint pr-${{ needs.resolve.outputs.pr }}
+            --issue ${{ needs.resolve.outputs.pr }}
             --kind merge
             --base-branch ${{ github.event.repository.default_branch }}
             --sha ${{ steps.merge.outputs.merge_sha }}

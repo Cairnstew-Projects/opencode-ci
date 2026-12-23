@@ -122,9 +122,18 @@ for path in files:
             ("opencode/issue-", "issue-fix PRs are not excluded from event review"),
             ("GITHUB_RUN_ID", "PR check gate does not exclude its own in-progress run"),
             ('contains("/runs/" + $run + "/")', "PR check gate does not filter checks by run URL"),
+            ("needs.resolve.outputs.active == 'true'", "review-fix is not gated on the resolve job's active output"),
         ):
             if needle not in text:
                 problems.append(f"{pr_wf}: {message} ({needle!r} missing)")
+        # Regression guard: a PR that merged/closed before the job starts (the
+        # host-branch auto-merge race) must resolve to inactive and skip, not
+        # exit 1 and leave a red check on the PR.
+        m = re.search(r'if \[ "\$state" != "OPEN" \]; then(.*?)\n\s*fi\b', text, re.S)
+        if not m or "active=false" not in m.group(1) or "exit 1" in m.group(1):
+            problems.append(
+                f"{pr_wf}: merged/closed PRs must resolve inactive instead of failing"
+            )
     for gen in (
         ".github/workflows/opencode-feature.yml",
         ".github/workflows/opencode-harden.yml",
