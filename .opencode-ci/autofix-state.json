@@ -1,6 +1,15 @@
 {
   "v": 1,
   "fingerprints": {
+    "issue-104": {
+      "attempts": [
+        {
+          "issue": 104,
+          "at": "2026-12-23T11:52:57.713641518Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-100": {
       "attempts": [
         {
@@ -253,6 +262,12 @@
       "fingerprint": "pr-103",
       "issue": 103,
       "at": "2026-12-22T20:53:13.372479031Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "issue-104",
+      "issue": 104,
+      "at": "2026-12-23T11:52:57.713641518Z"
     }
   ]
 }
