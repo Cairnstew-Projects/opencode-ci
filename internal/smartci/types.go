@@ -62,11 +62,11 @@ type ToolLookup interface {
 // Probe is one modular check. Select must be pure: it consults detection facts
 // and tool availability only, never the filesystem or the environment.
 type Probe struct {
-	ID          string `json:"id"`
-	Stack       string `json:"stack"`
-	Title       string `json:"title"`
-	Description string `json:"description,omitempty"`
-	Select      func(f *Facts, tools ToolLookup) Selection
+	ID          string                                     `json:"id"`
+	Stack       string                                     `json:"stack"`
+	Title       string                                     `json:"title"`
+	Description string                                     `json:"description,omitempty"`
+	Select      func(f *Facts, tools ToolLookup) Selection `json:"-"`
 }
 
 // Config is the optional `.opencode-ci.json` `smartci` block. Zero values mean

@@ -216,28 +216,38 @@ func (w *tailWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	n := len(p)
-	total := len(w.head) + len(w.tail) + len(p)
-	if total <= w.max {
+	if !w.truncated && len(w.head)+len(w.tail)+len(p) <= w.max {
 		w.tail = append(w.tail, p...)
 		return n, nil
 	}
 	w.truncated = true
-	// Fill head first up to half the cap, then keep the tail ring.
 	headCap := w.max / 2
+	tailCap := w.max - headCap
 	if len(w.head) < headCap {
 		need := headCap - len(w.head)
-		if need > len(p) {
-			need = len(p)
+		if len(w.tail) > 0 {
+			take := len(w.tail)
+			if take > need {
+				take = need
+			}
+			w.head = append(w.head, w.tail[:take]...)
+			w.tail = w.tail[take:]
+			need -= take
 		}
-		w.head = append(w.head, p[:need]...)
-		p = p[need:]
+		if need > 0 && len(p) > 0 {
+			take := len(p)
+			if take > need {
+				take = need
+			}
+			w.head = append(w.head, p[:take]...)
+			p = p[take:]
+		}
 	}
 	if len(p) > 0 {
 		w.tail = append(w.tail, p...)
-		tailCap := w.max - len(w.head)
-		if len(w.tail) > tailCap {
-			w.tail = w.tail[len(w.tail)-tailCap:]
-		}
+	}
+	if len(w.tail) > tailCap {
+		w.tail = w.tail[len(w.tail)-tailCap:]
 	}
 	return n, nil
 }
@@ -245,11 +255,17 @@ func (w *tailWriter) Write(p []byte) (int, error) {
 func (w *tailWriter) String() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if len(w.head) == 0 {
+	if !w.truncated {
 		return string(w.tail)
 	}
-	if len(w.tail) == 0 {
-		return string(w.head)
+	switch {
+	case len(w.head) == 0 && len(w.tail) == 0:
+		return ""
+	case len(w.head) == 0:
+		return "... (output truncated) ...\n" + string(w.tail)
+	case len(w.tail) == 0:
+		return string(w.head) + "\n... (output truncated) ..."
+	default:
+		return string(w.head) + "\n... (output truncated) ...\n" + string(w.tail)
 	}
-	return string(w.head) + "\n... (output truncated) ...\n" + string(w.tail)
 }

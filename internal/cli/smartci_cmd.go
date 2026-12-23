@@ -250,7 +250,9 @@ func (a *app) cmdSmartciRun(args []string, preConfig string) int {
 		for _, p := range res.Probes {
 			if p.Status == smartci.StatusFailed {
 				failedIDs = append(failedIDs, p.ID)
-				a.gh.Annotate("error", "smart-ci "+p.ID, p.Reason)
+				if f.out != "" {
+					a.gh.Annotate("error", "smart-ci "+p.ID, p.Reason)
+				}
 			}
 		}
 		outputs["smartci_failed_probes"] = strings.Join(failedIDs, ",")

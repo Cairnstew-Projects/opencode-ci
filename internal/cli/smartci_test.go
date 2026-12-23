@@ -26,6 +26,20 @@ func TestSmartciList(t *testing.T) {
 			t.Errorf("list missing %q:\n%s", want, out)
 		}
 	}
+
+	code, out, stderr = runCLI(t, "smartci", "list", "--json")
+	if code != 0 {
+		t.Fatalf("list --json failed: code=%d stderr=%s", code, stderr)
+	}
+	var probes []struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(out), &probes); err != nil {
+		t.Fatalf("invalid list JSON: %v\n%s", err, out)
+	}
+	if len(probes) == 0 || probes[0].ID != "python-lint" {
+		t.Errorf("unexpected probes: %+v", probes)
+	}
 }
 
 func TestSmartciPlanDetectsStacksAndWritesOutputs(t *testing.T) {
@@ -91,6 +105,11 @@ func TestSmartciRunReportsFailureExitCode(t *testing.T) {
 	code, out, stderr := runCLI(t, "smartci", "run", "--path", root, "--json")
 	if code != 1 {
 		t.Fatalf("want exit 1, got %d (%s)", code, stderr)
+	}
+	if err := json.Unmarshal([]byte(out), &struct {
+		Status string `json:"status"`
+	}{}); err != nil {
+		t.Fatalf("run --json emitted invalid JSON: %v\n%s", err, out)
 	}
 	if !strings.Contains(out, `"status": "failed"`) || !strings.Contains(out, "flake check failed") {
 		t.Errorf("unexpected run JSON:\n%s", out)

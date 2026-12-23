@@ -21,13 +21,13 @@ func goProbes() []Probe {
 
 func goProbe(argv []string) func(*Facts, ToolLookup) Selection {
 	return func(f *Facts, tools ToolLookup) Selection {
-		if len(detectGo(f)) == 0 {
+		manifest := f.FirstNonEmpty("go.mod", "go.work")
+		if manifest == "" {
 			return Selection{}
 		}
 		if !tools.Has("go") {
 			return Selection{Applies: true, Reason: "go module detected but go is not installed"}
 		}
-		manifest := f.FirstNonEmpty("go.mod", "go.work")
 		return Selection{
 			Applies: true,
 			Command: cmd(DirOf(manifest), argv...),

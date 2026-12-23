@@ -153,6 +153,26 @@ func TestExecuteTruncatesLargeOutput(t *testing.T) {
 	}
 }
 
+func TestTailWriterKeepsHeadAcrossWrites(t *testing.T) {
+	w := &tailWriter{max: 40}
+	if _, err := w.Write([]byte("HEAD-ERROR: compile failed\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("some middle output line\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("TAIL-SUMMARY\n")); err != nil {
+		t.Fatal(err)
+	}
+	got := w.String()
+	if !w.truncated || !strings.HasPrefix(got, "HEAD-ERROR") {
+		t.Errorf("head was not preserved: %q", got)
+	}
+	if !strings.Contains(got, "(output truncated)") || !strings.HasSuffix(got, "TAIL-SUMMARY\n") {
+		t.Errorf("truncated output = %q", got)
+	}
+}
+
 func TestPunctuationAndReasonHelpers(t *testing.T) {
 	if got := plural(1, ".py file"); got != "1 .py file" {
 		t.Errorf("plural(1) = %q", got)

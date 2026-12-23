@@ -216,6 +216,10 @@ func TestGoProbes(t *testing.T) {
 	if mp.Runnable || !strings.Contains(mp.Reason, "go is not installed") {
 		t.Errorf("go missing probe = %+v", mp)
 	}
+	noModule := planFor(t, map[string]string{"main.go": "package main\n"}, fakeTools{"go": true}, Config{})
+	if _, ok := probeByID(noModule, "go-test"); ok {
+		t.Errorf("go probes should require a module or workspace: %+v", noModule.Probes)
+	}
 }
 
 func TestNodeProbesDetectScriptsAndManager(t *testing.T) {
