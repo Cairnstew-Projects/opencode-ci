@@ -100,6 +100,17 @@ func TestPythonStackRequiresProjectManifest(t *testing.T) {
 	}
 }
 
+func TestDetectionSkipsToolStateTemplatesAndLooseScripts(t *testing.T) {
+	plan := planFor(t, map[string]string{
+		".opencode/pyproject.toml": "[project]\nname = \"tool-state\"\n",
+		"templates/ruff.toml":      "line-length = 100\n",
+		"scripts/helper.js":        "console.log('hi')\n",
+	}, fakeTools{"ruff": true}, Config{})
+	if len(plan.Stacks) != 0 || len(plan.Probes) != 0 {
+		t.Errorf("skipped dirs or loose JS selected stacks/probes: %+v", plan)
+	}
+}
+
 func TestPythonLintUsesOnlyConfiguredLinter(t *testing.T) {
 	files := map[string]string{
 		"pyproject.toml": "[tool.pylint]\ndisable = [\"C0114\"]\n",
@@ -141,7 +152,7 @@ func TestPythonLintUsesOnlyConfiguredLinter(t *testing.T) {
 		"src/app.py":     "print('hi')\n",
 	}, fakeTools{"ruff": true}, Config{})
 	rp, ok := probeByID(ruffPlan, "python-lint")
-	if !ok || strings.Join(rp.Command.Argv, " ") != "ruff check --exclude *.ipynb ." {
+	if !ok || strings.Join(rp.Command.Argv, " ") != "ruff check --extend-exclude *.ipynb ." {
 		t.Errorf("ruff probe = %+v", rp)
 	}
 }
@@ -172,6 +183,17 @@ func TestPythonTestsSelection(t *testing.T) {
 	ulp, ok := probeByID(uvLock, "python-tests")
 	if !ok || !ulp.Runnable || strings.Join(ulp.Command.Argv, " ") != "uv run pytest -q" {
 		t.Fatalf("uv python-tests = %+v", ulp)
+	}
+
+	withPoetry := map[string]string{
+		"poetry.lock":     "[[package]]\nname = \"demo\"\n",
+		"pyproject.toml":  "[tool.poetry]\nname = \"demo\"\n",
+		"tests/test_a.py": "def test_ok():\n    assert True\n",
+	}
+	poetryLock := planFor(t, withPoetry, fakeTools{"poetry": true, "pytest": true}, Config{})
+	plp, ok := probeByID(poetryLock, "python-tests")
+	if !ok || !plp.Runnable || strings.Join(plp.Command.Argv, " ") != "poetry run pytest -q" {
+		t.Fatalf("poetry python-tests = %+v", plp)
 	}
 
 	noTests := planFor(t, map[string]string{
@@ -296,6 +318,10 @@ func TestMiscStackProbes(t *testing.T) {
 	tf, _ := probeByID(plan, "terraform-fmt")
 	if strings.Join(tf.Command.Argv, " ") != "terraform fmt -check -recursive" {
 		t.Errorf("terraform argv = %v", tf.Command.Argv)
+	}
+	sh, _ := probeByID(plan, "shell-shellcheck")
+	if strings.Join(sh.Command.Argv, " ") != "shellcheck --severity=warning deploy/run.sh" {
+		t.Errorf("shellcheck argv = %v", sh.Command.Argv)
 	}
 }
 

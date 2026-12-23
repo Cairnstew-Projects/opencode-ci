@@ -46,7 +46,7 @@ agree and the digest is reproducible.
 
 | Stack | Probes | What runs |
 |---|---|---|
-| `python` | `python-lint` | Runs the linter the project configures (`[tool.pylint]`/`.pylintrc`, `[tool.ruff]`/`ruff.toml`, or `.flake8`): `ruff check --exclude '*.ipynb' .`, `pylint .`, or `flake8 .`. Unconfigured projects are not linted, and a missing configured tool is a skip. |
+| `python` | `python-lint` | Runs the linter the project configures (`[tool.pylint]`/`.pylintrc`, `[tool.ruff]`/`ruff.toml`, or `.flake8`): `ruff check --extend-exclude '*.ipynb' .`, `pylint .`, or `flake8 .`. Unconfigured projects are not linted, and a missing configured tool is a skip. |
 | | `python-tests` | `uv run pytest -q` when `uv.lock` and `uv` exist (so project dependencies resolve), `poetry run pytest -q` with `poetry.lock`, or `pytest -q` otherwise, when test files (`test_*.py`, `*_test.py`, `tests/`, `conftest.py`, or pytest config) exist. |
 | | `python-types` | `mypy .` or `pyright` when the project configures type checking (`mypy.ini`, `[tool.mypy]`, `pyrightconfig.json`, `[tool.pyright]`). |
 | `nix` | `nix-flake-check` | `nix flake check --no-build` in the flake's directory when `flake.nix` exists. |

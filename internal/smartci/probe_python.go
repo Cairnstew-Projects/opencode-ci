@@ -101,7 +101,7 @@ func selectPythonLint(f *Facts, tools ToolLookup) Selection {
 	case "ruff":
 		// Notebook cells are generated report artifacts in many repositories;
 		// lint Python sources instead so a configured ruff run stays truthful.
-		argv = []string{"ruff", "check", "--exclude", "*.ipynb", "."}
+		argv = []string{"ruff", "check", "--extend-exclude", "*.ipynb", "."}
 	case "pylint":
 		argv = []string{"pylint", "."}
 	case "flake8":
