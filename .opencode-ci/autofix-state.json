@@ -83,6 +83,15 @@
       ],
       "needsHuman": true
     },
+    "pr-109": {
+      "attempts": [
+        {
+          "issue": 109,
+          "at": "2026-12-23T14:15:24.946594509Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-92": {
       "attempts": [
         {
@@ -335,6 +344,12 @@
       "fingerprint": "pr-108",
       "issue": 108,
       "at": "2026-12-23T13:53:41.732840566Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-109",
+      "issue": 109,
+      "at": "2026-12-23T14:15:24.946594509Z"
     }
   ]
 }
