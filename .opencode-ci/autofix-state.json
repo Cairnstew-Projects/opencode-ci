@@ -1,6 +1,14 @@
 {
   "v": 1,
   "fingerprints": {
+    "flow-slop": {
+      "attempts": [
+        {
+          "at": "2026-12-23T22:54:17.502935888Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "issue-104": {
       "attempts": [
         {
@@ -375,6 +383,11 @@
       "fingerprint": "pr-110",
       "issue": 110,
       "at": "2026-12-23T22:22:33.821558569Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "flow-slop",
+      "at": "2026-12-23T22:54:17.502935888Z"
     }
   ]
 }
