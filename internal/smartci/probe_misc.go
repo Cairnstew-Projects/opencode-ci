@@ -41,7 +41,7 @@ func selectShellcheck(f *Facts, tools ToolLookup) Selection {
 			Reason:  plural(len(files), "shell script") + " detected but shellcheck is not installed",
 		}
 	}
-	argv := append([]string{"shellcheck"}, files...)
+	argv := append([]string{"shellcheck", "--severity=warning"}, files...)
 	return Selection{
 		Applies: true,
 		Command: cmd("", argv...),

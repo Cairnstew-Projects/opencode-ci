@@ -45,24 +45,29 @@ func (pathLookup) Has(name string) bool {
 	return err == nil
 }
 
+// pythonManifests identify a Python project (dependency or tool config). A
+// loose .py file in a polyglot repository is not enough to select Python
+// tooling, which would otherwise lint unrelated repository scripts.
+var pythonManifests = []string{
+	"pyproject.toml", "setup.py", "setup.cfg", "requirements.txt",
+	"requirements-dev.txt", "Pipfile", "poetry.lock", "uv.lock",
+	"pytest.ini", "tox.ini", "mypy.ini", ".pylintrc", "pylintrc",
+	"ruff.toml", ".ruff.toml", ".flake8", "manage.py",
+}
+
 func detectPython(f *Facts) []string {
-	manifests := []string{
-		"pyproject.toml", "setup.py", "setup.cfg", "requirements.txt",
-		"requirements-dev.txt", "Pipfile", "poetry.lock", "uv.lock",
-		"pytest.ini", "tox.ini", "mypy.ini", ".pylintrc", "pylintrc",
-		"ruff.toml", ".ruff.toml", ".flake8", "manage.py",
-	}
 	var ev []string
-	for _, name := range manifests {
+	for _, name := range pythonManifests {
 		ev = append(ev, f.FindBase(name)...)
 	}
-	if len(ev) > 0 {
-		return limitEvidence(ev, 5)
+	if len(ev) == 0 {
+		return nil
 	}
+	ev = limitEvidence(ev, 5)
 	if n := f.CountExt(".py"); n > 0 {
-		return []string{plural(n, ".py file")}
+		ev = append(ev, plural(n, ".py file"))
 	}
-	return nil
+	return ev
 }
 
 func detectNix(f *Facts) []string {
@@ -91,16 +96,11 @@ func detectGo(f *Facts) []string {
 func detectNode(f *Facts) []string {
 	var ev []string
 	ev = append(ev, f.FindBase("package.json")...)
+	ev = append(ev, f.FindBase("tsconfig.json")...)
 	for _, lock := range []string{"pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "package-lock.json"} {
 		ev = append(ev, f.FindBase(lock)...)
 	}
-	if len(ev) > 0 {
-		return limitEvidence(ev, 5)
-	}
-	if f.CountExt(".ts")+f.CountExt(".tsx")+f.CountExt(".js")+f.CountExt(".jsx") > 0 {
-		return []string{"JavaScript/TypeScript sources"}
-	}
-	return nil
+	return limitEvidence(ev, 5)
 }
 
 func detectRust(f *Facts) []string {

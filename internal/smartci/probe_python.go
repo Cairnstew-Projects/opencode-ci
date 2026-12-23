@@ -81,32 +81,27 @@ func configuredPythonLinter(f *Facts) string {
 }
 
 func selectPythonLint(f *Facts, tools ToolLookup) Selection {
-	evidence := detectPython(f)
-	if len(evidence) == 0 {
+	if len(detectPython(f)) == 0 {
 		return Selection{}
 	}
+	// Only lint when the project configures a linter. Imposing an unconfigured
+	// tool would fail repositories that never adopted it.
 	configured := configuredPythonLinter(f)
-	candidates := []string{"ruff", "pylint", "flake8"}
-	if configured != "" {
-		candidates = append([]string{configured}, removeString(candidates, configured)...)
+	if configured == "" {
+		return Selection{}
 	}
-	chosen := hasAny(tools, candidates...)
-	if chosen == "" {
+	if !tools.Has(configured) {
 		return Selection{
 			Applies: true,
-			Reason:  "no supported linter installed (tried ruff, pylint, flake8)",
+			Reason:  configured + " configured but not installed",
 		}
 	}
-	reason := chosen + " selected"
-	if configured == chosen {
-		reason = chosen + " selected from project config"
-	} else if configured != "" {
-		reason = configured + " configured but unavailable; using " + chosen
-	}
 	var argv []string
-	switch chosen {
+	switch configured {
 	case "ruff":
-		argv = []string{"ruff", "check", "."}
+		// Notebook cells are generated report artifacts in many repositories;
+		// lint Python sources instead so a configured ruff run stays truthful.
+		argv = []string{"ruff", "check", "--exclude", "*.ipynb", "."}
 	case "pylint":
 		argv = []string{"pylint", "."}
 	case "flake8":
@@ -115,7 +110,7 @@ func selectPythonLint(f *Facts, tools ToolLookup) Selection {
 	return Selection{
 		Applies: true,
 		Command: cmd(pythonRoot(f), argv...),
-		Reason:  reason,
+		Reason:  configured + " selected from project config",
 	}
 }
 
@@ -142,18 +137,28 @@ func selectPythonTests(f *Facts, tools ToolLookup) Selection {
 	if len(detectPython(f)) == 0 || !hasPythonTests(f) {
 		return Selection{}
 	}
+	// Prefer the project's managed environment when a lockfile exists, so
+	// imports resolve against installed dependencies rather than the global
+	// interpreter the workflow happens to install pytest into.
+	if len(f.FindBase("uv.lock")) > 0 && tools.Has("uv") {
+		return Selection{
+			Applies: true,
+			Command: cmd(pythonRoot(f), "uv", "run", "pytest", "-q"),
+			Reason:  "pytest via uv.lock",
+		}
+	}
+	if len(f.FindBase("poetry.lock")) > 0 && tools.Has("poetry") {
+		return Selection{
+			Applies: true,
+			Command: cmd(pythonRoot(f), "poetry", "run", "pytest", "-q"),
+			Reason:  "pytest via poetry.lock",
+		}
+	}
 	if tools.Has("pytest") {
 		return Selection{
 			Applies: true,
 			Command: cmd(pythonRoot(f), "pytest", "-q"),
 			Reason:  "pytest available",
-		}
-	}
-	if len(f.FindBase("uv.lock")) > 0 && tools.Has("uv") {
-		return Selection{
-			Applies: true,
-			Command: cmd(pythonRoot(f), "uv", "run", "pytest", "-q"),
-			Reason:  "pytest via uv",
 		}
 	}
 	return Selection{
@@ -197,14 +202,4 @@ func selectPythonTypes(f *Facts, tools ToolLookup) Selection {
 		Command: cmd(pythonRoot(f), argv...),
 		Reason:  chosen + " selected from project config",
 	}
-}
-
-func removeString(items []string, drop string) []string {
-	out := make([]string, 0, len(items))
-	for _, s := range items {
-		if s != drop {
-			out = append(out, s)
-		}
-	}
-	return out
 }
