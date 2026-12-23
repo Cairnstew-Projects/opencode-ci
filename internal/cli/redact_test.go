@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
 )
 
 func TestRunRedactsOutputsAndStripsChildEnv(t *testing.T) {
@@ -177,6 +180,18 @@ func TestRedactArtifacts(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(dir, "b.txt"))
 	if string(b) != "clean\n" {
 		t.Fatalf("clean file modified: %q", b)
+	}
+}
+
+func TestRedactArtifactsWarnsOnScanFailure(t *testing.T) {
+	var out bytes.Buffer
+	log := logx.New(logx.Options{Out: &out, Level: logx.Warn})
+	missing := filepath.Join(t.TempDir(), "missing")
+
+	redactArtifacts(missing, []string{"super-secret-key-789"}, log)
+
+	if !strings.Contains(out.String(), "could not scan artifacts for redaction") {
+		t.Fatalf("walk error was silently ignored: %q", out.String())
 	}
 }
 
