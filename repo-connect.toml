@@ -15,6 +15,7 @@ subscribers = [
   "researcher-python",
   "Cairnstew-Projects.github.io",
   "paper-handler",
+  "nixos-config",
 ]
 schema = { type = "object", required = ["upstream", "issue", "action", "state_reason", "title", "url", "updated_at"], additionalProperties = false, properties = { upstream = { type = "string", pattern = "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" }, issue = { type = "integer", minimum = 1 }, action = { type = "string", enum = ["closed", "reopened"] }, state_reason = { type = "string" }, title = { type = "string" }, url = { type = "string" }, updated_at = { type = "string" } } }
 
@@ -27,5 +28,6 @@ subscribers = [
   "researcher-python",
   "Cairnstew-Projects.github.io",
   "paper-handler",
+  "nixos-config",
 ]
 schema = { type = "object", required = ["tag", "url"], additionalProperties = false, properties = { tag = { type = "string" }, sha = { type = "string" }, url = { type = "string" }, title = { type = "string" }, summary = { type = "string" } } }
