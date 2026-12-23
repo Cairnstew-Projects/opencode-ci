@@ -153,6 +153,28 @@ for path in files:
         elif "context: ${{ inputs.context }}" not in text:
             problems.append(f"{gen_wf}: does not forward inputs.context to the action")
 
+smartci_wf = pathlib.Path(".github/workflows/opencode-smartci.yml")
+if smartci_wf.exists():
+    text = smartci_wf.read_text()
+    for needle, message in (
+        ("command: smartci", "missing smartci plan/run action call"),
+        ("extra-args: >-", "smartci action args are not passed through extra-args"),
+        ("smartci_has_python", "missing detected-stack workflow outputs"),
+        ("needs.plan.outputs.probe_count", "run job is not gated on the plan's probe count"),
+    ):
+        if needle not in text:
+            problems.append(f"{smartci_wf}: {message} ({needle!r} missing)")
+    if "oidc: true" in text or "install-opencode: true" in text:
+        problems.append(f"{smartci_wf}: smartci must stay model-free (no oidc/install-opencode true)")
+defaults_text = pathlib.Path(".github/workflows/opencode-defaults.yml").read_text()
+for needle, message in (
+    ("enable-smartci", "missing enable-smartci input"),
+    ("run_smartci", "missing smartci routing output"),
+    ("opencode-smartci.yml@", "missing smartci reusable workflow job"),
+):
+    if needle not in defaults_text:
+        problems.append(f".github/workflows/opencode-defaults.yml: {message} ({needle!r} missing)")
+
 ALLOWED_SCHEDULED_WORKFLOWS = {
     ".github/workflows/opencode-scheduled.yml",
     ".github/workflows/opencode-failure-review.yml",

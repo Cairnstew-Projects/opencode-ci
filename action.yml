@@ -7,7 +7,7 @@ branding:
 
 inputs:
   command:
-    description: "Command to run: run, gate, usage, upstream, failures, autofix, schedule, or slop."
+    description: "Command to run: run, gate, usage, upstream, failures, autofix, schedule, slop, or smartci."
     required: false
     default: run
   prompt:
@@ -229,6 +229,60 @@ outputs:
   harden_anchor:
     description: "schedule plan: resolved harden every-other-day anchor."
     value: ${{ steps.run.outputs.harden_anchor }}
+  smartci_status:
+    description: "smartci run: passed or failed."
+    value: ${{ steps.run.outputs.smartci_status }}
+  smartci_passed:
+    description: "smartci: number of probes that passed."
+    value: ${{ steps.run.outputs.smartci_passed }}
+  smartci_failed:
+    description: "smartci: number of probes that failed."
+    value: ${{ steps.run.outputs.smartci_failed }}
+  smartci_skipped:
+    description: "smartci: number of probes skipped (missing tools)."
+    value: ${{ steps.run.outputs.smartci_skipped }}
+  smartci_failed_probes:
+    description: "smartci: comma-separated ids of failing probes."
+    value: ${{ steps.run.outputs.smartci_failed_probes }}
+  smartci_report:
+    description: "smartci: path to the Markdown/JSON report file."
+    value: ${{ steps.run.outputs.smartci_report }}
+  smartci_probes:
+    description: "smartci plan: comma-separated selected probe ids."
+    value: ${{ steps.run.outputs.smartci_probes }}
+  smartci_runnable_probes:
+    description: "smartci plan: comma-separated probes whose tool is available."
+    value: ${{ steps.run.outputs.smartci_runnable_probes }}
+  smartci_probe_count:
+    description: "smartci plan: number of selected probes."
+    value: ${{ steps.run.outputs.smartci_probe_count }}
+  smartci_has_python:
+    description: "smartci plan: a Python project was detected."
+    value: ${{ steps.run.outputs.smartci_has_python }}
+  smartci_has_nix:
+    description: "smartci plan: a Nix project was detected."
+    value: ${{ steps.run.outputs.smartci_has_nix }}
+  smartci_has_go:
+    description: "smartci plan: a Go project was detected."
+    value: ${{ steps.run.outputs.smartci_has_go }}
+  smartci_has_node:
+    description: "smartci plan: a Node project was detected."
+    value: ${{ steps.run.outputs.smartci_has_node }}
+  smartci_has_rust:
+    description: "smartci plan: a Rust project was detected."
+    value: ${{ steps.run.outputs.smartci_has_rust }}
+  smartci_has_shell:
+    description: "smartci plan: shell scripts were detected."
+    value: ${{ steps.run.outputs.smartci_has_shell }}
+  smartci_has_terraform:
+    description: "smartci plan: Terraform files were detected."
+    value: ${{ steps.run.outputs.smartci_has_terraform }}
+  smartci_has_docker:
+    description: "smartci plan: a Dockerfile was detected."
+    value: ${{ steps.run.outputs.smartci_has_docker }}
+  smartci_has_github_actions:
+    description: "smartci plan: GitHub Actions workflows were detected."
+    value: ${{ steps.run.outputs.smartci_has_github_actions }}
 
 runs:
   using: composite
@@ -432,8 +486,13 @@ runs:
             # `slop scan`: deterministic, no model spend; sub-command and
             # flags arrive through extra-args. Set install-opencode: false.
             ;;
+          smartci)
+            # `smartci list|plan|run`: deterministic, no model spend;
+            # sub-command and flags arrive through extra-args. Set
+            # install-opencode: false.
+            ;;
           *)
-            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|upstream|failures|autofix|schedule|slop)" >&2
+            echo "opencode-ci: unknown command '$INPUT_COMMAND' (want run|gate|usage|upstream|failures|autofix|schedule|slop|smartci)" >&2
             exit 2
             ;;
         esac

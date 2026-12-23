@@ -304,6 +304,13 @@ The project treats prompts as code:
   extensions from `.opencode-ci.json`. No cron strings are routed through the
   reusable workflow. See [`docs/defaults.md`](docs/defaults.md) and
   [`docs/configuration.md`](docs/configuration.md#schedules).
+- **Smart auto-selected tests**: `opencode-ci smartci` detects a project's
+  infrastructure (Python, Nix, Go, Node, Rust, shell, Terraform, Docker,
+  GitHub Actions) and runs only the matching modular probes — ruff/pylint,
+  pytest, `nix flake check`, `go test`, package scripts, and more — with no
+  config, no model spend, and no credentials. Add the reusable workflow to any
+  repository on `push` with one `uses:` line. See
+  [`docs/smartci.md`](docs/smartci.md).
 - **Scaffold a new one** with `opencode-ci prompt new <name>`; it writes a
   lint-clean skeleton. See [`docs/prompts.md`](docs/prompts.md).
 - **A hardening runner**: `harden` surveys a project, hardens and modularizes
@@ -335,6 +342,7 @@ See [`docs/efficiency.md`](docs/efficiency.md).
 | `opencode-ci report` | Summarise an NDJSON event stream. |
 | `opencode-ci prompt list/new/render/lint` | List, scaffold, render, or lint prompt templates. |
 | `opencode-ci upstream file/init/status/poll/receive/digest/sweep/doctor` | Validate, file, track, and locally receive upstream issue/release events. |
+| `opencode-ci smartci list/plan/run` | Detect project infrastructure and run auto-selected, model-free test probes. |
 | `opencode-ci failures list/file` | Digest recent failed Actions runs; file deduplicated issues. |
 | `opencode-ci schedule plan/lint` | Resolve due built-ins/extensions for an explicit schedule group; validate schedule config. |
 | `opencode-ci autofix guard/record` | Record per-failure attempts with a rolling cap and circuit breaker on the bot-only state branch; see [`docs/autofix.md`](docs/autofix.md). |
@@ -426,6 +434,8 @@ Onboarding a repository and the repo-connect pub/sub model:
 [`docs/upstream.md`](docs/upstream.md).
 Watching scheduled CI drift: [`docs/failures.md`](docs/failures.md).
 Automatic issue/PR fixing and guardrails: [`docs/autofix.md`](docs/autofix.md).
+Auto-selected, model-free test probes in any repository:
+[`docs/smartci.md`](docs/smartci.md).
 Enabling everything in one call: [`docs/defaults.md`](docs/defaults.md).
 Operating the automation org (kill switch, rotation, rollback, canary):
 [`docs/runbook.md`](docs/runbook.md).

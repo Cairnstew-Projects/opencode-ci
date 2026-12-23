@@ -57,6 +57,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return a.cmdSchedule(rest)
 	case "slop":
 		return a.cmdSlop(rest)
+	case "smartci":
+		return a.cmdSmartci(rest)
 	case "config":
 		return a.cmdConfig(rest)
 	case "version", "--version", "-v":

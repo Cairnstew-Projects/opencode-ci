@@ -24,6 +24,7 @@ import (
 	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/schedule"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/smartci"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
@@ -116,6 +117,7 @@ type Config struct {
 	Upstream     Upstream                  `json:"upstream,omitempty"`
 	Failures     Failures                  `json:"failures,omitempty"`
 	Schedules    map[string]schedule.Group `json:"schedules,omitempty"`
+	SmartCI      smartci.Config            `json:"smartci,omitempty"`
 	ArtifactsDir string                    `json:"artifactsDir,omitempty"`
 	Source       string                    `json:"-"`
 }
@@ -202,6 +204,7 @@ func Default() Config {
 			},
 			ExcludeWorkflows: nil,
 		},
+		SmartCI:      smartci.DefaultConfig(),
 		ArtifactsDir: ".opencode-ci",
 	}
 }
@@ -323,6 +326,9 @@ func (c *Config) Validate() error {
 		if err := schedule.ValidateGroup(name, group); err != nil {
 			return fmt.Errorf("config: %w", err)
 		}
+	}
+	if err := c.SmartCI.Validate(); err != nil {
+		return fmt.Errorf("config: %w", err)
 	}
 	return nil
 }

@@ -63,6 +63,9 @@
     },
     "schedules": {
       "$ref": "#/$defs/schedules"
+    },
+    "smartci": {
+      "$ref": "#/$defs/smartci"
     }
   },
   "additionalProperties": false,
@@ -442,6 +445,38 @@
         },
         "closeResolved": {
           "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "smartci": {
+      "type": "object",
+      "description": "Overrides for the auto-selected smart-ci test suite. Zero config is required: stacks and probes are detected from the project.",
+      "properties": {
+        "disable": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Stacks or probe ids to exclude from selection."
+        },
+        "only": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Restrict selection to these stacks or probe ids."
+        },
+        "timeout": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Per-probe timeout as a Go duration (default 10m)."
+        },
+        "failOnMissingTools": {
+          "type": "boolean",
+          "description": "Count a skipped probe whose tool is unavailable as a failure."
         }
       },
       "additionalProperties": false

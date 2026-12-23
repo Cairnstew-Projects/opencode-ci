@@ -18,6 +18,7 @@ internal/
   github/                 REST client (issues, Contents API), GITHUB_OUTPUT, step summary, annotations, masks
   upstream/               upstream proposal validation, filing, tracking, local event receivers
   failures/               failed-run digest, issue dedupe, loop-safe filing
+  smartci/                infrastructure detection and auto-selected test probes (no model)
   autofix/                per-failure attempt caps, daily cap, red-merge breaker, state store
   backoff/                context-aware retry waits
   repair/                 bounded failure-repair dispatcher
@@ -50,6 +51,7 @@ once and inherits every action:
   opencode-failures.yml   reusable: failed-run sweep + review + bounded repair
   opencode-manual.yml     reusable: dispatch-only triage/review/fix-ci
   opencode-gate.yml       reusable: budget gate only
+  opencode-smartci.yml    reusable: deterministic auto-selected test suite (plan + run)
   upstream-watch.yml      reusable: manual upstream issue poller fallback
   opencode-upstream-publish.yml  repo-connect publisher for upstream.issue.changed
   opencode-release-publish.yml   repo-connect publisher for repo.released
@@ -265,3 +267,7 @@ a test run.
 - New schedule cadence or built-in action: extend `internal/schedule` with a
   table test and update `docs/configuration.md#schedules`; never reintroduce
   cron routing in `opencode-defaults.yml`.
+- New smart-ci probe: add a file in `internal/smartci` with a `Probe` whose
+  `Select` reads only `Facts` and `ToolLookup`, register it in `AllProbes`,
+  extend the stack detector if needed, add table tests, and document the
+  stack/probe in `docs/smartci.md`. Never execute a tool inside `Select`.

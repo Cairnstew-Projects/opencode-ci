@@ -291,3 +291,26 @@ func TestSchedulesValidationRejectsBadConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestSmartCIBlockDefaultsAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ci.json")
+	if err := os.WriteFile(path, []byte(`{"smartci":{"disable":["nix"],"timeout":"5m"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(cfg.SmartCI.Disable) != 1 || cfg.SmartCI.Disable[0] != "nix" || cfg.SmartCI.Timeout != "5m" {
+		t.Errorf("smartci config = %+v", cfg.SmartCI)
+	}
+
+	bad := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(bad, []byte(`{"smartci":{"disable":["not-a-probe"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(bad); err == nil {
+		t.Error("unknown smartci probe should fail validation")
+	}
+}
