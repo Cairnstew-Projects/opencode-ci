@@ -46,14 +46,14 @@ agree and the digest is reproducible.
 
 | Stack | Probes | What runs |
 |---|---|---|
-| `python` | `python-lint` | The configured linter (`ruff`, `pylint`, or `flake8`); project config such as `[tool.pylint]`, `.pylintrc`, `[tool.ruff]`, `ruff.toml`, or `.flake8` picks the preferred tool, with an available fallback. `ruff check .`, `pylint .`, or `flake8 .`. |
-| | `python-tests` | `pytest -q` when test files (`test_*.py`, `*_test.py`, `tests/`, `conftest.py`, or pytest config) exist; falls back to `uv run pytest -q` when `uv.lock` and `uv` are present. |
+| `python` | `python-lint` | Runs the linter the project configures (`[tool.pylint]`/`.pylintrc`, `[tool.ruff]`/`ruff.toml`, or `.flake8`): `ruff check --extend-exclude '*.ipynb' .`, `pylint .`, or `flake8 .`. Unconfigured projects are not linted, and a missing configured tool is a skip. |
+| | `python-tests` | `uv run pytest -q` when `uv.lock` and `uv` exist (so project dependencies resolve), `poetry run pytest -q` with `poetry.lock`, or `pytest -q` otherwise, when test files (`test_*.py`, `*_test.py`, `tests/`, `conftest.py`, or pytest config) exist. |
 | | `python-types` | `mypy .` or `pyright` when the project configures type checking (`mypy.ini`, `[tool.mypy]`, `pyrightconfig.json`, `[tool.pyright]`). |
 | `nix` | `nix-flake-check` | `nix flake check --no-build` in the flake's directory when `flake.nix` exists. |
 | `go` | `go-test`, `go-vet` | `go test ./...` and `go vet ./...` in the module directory. |
 | `node` | `node-test`, `node-lint`, `node-typecheck` | The package manager script (`test`, `lint`, `typecheck`/`type-check`) with the detected manager (`pnpm`, `bun`, `yarn`, or `npm`). `node-typecheck` falls back to `tsc --noEmit` when `tsconfig.json` exists. The npm "no test specified" placeholder is not selected. |
 | `rust` | `rust-test` | `cargo test` in the crate directory. |
-| `shell` | `shell-shellcheck` | `shellcheck` over `.sh` files and shebang shell scripts. |
+| `shell` | `shell-shellcheck` | `shellcheck --severity=warning` over `.sh` files and shebang shell scripts. |
 | `terraform` | `terraform-fmt` | `terraform fmt -check -recursive` (or `tofu` when `terraform` is absent) when `.tf` files exist. |
 | `docker` | `docker-hadolint` | `hadolint` over `Dockerfile`, `Containerfile`, and `*.dockerfile`. |
 | `github-actions` | `actions-actionlint` | `actionlint` over `.github/workflows/*.yml` and `*.yaml`. |
@@ -88,7 +88,9 @@ Inputs (all optional):
 | `only` | `""` | Comma-separated stacks or probe ids to restrict selection to. |
 | `disable` | `""` | Comma-separated stacks or probe ids to exclude. |
 | `timeout` | config (`10m`) | Per-probe timeout (Go duration). |
-| `setup` | `""` | Shell command to prepare project dependencies before the run (runs after automated runtime setup). |
+| `setup-python` | `3.12` | Python version for `actions/setup-python` (empty selects 3.12). |
+| `setup-uv` | `false` | Install `uv` before the project setup command. |
+| `setup` | `""` | Shell command to prepare project dependencies before the run (runs after automated runtime setup). The defaults router forwards its `setup`, `setup-python`, and `setup-uv` inputs. |
 | `install-tools` | `true` | Install `pytest`, `ruff`, and `pylint` for detected Python projects. |
 
 Outputs: `status`, `passed`, `failed`, `skipped`, `failed_probes`, `report`,
@@ -184,5 +186,8 @@ validation. See [`configuration.md`](configuration.md#smartci).
 - The reusable workflow requests `contents: read` only and installs nothing
   beyond the runtimes for detected stacks plus the three lightweight Python
   tools when `install-tools` is enabled.
-- Detection skips `.git`, dependency and build directories, virtualenvs, and
-  caches, so vendored code never selects a stack or runs a probe.
+- Detection skips `.git`, dependency and build directories, virtualenvs,
+  `.opencode`/`.direnv`/`.devenv` tool state, `templates` scaffolding, and
+  caches, so vendored or generated code never selects a stack or runs a probe.
+  A Python project needs a manifest/config (`pyproject.toml`, `uv.lock`,
+  linter config, ...) rather than a loose `.py` script in a polyglot repo.

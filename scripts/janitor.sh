@@ -56,6 +56,7 @@ for repo in "${repos[@]}"; do
   count="$(jq 'length' <<<"$prs")"
   [ "$count" -gt 0 ] || continue
 
+  # shellcheck disable=SC2034 # title is read to keep the tab-separated columns aligned
   while IFS=$'\t' read -r number title head draft mergeable merge_state author created; do
     [ -n "$number" ] || continue
     created_epoch="$(date -u -d "$created" +%s 2>/dev/null || echo "$now")"

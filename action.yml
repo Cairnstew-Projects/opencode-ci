@@ -511,5 +511,6 @@ runs:
       with:
         name: ${{ inputs.artifact-name != '' && inputs.artifact-name || format('opencode-ci-{0}-{1}', github.run_id, github.job) }}
         path: ${{ inputs.artifacts-dir }}
+        include-hidden-files: true
         if-no-files-found: ignore
         retention-days: 14

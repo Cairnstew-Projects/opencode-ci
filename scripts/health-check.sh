@@ -101,6 +101,7 @@ for repo in "${repos[@]}"; do
   else
     drift=()
     grep -qF 'uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-defaults.yml@' <<<"$caller" || drift+=("defaults workflow not called")
+    # shellcheck disable=SC2016 # these are literal GitHub expressions matched verbatim
     for needle in \
       'types: [opened, reopened, labeled, closed]' \
       'pr-environment:' \

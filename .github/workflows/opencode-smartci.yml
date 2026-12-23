@@ -55,6 +55,14 @@ on:
         description: "Per-probe timeout (Go duration, default 10m)"
         type: string
         default: ""
+      setup-python:
+        description: "Python version for the setup-python step (empty selects 3.12)"
+        type: string
+        default: ""
+      setup-uv:
+        description: "Install uv before preparing the project"
+        type: boolean
+        default: false
       setup:
         description: "Optional shell command to prepare project dependencies before the run"
         type: string
@@ -171,7 +179,14 @@ jobs:
         if: needs.plan.outputs.has_python == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ inputs.setup-python || '3.12' }}
+
+      - name: Set up uv
+        if: needs.plan.outputs.has_python == 'true' && inputs.setup-uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ inputs.setup-python || '3.12' }}
+          enable-cache: true
 
       - name: Set up Go
         if: needs.plan.outputs.has_go == 'true'
@@ -191,7 +206,7 @@ jobs:
         if: needs.plan.outputs.has_python == 'true' && format('{0}', inputs.install-tools) != 'false'
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet --disable-pip-version-check pytest ruff pylint
+          python3 -m pip install --quiet --disable-pip-version-check pytest ruff pylint flake8
 
       - name: Prepare project
         if: format('{0}', inputs.setup) != ''

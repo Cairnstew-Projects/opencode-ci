@@ -26,6 +26,9 @@ var skipDirs = map[string]bool{
 	".mypy_cache": true, ".pytest_cache": true, ".tox": true, ".ruff_cache": true,
 	".next": true, ".nuxt": true, ".cache": true, ".gradle": true,
 	".terraform": true, ".idea": true, ".vscode": true, "Pods": true,
+	// Local tool state and scaffolding templates are not the project's own
+	// runnable infrastructure.
+	".opencode": true, ".direnv": true, ".devenv": true, "templates": true,
 }
 
 // Facts is the lightweight project inventory detection produces. All paths

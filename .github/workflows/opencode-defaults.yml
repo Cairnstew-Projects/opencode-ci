@@ -604,6 +604,10 @@ jobs:
     permissions:
       contents: read
     uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-smartci.yml@main
+    with:
+      setup-python: ${{ inputs.setup-python }}
+      setup-uv: ${{ inputs.setup-uv }}
+      setup: ${{ inputs.setup }}
 
   failures:
     needs: plan

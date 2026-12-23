@@ -80,12 +80,38 @@ func TestDetectStacksFromEvidence(t *testing.T) {
 	if _, ok := ids[StackNode]; ok {
 		t.Errorf("node should not be detected (node_modules is skipped): %+v", stacks)
 	}
+	if _, ok := ids[StackShell]; !ok || len(ids[StackShell].Evidence) == 0 {
+		t.Errorf("shell scripts should be detected: %+v", stacks)
+	}
 	if len(ids[StackPython].Evidence) == 0 || ids[StackPython].Evidence[0] != "pyproject.toml" {
 		t.Errorf("python evidence = %v", ids[StackPython].Evidence)
 	}
 }
 
-func TestPythonLintPrefersConfigAndFallsBack(t *testing.T) {
+func TestPythonStackRequiresProjectManifest(t *testing.T) {
+	plan := planFor(t, map[string]string{"scripts/helper.py": "print('hi')\n"}, fakeTools{"ruff": true}, Config{})
+	if _, ok := probeByID(plan, "python-lint"); ok {
+		t.Errorf("loose .py files should not select python-lint: %+v", plan.Probes)
+	}
+	for _, st := range plan.Stacks {
+		if st.ID == StackPython {
+			t.Errorf("loose .py files should not detect a python project: %+v", st)
+		}
+	}
+}
+
+func TestDetectionSkipsToolStateTemplatesAndLooseScripts(t *testing.T) {
+	plan := planFor(t, map[string]string{
+		".opencode/pyproject.toml": "[project]\nname = \"tool-state\"\n",
+		"templates/ruff.toml":      "line-length = 100\n",
+		"scripts/helper.js":        "console.log('hi')\n",
+	}, fakeTools{"ruff": true}, Config{})
+	if len(plan.Stacks) != 0 || len(plan.Probes) != 0 {
+		t.Errorf("skipped dirs or loose JS selected stacks/probes: %+v", plan)
+	}
+}
+
+func TestPythonLintUsesOnlyConfiguredLinter(t *testing.T) {
 	files := map[string]string{
 		"pyproject.toml": "[tool.pylint]\ndisable = [\"C0114\"]\n",
 		"src/app.py":     "print('hi')\n",
@@ -102,22 +128,32 @@ func TestPythonLintPrefersConfigAndFallsBack(t *testing.T) {
 		t.Errorf("reason = %q", p.Reason)
 	}
 
-	fallback := planFor(t, files, fakeTools{"ruff": true}, Config{})
-	fp, _ := probeByID(fallback, "python-lint")
-	if !fp.Runnable || strings.Join(fp.Command.Argv, " ") != "ruff check ." {
-		t.Errorf("fallback probe = %+v", fp)
-	}
-	if !strings.Contains(fp.Reason, "pylint configured but unavailable") {
-		t.Errorf("fallback reason = %q", fp.Reason)
-	}
-
-	missing := planFor(t, files, fakeTools{}, Config{})
+	// A different linter being installed must not override the configured one.
+	missing := planFor(t, files, fakeTools{"ruff": true}, Config{})
 	mp, ok := probeByID(missing, "python-lint")
 	if !ok || mp.Runnable {
-		t.Errorf("missing-tool probe should be listed as skipped: %+v", mp)
+		t.Errorf("missing configured linter should be listed as skipped: %+v", mp)
 	}
-	if !strings.Contains(mp.Reason, "no supported linter") {
+	if !strings.Contains(mp.Reason, "pylint configured but not installed") {
 		t.Errorf("missing reason = %q", mp.Reason)
+	}
+
+	// No linter configuration means the lint probe is not selected at all.
+	unconfigured := map[string]string{
+		"pyproject.toml": "[project]\nname = \"demo\"\n",
+		"src/app.py":     "print('hi')\n",
+	}
+	if p := planFor(t, unconfigured, fakeTools{"ruff": true, "pylint": true}, Config{}); probeByIDHas(p, "python-lint") {
+		t.Errorf("unconfigured linter should not be selected: %+v", p.Probes)
+	}
+
+	ruffPlan := planFor(t, map[string]string{
+		"pyproject.toml": "[tool.ruff]\nline-length = 100\n",
+		"src/app.py":     "print('hi')\n",
+	}, fakeTools{"ruff": true}, Config{})
+	rp, ok := probeByID(ruffPlan, "python-lint")
+	if !ok || strings.Join(rp.Command.Argv, " ") != "ruff check --extend-exclude *.ipynb ." {
+		t.Errorf("ruff probe = %+v", rp)
 	}
 }
 
@@ -143,10 +179,21 @@ func TestPythonTestsSelection(t *testing.T) {
 		"pyproject.toml": "[project]\nname = \"demo\"\n",
 		"test_demo.py":   "def test_ok():\n    assert True\n",
 	}
-	uvLock := planFor(t, withLock, fakeTools{"uv": true}, Config{})
+	uvLock := planFor(t, withLock, fakeTools{"uv": true, "pytest": true}, Config{})
 	ulp, ok := probeByID(uvLock, "python-tests")
 	if !ok || !ulp.Runnable || strings.Join(ulp.Command.Argv, " ") != "uv run pytest -q" {
 		t.Fatalf("uv python-tests = %+v", ulp)
+	}
+
+	withPoetry := map[string]string{
+		"poetry.lock":     "[[package]]\nname = \"demo\"\n",
+		"pyproject.toml":  "[tool.poetry]\nname = \"demo\"\n",
+		"tests/test_a.py": "def test_ok():\n    assert True\n",
+	}
+	poetryLock := planFor(t, withPoetry, fakeTools{"poetry": true, "pytest": true}, Config{})
+	plp, ok := probeByID(poetryLock, "python-tests")
+	if !ok || !plp.Runnable || strings.Join(plp.Command.Argv, " ") != "poetry run pytest -q" {
+		t.Fatalf("poetry python-tests = %+v", plp)
 	}
 
 	noTests := planFor(t, map[string]string{
@@ -171,6 +218,29 @@ func TestPythonTypesRequiresConfig(t *testing.T) {
 	probe, ok := probeByID(p, "python-types")
 	if !ok || strings.Join(probe.Command.Argv, " ") != "mypy ." {
 		t.Fatalf("python-types = %+v", probe)
+	}
+
+	// A type-check config alone must identify a Python project now that loose
+	// .py files no longer do.
+	for _, tc := range []struct {
+		file, body, tool, argv string
+	}{
+		{".mypy.ini", "[mypy]\nstrict = True\n", "mypy", "mypy ."},
+		{"pyrightconfig.json", "{}\n", "pyright", "pyright"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			plan := planFor(t, map[string]string{
+				tc.file:  tc.body,
+				"app.py": "x = 1\n",
+			}, fakeTools{tc.tool: true}, Config{})
+			if !plan.HasStack(StackPython) {
+				t.Errorf("type config alone did not detect python: %+v", plan.Stacks)
+			}
+			probe, ok := probeByID(plan, "python-types")
+			if !ok || strings.Join(probe.Command.Argv, " ") != tc.argv {
+				t.Errorf("python-types = %+v", probe)
+			}
+		})
 	}
 }
 
@@ -272,11 +342,15 @@ func TestMiscStackProbes(t *testing.T) {
 	if strings.Join(tf.Command.Argv, " ") != "terraform fmt -check -recursive" {
 		t.Errorf("terraform argv = %v", tf.Command.Argv)
 	}
+	sh, _ := probeByID(plan, "shell-shellcheck")
+	if strings.Join(sh.Command.Argv, " ") != "shellcheck --severity=warning deploy/run.sh" {
+		t.Errorf("shellcheck argv = %v", sh.Command.Argv)
+	}
 }
 
 func TestConfigDisableAndOnly(t *testing.T) {
 	files := map[string]string{
-		"pyproject.toml": "[project]\nname = \"demo\"\n",
+		"pyproject.toml": "[project]\nname = \"demo\"\n[tool.ruff]\nline-length = 100\n",
 		"flake.nix":      "{ }\n",
 		"app.py":         "x = 1\n",
 	}
