@@ -51,8 +51,8 @@ func (pathLookup) Has(name string) bool {
 var pythonManifests = []string{
 	"pyproject.toml", "setup.py", "setup.cfg", "requirements.txt",
 	"requirements-dev.txt", "Pipfile", "poetry.lock", "uv.lock",
-	"pytest.ini", "tox.ini", "mypy.ini", ".pylintrc", "pylintrc",
-	"ruff.toml", ".ruff.toml", ".flake8", "manage.py",
+	"pytest.ini", "tox.ini", "mypy.ini", ".mypy.ini", "pyrightconfig.json",
+	".pylintrc", "pylintrc", "ruff.toml", ".ruff.toml", ".flake8", "manage.py",
 }
 
 func detectPython(f *Facts) []string {

@@ -36,8 +36,8 @@ func pythonProbes() []Probe {
 func pythonRoot(f *Facts) string {
 	manifest := f.FirstNonEmpty(
 		"pyproject.toml", "setup.py", "setup.cfg", "requirements.txt",
-		"Pipfile", "pytest.ini", "tox.ini", "mypy.ini", ".pylintrc", "pylintrc",
-		"ruff.toml", ".ruff.toml", ".flake8",
+		"Pipfile", "pytest.ini", "tox.ini", "mypy.ini", ".mypy.ini", "pyrightconfig.json",
+		".pylintrc", "pylintrc", "ruff.toml", ".ruff.toml", ".flake8",
 	)
 	if manifest == "" {
 		return ""

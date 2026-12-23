@@ -219,6 +219,29 @@ func TestPythonTypesRequiresConfig(t *testing.T) {
 	if !ok || strings.Join(probe.Command.Argv, " ") != "mypy ." {
 		t.Fatalf("python-types = %+v", probe)
 	}
+
+	// A type-check config alone must identify a Python project now that loose
+	// .py files no longer do.
+	for _, tc := range []struct {
+		file, body, tool, argv string
+	}{
+		{".mypy.ini", "[mypy]\nstrict = True\n", "mypy", "mypy ."},
+		{"pyrightconfig.json", "{}\n", "pyright", "pyright"},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			plan := planFor(t, map[string]string{
+				tc.file:  tc.body,
+				"app.py": "x = 1\n",
+			}, fakeTools{tc.tool: true}, Config{})
+			if !plan.HasStack(StackPython) {
+				t.Errorf("type config alone did not detect python: %+v", plan.Stacks)
+			}
+			probe, ok := probeByID(plan, "python-types")
+			if !ok || strings.Join(probe.Command.Argv, " ") != tc.argv {
+				t.Errorf("python-types = %+v", probe)
+			}
+		})
+	}
 }
 
 func TestNixFlakeProbeOnlyForNixProjects(t *testing.T) {
