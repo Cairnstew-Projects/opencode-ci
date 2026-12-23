@@ -57,7 +57,13 @@ func redactArtifacts(dir string, secrets []string, log *logx.Logger) {
 
 	scrubbed := 0
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
+			if log != nil {
+				log.Warn("could not scan artifacts for redaction", "path", path, "error", err.Error())
+			}
+			return nil
+		}
+		if d.IsDir() {
 			return nil
 		}
 		info, ierr := d.Info()
