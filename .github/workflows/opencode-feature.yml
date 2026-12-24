@@ -277,7 +277,7 @@ jobs:
         # explicitly makes a stale installation fail the mint rather than hand
         # back a narrower token that cannot push the branch.
         continue-on-error: true
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.OPENCODE_CI_APP_ID }}
           private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
