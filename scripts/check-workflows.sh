@@ -123,9 +123,17 @@ for path in files:
             ("GITHUB_RUN_ID", "PR check gate does not exclude its own in-progress run"),
             ('contains("/runs/" + $run + "/")', "PR check gate does not filter checks by run URL"),
             ("needs.resolve.outputs.active == 'true'", "review-fix is not gated on the resolve job's active output"),
+            ("auto_merge=true", "synthetic host-branch auto-merge PRs are not detected"),
+            ("needs.resolve.outputs.auto_merge != 'true'", "PR review does not delegate host-branch PR merges to the host loop"),
+            ("git rebase --onto FETCH_HEAD HEAD^ HEAD", "review fix push does not replay the fix onto the current remote head"),
+            ("for attempt in 1 2 3", "review fix push is not retried after a non-fast-forward rejection"),
         ):
             if needle not in text:
                 problems.append(f"{pr_wf}: {message} ({needle!r} missing)")
+        # Regression guard: a push failure must not stop the review comment
+        # from posting (failed-run artifacts kept the findings invisible).
+        if not re.search(r"- name: Post review\n\s+if: always\(\)", text):
+            problems.append(f"{pr_wf}: Post review is not guaranteed to run after earlier step failures")
         # Regression guard: a PR that merged/closed before the job starts (the
         # host-branch auto-merge race) must resolve to inactive and skip, not
         # exit 1 and leave a red check on the PR.
