@@ -37,7 +37,7 @@ be detected.
 The health report covers the org repositories resolved from `repo-connect.toml`
 plus the explicit control repository (`opencode-ci`, `tickerkit`, `ticker-ml`,
 `ticker-news-signals`, `researcher-python`, `Cairnstew-Projects.github.io`,
-`paper-handler`): workflow enabled, event-caller shape and retired-schedule
+`paper-handler`, `spotify-toolkit`): workflow enabled, event-caller shape and retired-schedule
 drift, task-input shape, missing context files, optional explicit
 `opencode-scheduled.yml` shape when present, open
 `ci-failure`/`needs-human` issues, stale `opencode/*` PRs, production
@@ -232,7 +232,7 @@ outside this repository.
 ## Branch and environment protection checks
 
 ```bash
-for r in opencode-ci tickerkit ticker-ml ticker-news-signals researcher-python Cairnstew-Projects.github.io paper-handler; do
+for r in opencode-ci tickerkit ticker-ml ticker-news-signals researcher-python Cairnstew-Projects.github.io paper-handler spotify-toolkit; do
   echo "== $r =="
   gh api "repos/Cairnstew-Projects/$r/rulesets" \
     --jq '.[] | "\(.name) enforcement=\(.enforcement) target=\(.target)"'
