@@ -19,6 +19,12 @@ The same guard architecture covers PRs and the PR-generating workflows:
   hit the per-PR attempt cap instead of looping forever.
 - PRs labelled `needs-human` or `opencode-autofix-breaker` are skipped by the
   job and isolated from the per-PR concurrency group.
+- Synthetic host-branch rollout PRs (`auto-merge: <host> → master`) are still
+  reviewed, but `opencode-pr-review.yml` never squash-merges them: the
+  host-branch loop owns the merge-commit merge its `--ff-only` sync relies on.
+  A review fix is replayed onto the current remote head and pushed with
+  retries, so a branch that advances or merges during the review cannot reject
+  the commit; the verdict comment is posted even when no push is possible.
 - Successful and red PR merges are recorded as `pr-<n>` merge events; three
   consecutive red merges trip the same breaker used by issues.
 - Pre-merge PR checks must be green; post-merge push CI is verified and a red
