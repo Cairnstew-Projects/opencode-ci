@@ -88,6 +88,32 @@ func TestDetectStacksFromEvidence(t *testing.T) {
 	}
 }
 
+func TestFactsReadRejectsSymlinksAndOversizedFiles(t *testing.T) {
+	root := t.TempDir()
+	writeProjectFile(t, root, "good.toml", "ok = true\n")
+	writeProjectFile(t, root, "big.toml", strings.Repeat("x", MaxManifestBytes+1))
+	outside := filepath.Join(t.TempDir(), "outside.toml")
+	if err := os.WriteFile(outside, []byte("outside = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "link.toml")); err != nil {
+		t.Logf("symlinks unavailable: %v", err)
+	}
+	f, err := Detect(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, ok := f.Read("good.toml"); !ok || string(data) != "ok = true\n" {
+		t.Fatalf("regular manifest unreadable: ok=%v data=%q", ok, data)
+	}
+	if _, ok := f.Read("big.toml"); ok {
+		t.Fatal("oversized manifest should not be read")
+	}
+	if _, ok := f.Read("link.toml"); ok {
+		t.Fatal("symlink manifest should not be read")
+	}
+}
+
 func TestPythonStackRequiresProjectManifest(t *testing.T) {
 	plan := planFor(t, map[string]string{"scripts/helper.py": "print('hi')\n"}, fakeTools{"ruff": true}, Config{})
 	if _, ok := probeByID(plan, "python-lint"); ok {

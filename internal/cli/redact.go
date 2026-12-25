@@ -1,41 +1,19 @@
 package cli
 
 import (
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
 )
 
-// cleanSecrets drops values too short to be meaningful credentials and sorts
-// longest-first so a secret containing another is fully replaced.
-func cleanSecrets(secrets []string) []string {
-	clean := make([]string, 0, len(secrets))
-	for _, s := range secrets {
-		if len(s) >= 4 {
-			clean = append(clean, s)
-		}
-	}
-	sort.Slice(clean, func(i, j int) bool { return len(clean[i]) > len(clean[j]) })
-	return clean
-}
-
-func redactText(s string, secrets []string) string {
-	for _, secret := range secrets {
-		if len(secret) >= 4 {
-			s = strings.ReplaceAll(s, secret, "[REDACTED]")
-		}
-	}
-	return s
-}
-
 func redactMap(values map[string]string, secrets []string) map[string]string {
 	out := make(map[string]string, len(values))
 	for k, v := range values {
-		out[k] = redactText(v, secrets)
+		out[k] = logx.RedactText(v, secrets)
 	}
 	return out
 }
@@ -50,17 +28,20 @@ func redactArtifacts(dir string, secrets []string, log *logx.Logger) {
 	if dir == "" {
 		return
 	}
-	clean := cleanSecrets(secrets)
+	clean := logx.CleanSecrets(secrets)
 	if len(clean) == 0 {
 		return
 	}
 
+	warn := func(msg, path string, err error) {
+		if log != nil {
+			log.Warn(msg, "path", path, "error", err.Error())
+		}
+	}
 	scrubbed := 0
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	walkErr := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			if log != nil {
-				log.Warn("could not scan artifacts for redaction", "path", path, "error", err.Error())
-			}
+			warn("could not scan artifacts for redaction", path, err)
 			return nil
 		}
 		if d.IsDir() {
@@ -68,6 +49,7 @@ func redactArtifacts(dir string, secrets []string, log *logx.Logger) {
 		}
 		info, ierr := d.Info()
 		if ierr != nil {
+			warn("could not stat artifact for redaction", path, ierr)
 			return nil
 		}
 		// Only regular files are artifacts we own. Following a symlink could
@@ -76,20 +58,139 @@ func redactArtifacts(dir string, secrets []string, log *logx.Logger) {
 		if !info.Mode().IsRegular() {
 			return nil
 		}
-		data, rerr := os.ReadFile(path)
+		changed, rerr := redactFile(path, info.Mode().Perm(), clean)
 		if rerr != nil {
+			warn("could not redact artifact", path, rerr)
 			return nil
 		}
-		out := redactText(string(data), clean)
-		if out == string(data) {
-			return nil
-		}
-		if werr := os.WriteFile(path, []byte(out), info.Mode().Perm()); werr == nil {
+		if changed {
 			scrubbed++
 		}
 		return nil
 	})
+	if walkErr != nil {
+		warn("could not scan artifacts for redaction", dir, walkErr)
+	}
 	if scrubbed > 0 && log != nil {
 		log.Warn("redacted credential material from artifacts", "files", scrubbed)
 	}
+}
+
+// redactFile streams one artifact through a temporary file so a large event
+// stream is never loaded into memory. It returns whether any secret matched.
+func redactFile(path string, perm fs.FileMode, secrets []string) (bool, error) {
+	src, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".redact-*")
+	if err != nil {
+		_ = src.Close()
+		return false, err
+	}
+	tmpName := tmp.Name()
+	cleanup := func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+	}
+	changed, rerr := redactStream(src, tmp, secrets)
+	cerr := src.Close()
+	if rerr != nil {
+		cleanup()
+		return false, rerr
+	}
+	if cerr != nil {
+		cleanup()
+		return false, cerr
+	}
+	if !changed {
+		cleanup()
+		return false, nil
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		cleanup()
+		return false, err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return false, err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		_ = os.Remove(tmpName)
+		return false, err
+	}
+	return true, nil
+}
+
+// redactStream copies r to w, replacing every secret longest-first. Bytes that
+// could be the prefix of a secret spanning a read boundary are retained until
+// the next chunk arrives, so replacements stay correct with bounded memory.
+func redactStream(r io.Reader, w io.Writer, secrets []string) (bool, error) {
+	if len(secrets) == 0 {
+		_, err := io.Copy(w, r)
+		return false, err
+	}
+	maxLen := 0
+	for _, s := range secrets {
+		if len(s) > maxLen {
+			maxLen = len(s)
+		}
+	}
+	buf := make([]byte, 32*1024)
+	pending := ""
+	changed := false
+	for {
+		n, rerr := r.Read(buf)
+		if n > 0 {
+			pending += string(buf[:n])
+			for idx, match := earliestSecret(pending, secrets); idx >= 0; idx, match = earliestSecret(pending, secrets) {
+				if idx > 0 {
+					if _, err := io.WriteString(w, pending[:idx]); err != nil {
+						return changed, err
+					}
+				}
+				if _, err := io.WriteString(w, "[REDACTED]"); err != nil {
+					return changed, err
+				}
+				changed = true
+				pending = pending[idx+len(match):]
+			}
+			keep := maxLen - 1
+			if len(pending) > keep {
+				cut := len(pending) - keep
+				if _, err := io.WriteString(w, pending[:cut]); err != nil {
+					return changed, err
+				}
+				pending = pending[cut:]
+			}
+		}
+		if rerr == io.EOF {
+			if pending != "" {
+				if _, err := io.WriteString(w, pending); err != nil {
+					return changed, err
+				}
+			}
+			return changed, nil
+		}
+		if rerr != nil {
+			return changed, rerr
+		}
+	}
+}
+
+func earliestSecret(s string, secrets []string) (int, string) {
+	best := -1
+	match := ""
+	for _, secret := range secrets {
+		if secret == "" {
+			continue
+		}
+		if i := strings.Index(s, secret); i >= 0 {
+			if best < 0 || i < best || (i == best && len(secret) > len(match)) {
+				best = i
+				match = secret
+			}
+		}
+	}
+	return best, match
 }

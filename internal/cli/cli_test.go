@@ -354,6 +354,42 @@ func TestRunWarnsOnUnreadableSlice(t *testing.T) {
 	}
 }
 
+func TestRunDoesNotDeleteUnreadableLedger(t *testing.T) {
+	dir := t.TempDir()
+	ledgerDir := filepath.Join(dir, "ledger.jsonl")
+	if err := os.Mkdir(ledgerDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configPath := writeFile(t, dir, "config.json", fmt.Sprintf(
+		`{"gate":{"daily":{"ledger":%q}},"run":{"decisionLog":%q,"sliceFile":%q}}`,
+		ledgerDir, filepath.Join(dir, "model.log"), filepath.Join(dir, "slices.json")))
+	script := writeFile(t, dir, "fake-opencode", "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := runCLI(t,
+		"run",
+		"--config", configPath,
+		"--prompt", "x",
+		"--opencode", script,
+		"--artifacts-dir", filepath.Join(dir, "artifacts"),
+		"--no-auth", "--no-gate", "--no-github", "--timeout", "5s",
+	)
+	if code != 0 {
+		t.Fatalf("run failed: code=%d stderr=%s", code, stderr)
+	}
+	st, err := os.Stat(ledgerDir)
+	if err != nil {
+		t.Fatalf("unreadable ledger was removed: %v", err)
+	}
+	if !st.IsDir() {
+		t.Fatalf("ledger path changed unexpectedly: %v", st.Mode())
+	}
+	if !strings.Contains(stderr, "could not snapshot ledger") {
+		t.Fatalf("missing snapshot warning: %s", stderr)
+	}
+}
+
 func failuresServer(t *testing.T, name, path string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

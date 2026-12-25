@@ -84,10 +84,38 @@ func New(opts Options) *Logger {
 	if !opts.JSON {
 		opts.JSON = strings.EqualFold(os.Getenv("OPENCODE_CI_LOG_FORMAT"), "json")
 	}
-	secrets := append([]string(nil), opts.Secrets...)
-	// Longest first so a secret that contains another is fully redacted.
-	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
-	return &Logger{out: opts.Out, level: opts.Level, json: opts.JSON, secrets: secrets}
+	return &Logger{out: opts.Out, level: opts.Level, json: opts.JSON, secrets: CleanSecrets(opts.Secrets)}
+}
+
+// CleanSecrets drops values too short to be meaningful credentials, removes
+// duplicates, and sorts longest-first so a secret containing another is fully
+// replaced.
+func CleanSecrets(secrets []string) []string {
+	clean := make([]string, 0, len(secrets))
+	seen := make(map[string]bool, len(secrets))
+	for _, s := range secrets {
+		if len(strings.TrimSpace(s)) < 4 || seen[s] {
+			continue
+		}
+		seen[s] = true
+		clean = append(clean, s)
+	}
+	sort.Slice(clean, func(i, j int) bool { return len(clean[i]) > len(clean[j]) })
+	return clean
+}
+
+// RedactText returns s with every secret replaced by [REDACTED].
+func RedactText(s string, secrets []string) string {
+	return redactTextSorted(s, CleanSecrets(secrets))
+}
+
+func redactTextSorted(s string, secrets []string) string {
+	for _, secret := range secrets {
+		if len(secret) >= 4 {
+			s = strings.ReplaceAll(s, secret, "[REDACTED]")
+		}
+	}
+	return s
 }
 
 // AddSecret registers an additional value to redact.
@@ -97,8 +125,7 @@ func (l *Logger) AddSecret(s string) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.secrets = append(l.secrets, s)
-	sort.Slice(l.secrets, func(i, j int) bool { return len(l.secrets[i]) > len(l.secrets[j]) })
+	l.secrets = CleanSecrets(append(l.secrets, s))
 }
 
 // SetLevel changes the minimum level.
@@ -116,12 +143,7 @@ func (l *Logger) Redact(s string) string {
 }
 
 func (l *Logger) redactLocked(s string) string {
-	for _, secret := range l.secrets {
-		if len(secret) >= 4 {
-			s = strings.ReplaceAll(s, secret, "[REDACTED]")
-		}
-	}
-	return s
+	return redactTextSorted(s, l.secrets)
 }
 
 // Debug logs at debug level.

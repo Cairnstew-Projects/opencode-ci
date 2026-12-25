@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 // MaxFiles bounds the detection walk. A repository beyond this count is still
@@ -183,11 +185,11 @@ func (f *Facts) HasDir(rel string) bool {
 // Read returns a bounded manifest file's bytes, relative to Root.
 func (f *Facts) Read(rel string) ([]byte, bool) {
 	path := filepath.Join(f.Root, filepath.FromSlash(rel))
-	st, err := os.Stat(path)
-	if err != nil || st.IsDir() || st.Size() > MaxManifestBytes {
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > MaxManifestBytes {
 		return nil, false
 	}
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path, MaxManifestBytes)
 	if err != nil {
 		return nil, false
 	}

@@ -59,7 +59,9 @@ func finalizeSource(ctx context.Context, tr Tracking, comment *github.Comment, r
 		res.NeedsHuman++
 		res.Errors = append(res.Errors, fmt.Sprintf("#%d: restart cap (%d) reached", opts.SourceIssue, tr.MaxRestarts))
 		if !opts.DryRun {
-			_ = opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, opts.SourceIssue, []string{LabelNeedsHuman})
+			if lerr := opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, opts.SourceIssue, []string{LabelNeedsHuman}); lerr != nil {
+				res.Errors = append(res.Errors, fmt.Sprintf("#%d needs-human label: %v", opts.SourceIssue, lerr))
+			}
 		}
 		return res
 	}
@@ -84,7 +86,9 @@ func finalizeSource(ctx context.Context, tr Tracking, comment *github.Comment, r
 		}
 		text := fmt.Sprintf("<!-- opencode-upstream-event -->\nUpstream `%s` resolved (%s). Restarting this issue with the upstream outcome.",
 			link.Repository(), link.Reason)
-		_, _ = opts.SourceAPI.CreateComment(ctx, opts.SourceRepo, opts.SourceIssue, text)
+		if _, cerr := opts.SourceAPI.CreateComment(ctx, opts.SourceRepo, opts.SourceIssue, text); cerr != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("#%d restart comment: %v", opts.SourceIssue, cerr))
+		}
 	}
 	res.Restarted++
 	return res

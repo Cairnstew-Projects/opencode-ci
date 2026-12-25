@@ -10,6 +10,7 @@ package slop
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -17,6 +18,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 // MaxFileBytes bounds one scanned file. Larger files are skipped rather than
@@ -110,7 +113,7 @@ func Scan(root string) (Result, error) {
 		if serr != nil {
 			return serr
 		}
-		if st.IsDir() || st.Size() > MaxFileBytes {
+		if !st.Mode().IsRegular() || st.Size() > MaxFileBytes {
 			return nil
 		}
 		findings, scanned, ferr := scanFile(path, rel)
@@ -142,6 +145,9 @@ func Scan(root string) (Result, error) {
 			}
 			return nil
 		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
 		rel, rerr := filepath.Rel(root, path)
 		if rerr != nil {
 			rel = path
@@ -165,8 +171,11 @@ func scanFile(path, rel string) ([]Finding, bool, error) {
 			Message: msg,
 		})
 	}
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path, MaxFileBytes)
 	if err != nil {
+		if errors.Is(err, safeio.ErrTooLarge) {
+			return nil, false, nil
+		}
 		return nil, false, err
 	}
 	if strings.IndexByte(string(data), 0) >= 0 {

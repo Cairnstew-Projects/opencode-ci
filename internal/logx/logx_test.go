@@ -51,3 +51,13 @@ func TestLevelFilter(t *testing.T) {
 		t.Fatalf("level filter failed: %s", out.String())
 	}
 }
+
+func TestRedactTextLongestFirstWithoutDuplicates(t *testing.T) {
+	got := RedactText("value=abcdef and abcd", []string{"abcd", "abcdef", "abcdef"})
+	if got != "value=[REDACTED] and [REDACTED]" {
+		t.Fatalf("redactText = %q", got)
+	}
+	if clean := CleanSecrets([]string{"abcd", "abcdef", "abcdef"}); len(clean) != 2 || clean[0] != "abcdef" || clean[1] != "abcd" {
+		t.Fatalf("CleanSecrets = %v", clean)
+	}
+}
