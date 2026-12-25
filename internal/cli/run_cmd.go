@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,8 +13,10 @@ import (
 	"github.com/Cairnstew-Projects/opencode-ci/internal/chain"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/config"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/prompt"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/runner"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
@@ -237,13 +240,18 @@ func (a *app) cmdRun(args []string) int {
 	// history; restore the snapshot before appending this run's deltas.
 	var ledgerSnapshot []byte
 	ledgerHadFile := false
+	ledgerWasMissing := false
 	ledgerPath := cfg.Gate.Daily.Ledger
 	if !*noLedger && ledgerPath != "" {
-		if raw, rerr := os.ReadFile(ledgerPath); rerr == nil {
+		raw, rerr := safeio.ReadFile(ledgerPath, safeio.MaxLedgerBytes)
+		switch {
+		case rerr == nil:
 			ledgerSnapshot = raw
 			ledgerHadFile = true
-		} else if !os.IsNotExist(rerr) {
-			a.log.Warn("could not snapshot ledger", "error", rerr.Error())
+		case errors.Is(rerr, os.ErrNotExist):
+			ledgerWasMissing = true
+		default:
+			a.log.Warn("could not snapshot ledger; it will not be modified", "error", rerr.Error())
 		}
 	}
 
@@ -272,12 +280,15 @@ func (a *app) cmdRun(args []string) int {
 		a.log.Warn("could not write run.json", "error", werr.Error())
 	}
 	if !*noLedger && ledgerPath != "" {
-		if ledgerHadFile {
+		switch {
+		case ledgerHadFile:
 			if rerr := os.WriteFile(ledgerPath, ledgerSnapshot, 0o644); rerr != nil {
 				a.log.Warn("could not restore ledger snapshot", "error", rerr.Error())
 			}
-		} else {
-			_ = os.Remove(ledgerPath)
+		case ledgerWasMissing:
+			if rerr := os.Remove(ledgerPath); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+				a.log.Warn("could not remove ledger created during run", "error", rerr.Error())
+			}
 		}
 	}
 
@@ -322,8 +333,8 @@ func (a *app) cmdRun(args []string) int {
 		}
 	}
 
-	secrets := cleanSecrets(credentialCandidates(apiKey, envNames))
-	summary := redactText(runSummary(selectedModel, &runSummaryInput{
+	secrets := logx.CleanSecrets(credentialCandidates(apiKey, envNames))
+	summary := logx.RedactText(runSummary(selectedModel, &runSummaryInput{
 		ExitCode:      runRes.ExitCode,
 		Duration:      time.Duration(runRes.DurationMS) * time.Millisecond,
 		TimedOut:      runRes.TimedOut,

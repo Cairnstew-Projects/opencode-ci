@@ -176,6 +176,27 @@ func TestEnsureAuthMerges(t *testing.T) {
 	}
 }
 
+func TestEnsureAuthDoesNotFollowPredictableTempSymlink(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim.txt")
+	if err := os.WriteFile(victim, []byte("do not overwrite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(dir, "auth.json.tmp")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, err := EnsureAuth(dir, "opencode-go", "new-key"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "do not overwrite" {
+		t.Fatalf("predictable temp symlink was followed: %q", data)
+	}
+}
+
 func TestEnsureAuthRejectsOversizedExisting(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "auth.json")

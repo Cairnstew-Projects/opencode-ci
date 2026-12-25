@@ -1,10 +1,13 @@
 package gate
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 func TestReadLedgerSkipsOversizedLineAndContinues(t *testing.T) {
@@ -22,5 +25,18 @@ func TestReadLedgerSkipsOversizedLineAndContinues(t *testing.T) {
 	}
 	if len(entries) != 2 || entries[0].Delta != 2 || entries[1].Delta != 3 {
 		t.Fatalf("unexpected entries: %+v", entries)
+	}
+}
+
+func TestReadLedgerRejectsOversizedTotal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.jsonl")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, safeio.MaxLedgerBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadLedger(path); !errors.Is(err, safeio.ErrTooLarge) {
+		t.Fatalf("want ErrTooLarge, got %v", err)
 	}
 }

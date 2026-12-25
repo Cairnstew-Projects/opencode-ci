@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -215,5 +216,34 @@ func TestParseIssueChanged(t *testing.T) {
 	ev, err := ParseIssueChanged([]byte(`{"upstream":"o/u","issue":1,"action":"reopened","state_reason":"","title":"t","url":"u","updated_at":"x"}`))
 	if err != nil || ev.Action != "reopened" {
 		t.Fatalf("ev=%+v err=%v", ev, err)
+	}
+}
+
+type labelFailFake struct{ *fakeAPI }
+
+func (labelFailFake) AddLabels(context.Context, string, int, []string) error {
+	return errors.New("label permission denied")
+}
+
+func TestReceiveReportsNeedsHumanLabelFailure(t *testing.T) {
+	base := newFake()
+	base.comments[issueKey("o/src", 1)] = []github.Comment{{
+		ID: 1, User: github.User{Login: "github-actions[bot]", Type: "Bot"}, Body: MarkerLinks,
+	}}
+	f := &receiveFake{fakeAPI: base, results: map[string][]github.Issue{LabelPending: {listIssue(1)}}}
+	opts := receiveOpts(f, issueEvent("closed", "completed"), new([]string))
+	opts.SourceAPI = labelFailFake{base}
+	res, err := Receive(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range res.Errors {
+		if strings.Contains(e, "needs-human label") && strings.Contains(e, "label permission denied") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("AddLabels failure was swallowed: %+v", res.Errors)
 	}
 }
