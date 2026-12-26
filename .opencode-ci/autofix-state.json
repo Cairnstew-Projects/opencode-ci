@@ -48,6 +48,15 @@
         }
       ]
     },
+    "issue-119": {
+      "attempts": [
+        {
+          "issue": 119,
+          "at": "2026-12-26T11:19:09.270311027Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-100": {
       "attempts": [
         {
@@ -592,6 +601,12 @@
       "type": "attempt",
       "fingerprint": "flow-harden",
       "at": "2026-12-25T22:51:41.045715235Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "issue-119",
+      "issue": 119,
+      "at": "2026-12-26T11:19:09.270311027Z"
     }
   ]
 }
