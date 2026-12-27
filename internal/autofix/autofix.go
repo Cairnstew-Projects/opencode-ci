@@ -53,7 +53,7 @@ type Policy struct {
 // DefaultPolicy returns conservative defaults.
 func DefaultPolicy() Policy {
 	return Policy{
-		MaxAttempts:         2,
+		MaxAttempts:         10,
 		MaxPerDay:           50,
 		MaxRedMerges:        3,
 		WindowHours:         24,

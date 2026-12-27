@@ -47,7 +47,7 @@ stay protected.
 
 - **Per-failure fingerprint cap.** Sweep-filed failure issues carry a
   fingerprint of workflow path + failing job names. Each fingerprint allows
-  at most 2 attempts (`--max-attempts`); the next auto run is skipped and the
+  at most 10 attempts (`--max-attempts`); the next auto run is skipped and the
   issue gets `needs-human`. Human issues fall back to `issue-<n>`. A human
   adding the `opencode-fix` label explicitly overrides the per-fingerprint
   attempt cap, while the run still counts toward the rolling daily cap and
