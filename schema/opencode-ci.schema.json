@@ -295,7 +295,7 @@
         },
         "maxContextBytes": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1
         },
         "authProvider": {
           "type": "string"

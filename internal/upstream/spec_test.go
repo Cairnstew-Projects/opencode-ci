@@ -106,6 +106,33 @@ func TestParseSpecStrict(t *testing.T) {
 	}
 }
 
+func TestStrictParsersRejectTrailingData(t *testing.T) {
+	cases := []struct {
+		name  string
+		parse func() error
+	}{
+		{"spec", func() error {
+			_, err := ParseSpec([]byte(`{"version":1,"links":[]} {}`))
+			return err
+		}},
+		{"issue", func() error {
+			_, err := ParseIssueChanged([]byte(`{"upstream":"o/u","issue":1,"action":"closed"} {}`))
+			return err
+		}},
+		{"release", func() error {
+			_, err := ParseReleaseEvent([]byte(`{"tag":"v1","url":"https://x"} {}`))
+			return err
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := c.parse(); err == nil {
+				t.Fatal("trailing JSON data must be rejected")
+			}
+		})
+	}
+}
+
 func TestFingerprintStable(t *testing.T) {
 	l := validLink()
 	a := l.Fingerprint()

@@ -137,7 +137,7 @@ Validation rules:
 | `format` | `json`\|`default` | `json` | `opencode run --format`. |
 | `archived` | bool | `true` | Pass `--archived` (keep CI sessions out of lists). |
 | `auto` | bool | `true` | Pass `--auto` (auto-approve non-denied permissions). |
-| `maxContextBytes` | number | `262144` | Per-file context truncation limit. |
+| `maxContextBytes` | number (> 0) | `262144` | Per-file context truncation and read limit. |
 | `authProvider` | string | `opencode-go` | `auth.json` entry written by `run`. |
 | `decisionLog` | string | `.opencode-ci/model-select.log` | JSONL chain decision log. |
 | `sliceFile` | string | `.opencode-ci/slices.json` | Budget-pacing slice snapshot. |

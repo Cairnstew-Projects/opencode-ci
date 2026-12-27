@@ -11,6 +11,39 @@ import (
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
+func TestTrimTailDropsOversizedPrefix(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model-select.log")
+	// Keep the newest record while the oversized prefix is discarded; the
+	// bounded tail read must not load the whole historical log.
+	body := strings.Repeat("x", maxDecisionLogTailBytes+1024) + "\nkeep\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trimTail(path, 2000)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "keep\n" {
+		t.Fatalf("expected only the newest line, got %d bytes", len(data))
+	}
+}
+
+func TestTrimTailKeepsNewestLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model-select.log")
+	if err := os.WriteFile(path, []byte("one\ntwo\nthree\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trimTail(path, 2)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "two\nthree\n" {
+		t.Fatalf("unexpected trimmed content: %q", data)
+	}
+}
+
 func TestLoadSliceRejectsOversized(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "slices.json")
 	if err := os.WriteFile(path, []byte(strings.Repeat(" ", safeio.MaxStateBytes+1)), 0o600); err != nil {

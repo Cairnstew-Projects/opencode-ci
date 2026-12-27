@@ -218,6 +218,93 @@ func TestRedactArtifactsSkipsSymlinks(t *testing.T) {
 	}
 }
 
+func TestRunPostRunArtifactsIgnorePlantedSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim.txt")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	artifacts := filepath.Join(dir, "artifacts")
+	runDir := filepath.Join(artifacts, "runs", "r1")
+	usagePath := writeFile(t, dir, "usage.json", lowUsage)
+	script := filepath.Join(dir, "fake-opencode")
+	body := "#!/bin/sh\n" +
+		`for name in run.json response.md summary.md usage-before.json usage-after.json; do` + "\n" +
+		`  ln -sf "$VICTIM" "$RUN_DIR/$name"` + "\n" +
+		"done\n" +
+		"exit 0\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VICTIM", victim)
+	t.Setenv("RUN_DIR", runDir)
+	configPath := writeFile(t, dir, "config.json", fmt.Sprintf(
+		`{"run":{"decisionLog":%q,"sliceFile":%q}}`,
+		filepath.Join(dir, "model.log"), filepath.Join(dir, "slices.json")))
+
+	code, _, stderr := runCLI(t,
+		"run",
+		"--config", configPath,
+		"--usage-file", usagePath,
+		"--prompt", "x",
+		"--opencode", script,
+		"--artifacts-dir", artifacts,
+		"--run-id", "r1",
+		"--settle=0s",
+		"--no-auth", "--no-ledger", "--no-github", "--timeout", "5s",
+	)
+	if code != 0 {
+		t.Fatalf("run failed: code=%d stderr=%s", code, stderr)
+	}
+	data, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "keep" {
+		t.Fatalf("post-run write followed a planted symlink: %q", data)
+	}
+	for _, name := range []string{"run.json", "response.md", "summary.md", "usage-before.json", "usage-after.json"} {
+		path := filepath.Join(runDir, name)
+		st, err := os.Lstat(path)
+		if err != nil {
+			t.Fatalf("%s missing: %v", name, err)
+		}
+		if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
+			t.Fatalf("%s is not a regular artifact file: %v", name, st.Mode())
+		}
+	}
+}
+
+func TestRunWarnsWhenSummaryCannotBeWritten(t *testing.T) {
+	dir := t.TempDir()
+	artifacts := filepath.Join(dir, "artifacts")
+	runDir := filepath.Join(artifacts, "runs", "r1")
+	script := filepath.Join(dir, "fake-opencode")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nmkdir -p \"$RUN_DIR/summary.md\"\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RUN_DIR", runDir)
+	configPath := writeFile(t, dir, "config.json", fmt.Sprintf(
+		`{"run":{"decisionLog":%q,"sliceFile":%q}}`,
+		filepath.Join(dir, "model.log"), filepath.Join(dir, "slices.json")))
+
+	code, _, stderr := runCLI(t,
+		"run",
+		"--config", configPath,
+		"--prompt", "x",
+		"--opencode", script,
+		"--artifacts-dir", artifacts,
+		"--run-id", "r1",
+		"--no-gate", "--no-auth", "--no-ledger", "--no-github", "--timeout", "5s",
+	)
+	if code != 0 {
+		t.Fatalf("run failed: code=%d stderr=%s", code, stderr)
+	}
+	if !strings.Contains(stderr, "could not write summary.md") {
+		t.Fatalf("summary write failure was swallowed: %s", stderr)
+	}
+}
+
 func TestRedactArtifactsHandlesSecretAcrossChunkBoundary(t *testing.T) {
 	dir := t.TempDir()
 	secret := "super-secret-key-across-boundary"

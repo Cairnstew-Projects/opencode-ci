@@ -2,7 +2,6 @@ package upstream
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -26,9 +25,7 @@ type IssueChanged struct {
 // ParseIssueChanged decodes and validates the upstream issue event data.
 func ParseIssueChanged(data []byte) (IssueChanged, error) {
 	var ev IssueChanged
-	dec := json.NewDecoder(strings.NewReader(string(data)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&ev); err != nil {
+	if err := decodeStrictJSON(data, &ev); err != nil {
 		return ev, fmt.Errorf("upstream: parse issue event: %w", err)
 	}
 	if err := ev.Validate(); err != nil {

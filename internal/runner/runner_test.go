@@ -226,6 +226,27 @@ func TestRunUnsetEnvKeepsCredentialOutOfChild(t *testing.T) {
 	}
 }
 
+func TestRunReportsUnreadableEventStream(t *testing.T) {
+	dir := t.TempDir()
+	events := filepath.Join(dir, "events.ndjson")
+	script := writeScript(t, `rm -f "$EVENTS"; mkdir "$EVENTS"`)
+	res, err := Run(context.Background(), Options{
+		Binary:       script,
+		Prompt:       "x",
+		Timeout:      5 * time.Second,
+		ArtifactsDir: dir,
+		Env:          []string{"EVENTS=" + events},
+		Stdout:       io.Discard,
+		Stderr:       io.Discard,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(res.Errors, "\n"), "events parse:") {
+		t.Fatalf("event stream parse failure was swallowed: %+v", res.Errors)
+	}
+}
+
 func TestReadResultRejectsOversized(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run.json")
 	if err := os.WriteFile(path, []byte(strings.Repeat(" ", safeio.MaxResultBytes+1)), 0o600); err != nil {

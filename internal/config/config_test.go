@@ -78,6 +78,15 @@ func TestLoadRejectsBadTimeout(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsNonPositiveMaxContextBytes(t *testing.T) {
+	for _, value := range []string{"0", "-1"} {
+		path := writeConfig(t, `{"run": {"maxContextBytes": `+value+`}}`)
+		if _, err := Load(path); err == nil {
+			t.Fatalf("expected maxContextBytes=%s to be rejected", value)
+		}
+	}
+}
+
 func TestLoadRejectsOversizedConfig(t *testing.T) {
 	path := writeConfig(t, `{"run":{"timeout":"`+strings.Repeat("x", safeio.MaxConfigBytes)+`"}}`)
 	if _, err := Load(path); err == nil {

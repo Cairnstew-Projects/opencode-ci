@@ -14,15 +14,21 @@ import (
 )
 
 func (a *app) cmdAutofix(args []string) int {
+	configPath, rest, err := splitLeadingConfig(args)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci autofix: %v\n", err)
+		return 2
+	}
+	args = rest
 	if len(args) == 0 {
 		fmt.Fprint(a.stderr, "opencode-ci autofix: want guard|record\n")
 		return 2
 	}
 	switch args[0] {
 	case "guard":
-		return a.cmdAutofixGuard(args[1:])
+		return a.cmdAutofixGuard(withConfig(configPath, args[1:]))
 	case "record":
-		return a.cmdAutofixRecord(args[1:])
+		return a.cmdAutofixRecord(withConfig(configPath, args[1:]))
 	case "help", "-h", "--help":
 		fmt.Fprint(a.stdout, `Usage:
   opencode-ci autofix guard --issue N [--explicit] [--force] [--json]

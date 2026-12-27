@@ -15,17 +15,23 @@ import (
 )
 
 func (a *app) cmdFailures(args []string) int {
+	configPath, rest, err := splitLeadingConfig(args)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci failures: %v\n", err)
+		return 2
+	}
+	args = rest
 	if len(args) == 0 {
 		fmt.Fprint(a.stderr, "opencode-ci failures: want list|file|repair\n")
 		return 2
 	}
 	switch args[0] {
 	case "list":
-		return a.cmdFailuresList(args[1:])
+		return a.cmdFailuresList(withConfig(configPath, args[1:]))
 	case "file":
-		return a.cmdFailuresFile(args[1:])
+		return a.cmdFailuresFile(withConfig(configPath, args[1:]))
 	case "repair":
-		return a.cmdFailuresRepair(args[1:])
+		return a.cmdFailuresRepair(withConfig(configPath, args[1:]))
 	case "help", "-h", "--help":
 		fmt.Fprint(a.stdout, `Usage:
   opencode-ci failures list [--repo OWNER/NAME] [--since 24h] [--json] [--out FILE] [--jobs=false]
