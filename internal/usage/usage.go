@@ -250,21 +250,44 @@ func Write(path string, s *Snapshot) error {
 	if path == "" {
 		return errors.New("usage: empty cache path")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("usage: create cache dir: %w", err)
-	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return fmt.Errorf("usage: encode: %w", err)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
+	if err := writePrivateAtomic(path, append(data, '\n'), 0o755); err != nil {
 		return fmt.Errorf("usage: write cache: %w", err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("usage: replace cache: %w", err)
-	}
 	return nil
+}
+
+// writePrivateAtomic creates a unique 0600 temp file in the destination
+// directory, then renames it over path. Using os.CreateTemp avoids following a
+// pre-existing symlink at a predictable path+".tmp".
+func writePrivateAtomic(path string, data []byte, dirMode os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, dirMode); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = tmp.Close()
+		}
+		_ = os.Remove(tmpName)
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	closed = true
+	return os.Rename(tmpName, path)
 }
 
 // ResolveKey finds an API key using this precedence:
@@ -380,15 +403,8 @@ func EnsureAuth(dataDir, provider, key string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("usage: encode auth.json: %w", err)
 	}
-	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return "", fmt.Errorf("usage: create auth dir: %w", err)
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
+	if err := writePrivateAtomic(path, append(data, '\n'), 0o700); err != nil {
 		return "", fmt.Errorf("usage: write auth.json: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return "", fmt.Errorf("usage: replace auth.json: %w", err)
 	}
 	return path, nil
 }

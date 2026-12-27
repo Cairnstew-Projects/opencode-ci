@@ -2,6 +2,7 @@ package github
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,5 +96,21 @@ func TestDisabledIsNoop(t *testing.T) {
 	env.Mask("s")
 	if out.Len() != 0 {
 		t.Fatalf("expected no output, got %q", out.String())
+	}
+}
+
+func TestSetOutputReturnsDelimiterEntropyError(t *testing.T) {
+	old := randRead
+	randRead = func([]byte) (int, error) { return 0, errors.New("no entropy") }
+	defer func() { randRead = old }()
+
+	path := filepath.Join(t.TempDir(), "output")
+	env := &Env{OutputPath: path, Enabled: true}
+	err := env.SetOutput("multi", "line one\nline two")
+	if err == nil || !strings.Contains(err.Error(), "no entropy") {
+		t.Fatalf("want delimiter error, got %v", err)
+	}
+	if _, statErr := os.Stat(path); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("output file should not be created when delimiter generation fails: %v", statErr)
 	}
 }

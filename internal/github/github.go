@@ -42,17 +42,21 @@ func (e *Env) SetOutput(key, value string) error {
 	if e.OutputPath == "" {
 		return nil
 	}
+	delim := ""
+	if strings.ContainsAny(value, "\r\n") {
+		var err error
+		delim, err = outputDelimiter(value)
+		if err != nil {
+			return fmt.Errorf("github: generate output delimiter: %w", err)
+		}
+	}
 	f, err := os.OpenFile(e.OutputPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return fmt.Errorf("github: open GITHUB_OUTPUT: %w", err)
 	}
 	defer f.Close()
 
-	if strings.ContainsAny(value, "\r\n") {
-		delim := "OPENCODE_CI_" + randomHex(8)
-		for strings.Contains(value, delim) {
-			delim = "OPENCODE_CI_" + randomHex(8)
-		}
+	if delim != "" {
 		_, err = fmt.Fprintf(f, "%s<<%s\n%s\n%s\n", key, delim, value, delim)
 	} else {
 		_, err = fmt.Fprintf(f, "%s=%s\n", key, value)
@@ -61,6 +65,21 @@ func (e *Env) SetOutput(key, value string) error {
 		return fmt.Errorf("github: write GITHUB_OUTPUT: %w", err)
 	}
 	return nil
+}
+
+var randRead = rand.Read
+
+func outputDelimiter(value string) (string, error) {
+	for {
+		buf := make([]byte, 8)
+		if _, err := randRead(buf); err != nil {
+			return "", err
+		}
+		delim := "OPENCODE_CI_" + hex.EncodeToString(buf)
+		if !strings.Contains(value, delim) {
+			return delim, nil
+		}
+	}
 }
 
 // SetOutputs writes a map of outputs in sorted-key order for deterministic
@@ -134,12 +153,4 @@ func escape(s string) string {
 	s = strings.ReplaceAll(s, "\r", "%0D")
 	s = strings.ReplaceAll(s, "\n", "%0A")
 	return s
-}
-
-func randomHex(n int) string {
-	buf := make([]byte, n)
-	if _, err := rand.Read(buf); err != nil {
-		return fmt.Sprintf("%d", os.Getpid())
-	}
-	return hex.EncodeToString(buf)
 }

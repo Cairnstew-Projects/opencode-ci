@@ -17,6 +17,7 @@ const (
 	MaxPromptBytes = 1 << 20
 	MaxStateBytes  = 1 << 20
 	MaxResultBytes = 4 << 20
+	MaxLedgerBytes = 8 << 20
 	MaxKeyBytes    = 64 << 10
 )
 

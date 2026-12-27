@@ -193,3 +193,28 @@ func TestMarkdownDigest(t *testing.T) {
 		t.Errorf("unexpected empty digest:\n%s", empty)
 	}
 }
+
+func TestScanSkipsSymlinksAndOversizedFiles(t *testing.T) {
+	root := t.TempDir()
+	writeSlopFile(t, root, "src/clean.py", "def add(a, b):\n    return a + b\n")
+	writeSlopFile(t, root, "src/oversized.py", strings.Repeat("x", MaxFileBytes+1))
+
+	outside := filepath.Join(t.TempDir(), "outside.py")
+	if err := os.WriteFile(outside, []byte("print(\"DEBUG\", 1)\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "src", "link.py")); err != nil {
+		t.Logf("symlinks unavailable: %v", err)
+	}
+
+	res, err := Scan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.FilesScanned != 1 {
+		t.Fatalf("FilesScanned = %d, want 1 (only the regular in-bound file)", res.FilesScanned)
+	}
+	if len(res.Findings) != 0 {
+		t.Fatalf("symlink or oversized file produced findings: %+v", res.Findings)
+	}
+}

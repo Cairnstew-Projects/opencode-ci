@@ -71,7 +71,9 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 			res.NeedsHuman++
 			res.Errors = append(res.Errors, fmt.Sprintf("#%d: %v", issue.Number, perr))
 			if !opts.DryRun {
-				_ = opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, issue.Number, []string{LabelNeedsHuman})
+				if lerr := opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, issue.Number, []string{LabelNeedsHuman}); lerr != nil {
+					res.Errors = append(res.Errors, fmt.Sprintf("#%d needs-human label: %v", issue.Number, lerr))
+				}
 			}
 			continue
 		}
@@ -79,7 +81,9 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 			res.NeedsHuman++
 			res.Errors = append(res.Errors, fmt.Sprintf("#%d: missing tracking comment", issue.Number))
 			if !opts.DryRun {
-				_ = opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, issue.Number, []string{LabelNeedsHuman})
+				if lerr := opts.SourceAPI.AddLabels(ctx, opts.SourceRepo, issue.Number, []string{LabelNeedsHuman}); lerr != nil {
+					res.Errors = append(res.Errors, fmt.Sprintf("#%d needs-human label: %v", issue.Number, lerr))
+				}
 			}
 			continue
 		}

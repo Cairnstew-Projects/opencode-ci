@@ -72,6 +72,18 @@ func Execute(ctx context.Context, plan Plan, opts RunOptions) Result {
 			continue
 		}
 
+		if len(p.Command.Argv) == 0 {
+			pr.Status = StatusFailed
+			pr.ExitCode = 1
+			pr.Reason = "probe has no command"
+			if opts.Log != nil {
+				opts.Log("FAIL  %s: %s", p.ID, pr.Reason)
+			}
+			res.Probes = append(res.Probes, pr)
+			accumulate(&res, pr)
+			continue
+		}
+
 		// Tool selection already checked availability; re-check here so a
 		// PATH change between plan and run is reported as a skip rather than
 		// an obscure start error.
@@ -174,6 +186,9 @@ func displayCommand(c Command) string {
 // exit code (-1 when it did not exit), timeout flag, duration, and the
 // process error (nil for exit 0).
 func runCommand(parent context.Context, argv []string, dir string, timeout time.Duration, out io.Writer, env []string) (int, bool, time.Duration, error) {
+	if len(argv) == 0 {
+		return -1, false, 0, fmt.Errorf("smartci: empty command")
+	}
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()

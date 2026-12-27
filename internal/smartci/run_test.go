@@ -164,3 +164,16 @@ func TestPunctuationAndReasonHelpers(t *testing.T) {
 		t.Errorf("displayCommand = %q", got)
 	}
 }
+
+func TestExecuteFailsOnRunnableProbeWithEmptyCommand(t *testing.T) {
+	plan := Plan{Probes: []PlannedProbe{{
+		ID: "broken", Stack: StackGo, Title: "Broken", Runnable: true,
+	}}}
+	res := Execute(context.Background(), plan, RunOptions{})
+	if res.Failed != 1 || res.Status != StatusFailed {
+		t.Fatalf("expected failure for empty command: %+v", res)
+	}
+	if res.Probes[0].Reason != "probe has no command" {
+		t.Fatalf("reason = %q", res.Probes[0].Reason)
+	}
+}

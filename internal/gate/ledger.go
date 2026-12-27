@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 // maxLedgerLine bounds per-entry memory. A longer line is corrupt and skipped
@@ -41,7 +43,8 @@ func ReadLedger(path string) ([]LedgerEntry, error) {
 	defer f.Close()
 
 	var out []LedgerEntry
-	r := bufio.NewReader(f)
+	lr := &io.LimitedReader{R: f, N: safeio.MaxLedgerBytes + 1}
+	r := bufio.NewReader(lr)
 	var line []byte
 	oversize := false
 	for {
@@ -67,6 +70,9 @@ func ReadLedger(path string) ([]LedgerEntry, error) {
 		if errors.Is(rerr, io.EOF) {
 			break
 		}
+	}
+	if lr.N == 0 {
+		return nil, fmt.Errorf("gate: read ledger: %w", safeio.ErrTooLarge)
 	}
 	return out, nil
 }

@@ -217,3 +217,26 @@ func TestRedactArtifactsSkipsSymlinks(t *testing.T) {
 		t.Fatalf("redaction followed a symlink outside the artifact directory: %q", data)
 	}
 }
+
+func TestRedactArtifactsHandlesSecretAcrossChunkBoundary(t *testing.T) {
+	dir := t.TempDir()
+	secret := "super-secret-key-across-boundary"
+	prefix := strings.Repeat("a", 32*1024-5)
+	path := filepath.Join(dir, "events.ndjson")
+	if err := os.WriteFile(path, []byte(prefix+secret+" tail"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	redactArtifacts(dir, []string{secret}, nil)
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), secret) {
+		t.Fatal("secret spanning a read chunk boundary was not redacted")
+	}
+	if !strings.Contains(string(data), prefix+"[REDACTED] tail") {
+		t.Fatalf("unexpected redacted content: %q", string(data)[len(prefix):])
+	}
+}
