@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/gate"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
@@ -120,13 +122,12 @@ func applyExitPolicy(res gate.Result, exitOn string, failOnWarn bool) int {
 }
 
 func writeJSONFile(path string, v any) error {
-	f, err := createFile(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	enc := json.NewEncoder(f)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
-	return enc.Encode(v)
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	return safeio.WriteFileAtomic(path, buf.Bytes(), 0o755, 0o644)
 }

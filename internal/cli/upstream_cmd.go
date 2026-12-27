@@ -16,21 +16,27 @@ const (
 )
 
 func (a *app) cmdUpstream(args []string) int {
+	configPath, rest, err := splitLeadingConfig(args)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci upstream: %v\n", err)
+		return 2
+	}
+	args = rest
 	if len(args) == 0 {
 		fmt.Fprint(a.stderr, "opencode-ci upstream: want file|init|status|poll|receive|digest|sweep|doctor\n")
 		return 2
 	}
 	switch args[0] {
 	case "file":
-		return a.cmdUpstreamFile(args[1:])
+		return a.cmdUpstreamFile(withConfig(configPath, args[1:]))
 	case "init":
 		return a.cmdUpstreamInit(args[1:])
 	case "status":
 		return a.cmdUpstreamStatus(args[1:])
 	case "poll":
-		return a.cmdUpstreamPoll(args[1:])
+		return a.cmdUpstreamPoll(withConfig(configPath, args[1:]))
 	case "receive":
-		return a.cmdUpstreamReceive(args[1:])
+		return a.cmdUpstreamReceive(withConfig(configPath, args[1:]))
 	case "digest":
 		if len(args) < 2 || args[1] != "receive" {
 			fmt.Fprintln(a.stderr, "opencode-ci upstream digest: want receive")
@@ -38,9 +44,9 @@ func (a *app) cmdUpstream(args []string) int {
 		}
 		return a.cmdUpstreamDigestReceive(args[2:])
 	case "doctor":
-		return a.cmdUpstreamDoctor(args[1:])
+		return a.cmdUpstreamDoctor(withConfig(configPath, args[1:]))
 	case "sweep":
-		return a.cmdUpstreamSweep(args[1:])
+		return a.cmdUpstreamSweep(withConfig(configPath, args[1:]))
 	case "help", "-h", "--help":
 		fmt.Fprint(a.stdout, `Usage:
   opencode-ci upstream file   --spec PATH --issue N [--mode propose|file]

@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
 )
 
 // Size limits for local inputs. They are deliberately generous for real
@@ -58,4 +59,37 @@ func ReadFile(path string, max int64) ([]byte, error) {
 		return nil, fmt.Errorf("%w (%d bytes max)", ErrTooLarge, max)
 	}
 	return data, nil
+}
+
+// WriteFileAtomic writes data through a unique temporary file in the target
+// directory and renames it into place. Renaming replaces an existing symlink
+// instead of following it, so a pre-planted link cannot redirect the write.
+func WriteFileAtomic(path string, data []byte, dirMode, fileMode os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, dirMode); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = tmp.Close()
+		}
+		_ = os.Remove(tmpName)
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	if err := tmp.Chmod(fileMode); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	closed = true
+	return os.Rename(tmpName, path)
 }

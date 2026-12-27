@@ -182,7 +182,7 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, eta
 		if err != nil {
 			return nil, fmt.Errorf("github: %s %s: %w", method, path, err)
 		}
-		if !retryableResponse(resp) {
+		if !retryableResponse(method, resp) {
 			return resp, nil
 		}
 		// Rate limit or transient server error: drain, back off, retry.
@@ -213,9 +213,17 @@ func (c *Client) sleep(ctx context.Context, d time.Duration) error {
 // retryableResponse reports whether a response is a transient failure or a
 // GitHub (primary or secondary) rate limit. GitHub rate limits commonly arrive
 // as 403 with x-ratelimit-remaining: 0 or a rate-limit body, not 429.
-func retryableResponse(resp *http.Response) bool {
-	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+//
+// Rate-limit responses are rejected before processing, so retrying them is safe
+// for any method. A 5xx response may already have been processed, so only
+// idempotent methods are retried; retrying a POST could create a duplicate
+// issue, comment, or workflow dispatch.
+func retryableResponse(method string, resp *http.Response) bool {
+	if resp.StatusCode == http.StatusTooManyRequests {
 		return true
+	}
+	if resp.StatusCode >= 500 {
+		return idempotentMethod(method)
 	}
 	if resp.StatusCode != http.StatusForbidden {
 		return false
@@ -230,6 +238,15 @@ func retryableResponse(resp *http.Response) bool {
 	}{io.MultiReader(bytes.NewReader(peek), resp.Body), resp.Body}
 	low := strings.ToLower(string(peek))
 	return strings.Contains(low, "rate limit")
+}
+
+func idempotentMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodDelete:
+		return true
+	default:
+		return false
+	}
 }
 
 func retryAfter(resp *http.Response) time.Duration {

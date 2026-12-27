@@ -13,25 +13,12 @@ import (
 func (a *app) cmdSchedule(args []string) int {
 	// The composite action passes --config before the subcommand. Accept both
 	// that shape and `schedule plan --config ...`.
-	configPath := ""
-	for len(args) > 0 {
-		arg := args[0]
-		switch {
-		case arg == "--config":
-			if len(args) < 2 {
-				fmt.Fprintln(a.stderr, "opencode-ci schedule: --config requires a path")
-				return 2
-			}
-			configPath = args[1]
-			args = args[2:]
-		case strings.HasPrefix(arg, "--config="):
-			configPath = strings.TrimPrefix(arg, "--config=")
-			args = args[1:]
-		default:
-			goto subcommand
-		}
+	configPath, rest, err := splitLeadingConfig(args)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci schedule: %v\n", err)
+		return 2
 	}
-subcommand:
+	args = rest
 	if len(args) == 0 {
 		fmt.Fprint(a.stderr, `usage: opencode-ci schedule <plan|lint> [options]
 

@@ -253,6 +253,19 @@ func TestPromptRenderReview(t *testing.T) {
 	}
 }
 
+func TestPromptRenderRejectsNonPositiveContextLimit(t *testing.T) {
+	for _, flagValue := range []string{"0", "-1"} {
+		code, _, stderr := runCLI(t, "prompt", "render", "--template", "review", "--max-context-bytes", flagValue)
+		if code != 2 {
+			t.Fatalf("--max-context-bytes %s: want exit 2, got %d (%s)", flagValue, code, stderr)
+		}
+	}
+	code, _, stderr := runCLI(t, "run", "--max-context-bytes", "-1")
+	if code != 2 {
+		t.Fatalf("run --max-context-bytes -1: want exit 2, got %d (%s)", code, stderr)
+	}
+}
+
 func TestPromptRenderSkipsMissingContext(t *testing.T) {
 	dir := t.TempDir()
 	readme := writeFile(t, dir, "README.md", "present context\n")
@@ -322,6 +335,60 @@ func TestReadAllLimited(t *testing.T) {
 	}
 	if len(got) != len(data) {
 		t.Fatalf("max=0 should read the whole input, got %d", len(got))
+	}
+}
+
+func TestSplitLeadingConfig(t *testing.T) {
+	cases := []struct {
+		name     string
+		args     []string
+		wantPath string
+		wantRest string
+		wantErr  bool
+	}{
+		{"none", []string{"plan", "--x"}, "", "plan --x", false},
+		{"space", []string{"--config", "a.json", "plan", "--x"}, "a.json", "plan --x", false},
+		{"equals", []string{"--config=b.json", "plan"}, "b.json", "plan", false},
+		{"repeated", []string{"--config", "a", "--config=b", "plan"}, "b", "plan", false},
+		{"missing", []string{"--config"}, "", "", true},
+		{"after subcommand stays", []string{"plan", "--config", "a"}, "", "plan --config a", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			path, rest, err := splitLeadingConfig(c.args)
+			if c.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if path != c.wantPath || strings.Join(rest, " ") != c.wantRest {
+				t.Fatalf("path=%q rest=%q", path, rest)
+			}
+		})
+	}
+}
+
+func TestSubcommandDispatchersAcceptLeadingConfig(t *testing.T) {
+	cfg := writeFile(t, t.TempDir(), ".opencode-ci.json", `{}`)
+	for _, cmd := range []string{"upstream", "failures", "autofix", "schedule", "slop", "smartci"} {
+		code, _, stderr := runCLI(t, cmd, "--config", cfg, "help")
+		if code != 0 {
+			t.Fatalf("%s --config before subcommand failed: code=%d stderr=%s", cmd, code, stderr)
+		}
+	}
+
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	code, _, stderr := runCLI(t, "failures", "--config", missing, "list", "--repo", "o/r")
+	if code != 1 {
+		t.Fatalf("failures leading config was not forwarded: code=%d stderr=%s", code, stderr)
+	}
+	code, _, stderr = runCLI(t, "upstream", "--config", missing, "file", "--spec", "x.json")
+	if code != 1 {
+		t.Fatalf("upstream leading config was not forwarded: code=%d stderr=%s", code, stderr)
 	}
 }
 

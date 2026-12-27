@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/smartci"
@@ -14,25 +12,12 @@ import (
 func (a *app) cmdSmartci(args []string) int {
 	// The composite action prepends --config before the subcommand. Accept it
 	// there or after the subcommand.
-	preConfig := ""
-	for len(args) > 0 {
-		arg := args[0]
-		switch {
-		case arg == "--config":
-			if len(args) < 2 {
-				fmt.Fprintln(a.stderr, "opencode-ci smartci: --config requires a path")
-				return 2
-			}
-			preConfig = args[1]
-			args = args[2:]
-		case strings.HasPrefix(arg, "--config="):
-			preConfig = strings.TrimPrefix(arg, "--config=")
-			args = args[1:]
-		default:
-			goto subcommand
-		}
+	preConfig, rest, err := splitLeadingConfig(args)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci smartci: %v\n", err)
+		return 2
 	}
-subcommand:
+	args = rest
 	if len(args) == 0 {
 		fmt.Fprint(a.stderr, `usage: opencode-ci smartci <list|plan|run> [options]
 
@@ -264,13 +249,6 @@ func (a *app) cmdSmartciRun(args []string, preConfig string) int {
 		}
 	}
 	return res.ExitCode()
-}
-
-func writeText(path, content string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, []byte(content), 0o644)
 }
 
 // expandCSV flattens repeated flags so both `--only python --only nix` and

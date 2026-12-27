@@ -128,6 +128,41 @@ func newFlagSet(name string, stderr io.Writer) *flag.FlagSet {
 	return fs
 }
 
+// splitLeadingConfig consumes --config flags before a subcommand. The
+// composite action passes --config before the subcommand, while dispatchers
+// also accept the flag after it.
+func splitLeadingConfig(args []string) (string, []string, error) {
+	path := ""
+	for len(args) > 0 {
+		arg := args[0]
+		switch {
+		case arg == "--config":
+			if len(args) < 2 {
+				return "", nil, errors.New("--config requires a path")
+			}
+			path = args[1]
+			args = args[2:]
+		case strings.HasPrefix(arg, "--config="):
+			path = strings.TrimPrefix(arg, "--config=")
+			args = args[1:]
+		default:
+			return path, args, nil
+		}
+	}
+	return path, args, nil
+}
+
+// withConfig restores a leading --config so a subcommand's own FlagSet can
+// parse and validate it like its local --config flag.
+func withConfig(path string, args []string) []string {
+	if path == "" {
+		return args
+	}
+	out := make([]string, 0, len(args)+2)
+	out = append(out, "--config", path)
+	return append(out, args...)
+}
+
 type boolFlag interface{ IsBoolFlag() bool }
 
 // parseInterspersed parses flags that may appear before or after positional
@@ -324,6 +359,9 @@ func parseVars(pairs []string) (map[string]string, error) {
 // reported through warn and skipped: caller repositories share context lists
 // across repos and a single optional doc must not fail the whole run.
 func promptRenderOptions(vars map[string]string, contexts stringList, diffPath string, maxContextBytes int, noPreamble bool, warn func(string)) (prompt.RenderOptions, error) {
+	if maxContextBytes <= 0 {
+		return prompt.RenderOptions{}, errors.New("max-context-bytes must be > 0")
+	}
 	ctxFiles := make([]prompt.ContextFile, 0, len(contexts))
 	for _, path := range contexts {
 		data, rerr := readFileLimited(path, maxContextBytes)
@@ -407,9 +445,6 @@ func exitOnErr(err error, stderr io.Writer) int {
 	return 0
 }
 
-func createFile(path string) (*os.File, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	return os.Create(path)
+func writeText(path, content string) error {
+	return safeio.WriteFileAtomic(path, []byte(content), 0o755, 0o644)
 }

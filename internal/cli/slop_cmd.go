@@ -5,31 +5,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/slop"
 )
 
 func (a *app) cmdSlop(args []string) int {
-	// The composite action passes --config before the subcommand. Accept both
-	// that shape and `slop scan --config ...`. The scanner needs no config, so
-	// the value is accepted and ignored.
-	for len(args) > 0 {
-		arg := args[0]
-		switch {
-		case arg == "--config":
-			if len(args) < 2 {
-				fmt.Fprintln(a.stderr, "opencode-ci slop: --config requires a path")
-				return 2
-			}
-			args = args[2:]
-		case strings.HasPrefix(arg, "--config="):
-			args = args[1:]
-		default:
-			goto subcommand
-		}
+	// The composite action may pass --config before the subcommand. The
+	// scanner needs no config, so the value is accepted and ignored.
+	_, rest, err := splitLeadingConfig(args)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci slop: %v\n", err)
+		return 2
 	}
-subcommand:
+	args = rest
 	if len(args) == 0 {
 		fmt.Fprint(a.stderr, `usage: opencode-ci slop <scan> [options]
 

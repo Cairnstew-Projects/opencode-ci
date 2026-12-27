@@ -116,18 +116,27 @@ func ParseSpec(data []byte) (Spec, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return s, errors.New("upstream: spec is empty")
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&s); err != nil {
+	if err := decodeStrictJSON(data, &s); err != nil {
 		return s, fmt.Errorf("upstream: parse spec: %w", err)
 	}
-	if dec.More() {
-		return s, errors.New("upstream: spec must contain exactly one JSON object")
+	return s, nil
+}
+
+// decodeStrictJSON decodes exactly one JSON object, rejecting unknown fields
+// and any trailing tokens.
+func decodeStrictJSON(data []byte, out any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
+		return err
 	}
 	if _, err := dec.Token(); err != io.EOF {
-		return s, errors.New("upstream: spec must contain exactly one JSON object")
+		if err == nil {
+			return errors.New("unexpected trailing data after JSON object")
+		}
+		return err
 	}
-	return s, nil
+	return nil
 }
 
 // ValidateFields applies every structural rule; the write policy is not

@@ -261,6 +261,40 @@ func TestRetryOn403RateLimit(t *testing.T) {
 	}
 }
 
+func TestNoRetryPostOnServerError(t *testing.T) {
+	calls := 0
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"message":"boom"}`))
+	})
+	if _, err := c.CreateIssue(context.Background(), "o/r", IssueRequest{Title: "t"}); err == nil {
+		t.Fatal("expected server error")
+	}
+	if calls != 1 {
+		t.Fatalf("POST was retried %d times; a 5xx may have created the issue", calls)
+	}
+}
+
+func TestRetryGetOnServerError(t *testing.T) {
+	calls := 0
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]Issue{{Number: 1}})
+	})
+	issues, err := c.ListOpenIssues(context.Background(), "o/r", "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || len(issues) != 1 {
+		t.Fatalf("GET should retry transient 5xx: calls=%d issues=%v", calls, issues)
+	}
+}
+
 func TestRetryWaitHonorsContextCancel(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "2")

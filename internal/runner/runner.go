@@ -102,7 +102,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	if err := os.MkdirAll(arts.Dir, 0o755); err != nil {
 		return nil, fmt.Errorf("runner: create artifact dir: %w", err)
 	}
-	if err := os.WriteFile(arts.Prompt, []byte(opts.Prompt), 0o600); err != nil {
+	if err := safeio.WriteFileAtomic(arts.Prompt, []byte(opts.Prompt), 0o755, 0o600); err != nil {
 		return nil, fmt.Errorf("runner: write prompt artifact: %w", err)
 	}
 
@@ -116,12 +116,12 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		StartedAt:  time.Now().UTC(),
 	}
 
-	eventsFile, err := os.Create(arts.Events)
+	eventsFile, err := createArtifactFile(arts.Events)
 	if err != nil {
 		return nil, fmt.Errorf("runner: create events file: %w", err)
 	}
 	defer eventsFile.Close()
-	stderrFile, err := os.Create(arts.Stderr)
+	stderrFile, err := createArtifactFile(arts.Stderr)
 	if err != nil {
 		return nil, fmt.Errorf("runner: create stderr file: %w", err)
 	}
@@ -186,7 +186,12 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	}
 
 	summary, err := ParseEvents(arts.Events)
-	if err == nil {
+	if err != nil {
+		if opts.Log != nil {
+			opts.Log.Warn("could not parse event stream", "error", err.Error())
+		}
+		res.Errors = append(res.Errors, "events parse: "+err.Error())
+	} else {
 		res.SessionID = summary.SessionID
 		res.Events = summary.Events
 		res.EventTypes = summary.Types
@@ -199,10 +204,30 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	// A stable response artifact makes the model output consumable by later
 	// steps (e.g. posting a PR review) without parsing NDJSON in YAML.
 	res.ResponsePath = filepath.Join(arts.Dir, "response.md")
-	if werr := os.WriteFile(res.ResponsePath, []byte(res.Response+"\n"), 0o644); werr != nil {
+	if werr := safeio.WriteFileAtomic(res.ResponsePath, []byte(res.Response+"\n"), 0o755, 0o644); werr != nil {
+		if opts.Log != nil {
+			opts.Log.Warn("could not write response artifact", "error", werr.Error())
+		}
 		res.ResponsePath = ""
 	}
 	return res, nil
+}
+
+// createArtifactFile opens a streamed artifact for writing without following a
+// pre-planted symlink or opening a device/FIFO in its place.
+func createArtifactFile(path string) (*os.File, error) {
+	if st, err := os.Lstat(path); err == nil {
+		if st.Mode()&os.ModeSymlink != 0 {
+			if err := os.Remove(path); err != nil {
+				return nil, err
+			}
+		} else if !st.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s is not a regular file", path)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return os.Create(path)
 }
 
 func childEnv(add, unset []string) []string {
@@ -251,10 +276,7 @@ func WriteResult(path string, res *Result) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return safeio.WriteFileAtomic(path, append(data, '\n'), 0o755, 0o644)
 }
 
 // ReadResult loads a result JSON artifact written by WriteResult.

@@ -226,6 +226,73 @@ func TestRunUnsetEnvKeepsCredentialOutOfChild(t *testing.T) {
 	}
 }
 
+func TestRunReplacesPlantedSymlinksForEventStreams(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim.txt")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	events := filepath.Join(dir, "events.ndjson")
+	stderr := filepath.Join(dir, "stderr.log")
+	for _, path := range []string{events, stderr} {
+		if err := os.Symlink(victim, path); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+	script := writeScript(t, `printf '%s\n' '{"type":"text","text":"ok"}'`)
+	res, err := Run(context.Background(), Options{
+		Binary:       script,
+		Prompt:       "x",
+		Timeout:      5 * time.Second,
+		ArtifactsDir: dir,
+		Stdout:       io.Discard,
+		Stderr:       io.Discard,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 0 {
+		t.Fatalf("script exited %d", res.ExitCode)
+	}
+	victimData, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(victimData) != "keep" {
+		t.Fatalf("stream write followed symlink: %q", victimData)
+	}
+	for _, path := range []string{events, stderr} {
+		st, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
+			t.Fatalf("%s is not a regular artifact: %v", filepath.Base(path), st.Mode())
+		}
+	}
+}
+
+func TestRunReportsUnreadableEventStream(t *testing.T) {
+	dir := t.TempDir()
+	events := filepath.Join(dir, "events.ndjson")
+	script := writeScript(t, `rm -f "$EVENTS"; mkdir "$EVENTS"`)
+	res, err := Run(context.Background(), Options{
+		Binary:       script,
+		Prompt:       "x",
+		Timeout:      5 * time.Second,
+		ArtifactsDir: dir,
+		Env:          []string{"EVENTS=" + events},
+		Stdout:       io.Discard,
+		Stderr:       io.Discard,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(res.Errors, "\n"), "events parse:") {
+		t.Fatalf("event stream parse failure was swallowed: %+v", res.Errors)
+	}
+}
+
 func TestReadResultRejectsOversized(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run.json")
 	if err := os.WriteFile(path, []byte(strings.Repeat(" ", safeio.MaxResultBytes+1)), 0o600); err != nil {

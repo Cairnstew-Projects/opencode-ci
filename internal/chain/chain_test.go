@@ -11,6 +11,100 @@ import (
 	"github.com/Cairnstew-Projects/opencode-ci/internal/usage"
 )
 
+func TestTrimTailDropsOversizedPrefix(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model-select.log")
+	// Keep the newest record while the oversized prefix is discarded; the
+	// bounded tail read must not load the whole historical log.
+	body := strings.Repeat("x", maxDecisionLogTailBytes+1024) + "\nkeep\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trimTail(path, 2000)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "keep\n" {
+		t.Fatalf("expected only the newest line, got %d bytes", len(data))
+	}
+}
+
+func TestAppendDecisionLogReplacesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim.txt")
+	if err := os.WriteFile(victim, []byte("keep\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "model-select.log")
+	if err := os.Symlink(victim, path); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	AppendDecisionLog(path, "default", Decision{Model: "m"})
+	victimData, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(victimData) != "keep\n" {
+		t.Fatalf("append followed symlink: %q", victimData)
+	}
+	st, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
+		t.Fatalf("decision log is not a regular file: %v", st.Mode())
+	}
+}
+
+func TestTrimTailKeepsNewestLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model-select.log")
+	if err := os.WriteFile(path, []byte("one\ntwo\nthree\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trimTail(path, 2)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "two\nthree\n" {
+		t.Fatalf("unexpected trimmed content: %q", data)
+	}
+}
+
+func TestTrimTailReplacesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim.txt")
+	if err := os.WriteFile(victim, []byte("one\ntwo\nthree\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "model-select.log")
+	if err := os.Symlink(victim, path); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	trimTail(path, 2)
+	victimData, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(victimData) != "one\ntwo\nthree\n" {
+		t.Fatalf("symlink target was modified: %q", victimData)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "two\nthree\n" {
+		t.Fatalf("unexpected trimmed content: %q", data)
+	}
+	st, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		t.Fatal("trimTail left a symlink in place")
+	}
+}
+
 func TestLoadSliceRejectsOversized(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "slices.json")
 	if err := os.WriteFile(path, []byte(strings.Repeat(" ", safeio.MaxStateBytes+1)), 0o600); err != nil {

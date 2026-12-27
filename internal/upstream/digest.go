@@ -2,7 +2,6 @@ package upstream
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -22,9 +21,7 @@ type ReleaseEvent struct {
 // ParseReleaseEvent decodes and validates the release event data.
 func ParseReleaseEvent(data []byte) (ReleaseEvent, error) {
 	var ev ReleaseEvent
-	dec := json.NewDecoder(strings.NewReader(string(data)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&ev); err != nil {
+	if err := decodeStrictJSON(data, &ev); err != nil {
 		return ev, fmt.Errorf("upstream: parse release event: %w", err)
 	}
 	if err := ev.Validate(); err != nil {

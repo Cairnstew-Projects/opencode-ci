@@ -50,3 +50,39 @@ func TestReadUpToMaxInt64DoesNotOverflow(t *testing.T) {
 		t.Fatalf("max limit overflowed: data=%q err=%v", data, err)
 	}
 }
+
+func TestWriteFileAtomicReplacesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim.txt")
+	if err := os.WriteFile(victim, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(dir, "target.json")
+	if err := os.Symlink(victim, target); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := WriteFileAtomic(target, []byte("new"), 0o755, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	victimData, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(victimData) != "original" {
+		t.Fatalf("atomic write followed symlink: victim=%q", victimData)
+	}
+	st, err := os.Lstat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode()&os.ModeSymlink != 0 || st.Mode().Perm() != 0o644 {
+		t.Fatalf("target is not a regular 0644 file: %v", st.Mode())
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "new" {
+		t.Fatalf("unexpected target content: %q", data)
+	}
+}

@@ -310,8 +310,8 @@ func (c *Config) Validate() error {
 	if _, err := time.ParseDuration(c.Run.Timeout); err != nil {
 		return fmt.Errorf("config: run.timeout: %w", err)
 	}
-	if c.Run.MaxContextBytes < 0 {
-		return errors.New("config: run.maxContextBytes must be >= 0")
+	if c.Run.MaxContextBytes <= 0 {
+		return errors.New("config: run.maxContextBytes must be > 0")
 	}
 	if c.ArtifactsDir == "" {
 		return errors.New("config: artifactsDir must not be empty")

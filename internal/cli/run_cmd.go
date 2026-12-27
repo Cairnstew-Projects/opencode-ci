@@ -70,6 +70,10 @@ func (a *app) cmdRun(args []string) int {
 	if *opencodeBin != "" {
 		cfg.OpenCode.Binary = *opencodeBin
 	}
+	if *maxContext < 0 {
+		fmt.Fprintf(a.stderr, "opencode-ci run: --max-context-bytes must be >= 0, got %d\n", *maxContext)
+		return 2
+	}
 	if *maxContext > 0 {
 		cfg.Run.MaxContextBytes = *maxContext
 	}
@@ -282,7 +286,7 @@ func (a *app) cmdRun(args []string) int {
 	if !*noLedger && ledgerPath != "" {
 		switch {
 		case ledgerHadFile:
-			if rerr := os.WriteFile(ledgerPath, ledgerSnapshot, 0o644); rerr != nil {
+			if rerr := safeio.WriteFileAtomic(ledgerPath, ledgerSnapshot, 0o755, 0o644); rerr != nil {
 				a.log.Warn("could not restore ledger snapshot", "error", rerr.Error())
 			}
 		case ledgerWasMissing:
@@ -345,7 +349,9 @@ func (a *app) cmdRun(args []string) int {
 		MonthlyBefore: before,
 		MonthlyAfter:  after,
 	}), secrets)
-	_ = os.WriteFile(filepath.Join(runDir, "summary.md"), []byte(summary), 0o644)
+	if werr := writeText(filepath.Join(runDir, "summary.md"), summary); werr != nil {
+		a.log.Warn("could not write summary.md", "error", werr.Error())
+	}
 
 	// Scrub every artifact before the action uploads it. The credential is not
 	// part of the prompt, but a tool or agent can echo environment values.

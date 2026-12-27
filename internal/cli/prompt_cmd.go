@@ -146,6 +146,10 @@ func (a *app) cmdPromptRender(args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if *maxBytes <= 0 {
+		fmt.Fprintf(a.stderr, "opencode-ci prompt render: --max-context-bytes must be > 0, got %d\n", *maxBytes)
+		return 2
+	}
 	if *templateName == "" && *file == "" {
 		fmt.Fprintln(a.stderr, "opencode-ci prompt render: --template or --file is required")
 		return 2
