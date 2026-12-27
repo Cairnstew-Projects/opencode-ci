@@ -207,6 +207,9 @@ func TestReceiveDryRunAndUntrustedTracking(t *testing.T) {
 	if len(d2) != 0 || res.Resolved != 0 {
 		t.Fatalf("human tracking drove receive: %+v %v", res, d2)
 	}
+	if res.Skipped != 1 || res.NeedsHuman != 0 || len(res.Errors) != 0 || base2.labels[LabelNeedsHuman] {
+		t.Fatalf("legacy human tracking must be skipped without error: %+v labels=%v", res, base2.labels)
+	}
 }
 
 func TestParseIssueChanged(t *testing.T) {

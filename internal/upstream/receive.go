@@ -149,6 +149,13 @@ func Receive(ctx context.Context, opts ReceiveOptions) (ReceiveResult, error) {
 			continue
 		}
 		if comment == nil {
+			// A legacy tracking comment written by a human is untrusted and must
+			// not drive a transition, but it is not missing state; skip it
+			// instead of failing the delivery and labelling needs-human.
+			if _, untrusted, _ := ParseTracking(comments); untrusted != nil {
+				res.Skipped++
+				continue
+			}
 			res.NeedsHuman++
 			res.Errors = append(res.Errors, fmt.Sprintf("#%d: missing tracking comment", issue.Number))
 			if !opts.DryRun {
