@@ -422,7 +422,7 @@ func trimTail(path string, keep int) {
 		lines = lines[len(lines)-keep:]
 	}
 	out := strings.Join(lines, "\n") + "\n"
-	_ = os.WriteFile(path, []byte(out), 0o644)
+	_ = safeio.WriteFileAtomic(path, []byte(out), 0o755, 0o644)
 }
 
 // readTail reads at most maxBytes from the end of path. When the file is
