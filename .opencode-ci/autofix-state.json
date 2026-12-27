@@ -57,6 +57,15 @@
         }
       ]
     },
+    "issue-121": {
+      "attempts": [
+        {
+          "issue": 121,
+          "at": "2026-12-27T01:17:37.25041369Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-100": {
       "attempts": [
         {
@@ -632,6 +641,12 @@
       "at": "2026-12-27T00:19:31.352505405Z",
       "sha": "0fae62370b981cbf15c35e417bd2ee81cb9ac757",
       "ci": "green"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "issue-121",
+      "issue": 121,
+      "at": "2026-12-27T01:17:37.25041369Z"
     }
   ]
 }
