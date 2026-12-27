@@ -29,6 +29,33 @@ func TestTrimTailDropsOversizedPrefix(t *testing.T) {
 	}
 }
 
+func TestAppendDecisionLogReplacesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim.txt")
+	if err := os.WriteFile(victim, []byte("keep\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "model-select.log")
+	if err := os.Symlink(victim, path); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	AppendDecisionLog(path, "default", Decision{Model: "m"})
+	victimData, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(victimData) != "keep\n" {
+		t.Fatalf("append followed symlink: %q", victimData)
+	}
+	st, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
+		t.Fatalf("decision log is not a regular file: %v", st.Mode())
+	}
+}
+
 func TestTrimTailKeepsNewestLines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "model-select.log")
 	if err := os.WriteFile(path, []byte("one\ntwo\nthree\n"), 0o600); err != nil {

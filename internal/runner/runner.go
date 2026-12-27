@@ -116,12 +116,12 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		StartedAt:  time.Now().UTC(),
 	}
 
-	eventsFile, err := os.Create(arts.Events)
+	eventsFile, err := createArtifactFile(arts.Events)
 	if err != nil {
 		return nil, fmt.Errorf("runner: create events file: %w", err)
 	}
 	defer eventsFile.Close()
-	stderrFile, err := os.Create(arts.Stderr)
+	stderrFile, err := createArtifactFile(arts.Stderr)
 	if err != nil {
 		return nil, fmt.Errorf("runner: create stderr file: %w", err)
 	}
@@ -211,6 +211,23 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		res.ResponsePath = ""
 	}
 	return res, nil
+}
+
+// createArtifactFile opens a streamed artifact for writing without following a
+// pre-planted symlink or opening a device/FIFO in its place.
+func createArtifactFile(path string) (*os.File, error) {
+	if st, err := os.Lstat(path); err == nil {
+		if st.Mode()&os.ModeSymlink != 0 {
+			if err := os.Remove(path); err != nil {
+				return nil, err
+			}
+		} else if !st.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s is not a regular file", path)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return os.Create(path)
 }
 
 func childEnv(add, unset []string) []string {
