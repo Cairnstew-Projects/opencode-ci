@@ -32,17 +32,18 @@ func TestIssueFingerprintPrefersMarkerThenFailureKeyThenIssue(t *testing.T) {
 
 func TestCheckAttemptCapSetssNeedsHuman(t *testing.T) {
 	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	pol := DefaultPolicy()
 	st := NewState()
-	RecordAttempt(&st, "fp1", 1, now.Add(-2*time.Hour))
-	RecordAttempt(&st, "fp1", 1, now.Add(-time.Hour))
-	d := Check(st, DefaultPolicy(), "fp1", now, false, false)
-	if d.Allowed || !d.NeedsHuman || d.Attempts != 2 {
+	for i := 0; i < pol.MaxAttempts; i++ {
+		RecordAttempt(&st, "fp1", 1, now.Add(-time.Duration(i+1)*time.Hour))
+	}
+	d := Check(st, pol, "fp1", now, false, false)
+	if d.Allowed || !d.NeedsHuman || d.Attempts != pol.MaxAttempts {
 		t.Fatalf("cap should block and request needs-human: %+v", d)
 	}
-	if d2 := Check(st, DefaultPolicy(), "fp1", now, true, false); !d2.Allowed || !d2.Override {
+	if d2 := Check(st, pol, "fp1", now, true, false); !d2.Allowed || !d2.Override {
 		t.Fatalf("explicit trigger should override attempt cap: %+v", d2)
 	}
-	pol := DefaultPolicy()
 	pol.SkipAttemptCap = true
 	if d3 := Check(st, pol, "fp1", now, false, false); !d3.Allowed {
 		t.Fatalf("SkipAttemptCap should allow flow runs: %+v", d3)
