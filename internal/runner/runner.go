@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/logx"
+	"github.com/Cairnstew-Projects/opencode-ci/internal/procgroup"
 	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
@@ -146,7 +147,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	}
 	cmd.Stdout = io.MultiWriter(eventsFile, opts.Stdout)
 	cmd.Stderr = io.MultiWriter(stderrFile, opts.Stderr)
-	configureProcessGroup(cmd)
+	procgroup.Configure(cmd)
 	cmd.WaitDelay = 5 * time.Second
 
 	if opts.Log != nil {

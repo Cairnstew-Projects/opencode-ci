@@ -75,3 +75,16 @@ func TestErrorFieldIsRedacted(t *testing.T) {
 		t.Fatalf("error field was not marked redacted: %s", out.String())
 	}
 }
+
+func TestTextModeEscapesLineBreaks(t *testing.T) {
+	var out bytes.Buffer
+	l := New(Options{Out: &out, Level: Info})
+	l.Info("line1\nline2", "detail", "a\r\nb")
+	got := out.String()
+	if strings.Count(got, "\n") != 1 {
+		t.Fatalf("text log forged extra lines: %q", got)
+	}
+	if !strings.Contains(got, `line1\nline2`) || !strings.Contains(got, `detail=a\r\nb`) {
+		t.Fatalf("line breaks were not escaped: %q", got)
+	}
+}

@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -192,6 +193,38 @@ func TestParseEventsIgnoresMalformedLines(t *testing.T) {
 	}
 	if s.Events != 1 || s.Types["text"] != 1 {
 		t.Fatalf("unexpected summary %+v", s)
+	}
+}
+
+func TestParseEventsBoundsResponseAndErrors(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.ndjson")
+	chunk := strings.Repeat("x", 2<<20)
+	var body strings.Builder
+	for i := 0; i < 3; i++ {
+		fmt.Fprintf(&body, "{\"type\":\"text\",\"text\":%q}\n", chunk)
+	}
+	for i := 0; i < MaxEventErrors+5; i++ {
+		body.WriteString("{\"type\":\"error\",\"message\":\"boom\"}\n")
+	}
+	if err := os.WriteFile(path, []byte(body.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := ParseEvents(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Text) > MaxEventResponseBytes+len(responseTruncatedLabel) {
+		t.Fatalf("response not bounded: %d bytes", len(s.Text))
+	}
+	if !strings.HasSuffix(s.Text, responseTruncatedLabel) {
+		t.Fatalf("response truncation not marked: %q", s.Text[len(s.Text)-40:])
+	}
+	if len(s.Errors) != MaxEventErrors+1 {
+		t.Fatalf("errors not bounded: %d entries", len(s.Errors))
+	}
+	if last := s.Errors[len(s.Errors)-1]; !strings.Contains(last, "5 more error events omitted") {
+		t.Fatalf("missing omitted-error marker: %q", last)
 	}
 }
 

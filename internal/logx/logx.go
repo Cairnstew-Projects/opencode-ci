@@ -188,7 +188,7 @@ func (l *Logger) log(level Level, msg string, kv ...any) {
 	b.WriteByte(' ')
 	b.WriteString(strings.ToUpper(level.String()))
 	b.WriteByte(' ')
-	b.WriteString(msg)
+	b.WriteString(oneLine(msg))
 	if len(fields) > 0 {
 		keys := make([]string, 0, len(fields))
 		for k := range fields {
@@ -196,11 +196,19 @@ func (l *Logger) log(level Level, msg string, kv ...any) {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			fmt.Fprintf(&b, " %s=%v", k, fields[k])
+			fmt.Fprintf(&b, " %s=%s", oneLine(k), oneLine(fmt.Sprint(fields[k])))
 		}
 	}
 	b.WriteByte('\n')
 	_, _ = io.WriteString(l.out, b.String())
+}
+
+// oneLine keeps an untrusted message or field from forging extra log records
+// in the line-oriented text format. JSON mode escapes newlines already.
+func oneLine(s string) string {
+	s = strings.ReplaceAll(s, "\r", `\r`)
+	s = strings.ReplaceAll(s, "\n", `\n`)
+	return s
 }
 
 func (l *Logger) fieldsLocked(kv []any) map[string]any {

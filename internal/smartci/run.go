@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/procgroup"
 )
 
 // RunOptions controls probe execution.
@@ -198,7 +200,7 @@ func runCommand(parent context.Context, argv []string, dir string, timeout time.
 	c.Env = append(os.Environ(), env...)
 	c.Stdout = out
 	c.Stderr = out
-	configureProcessGroup(c)
+	procgroup.Configure(c)
 	c.WaitDelay = 5 * time.Second
 
 	err := c.Run()
