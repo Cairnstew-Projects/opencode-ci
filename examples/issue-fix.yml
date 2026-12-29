@@ -350,6 +350,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE: ${{ steps.ctx.outputs.issue }}
           MODE: ${{ steps.ctx.outputs.mode }}
+          RESPONSE: ${{ steps.run.outputs.response_file }}
           VERDICT: ${{ steps.verdict.outputs.verdict }}
           CHANGED: ${{ steps.pr.outputs.changed }}
           MERGED: ${{ steps.pr.outputs.merged }}
@@ -362,7 +363,7 @@ jobs:
           body="$RUNNER_TEMP/issue-comment.md"
           {
             echo "<!-- opencode-issue-triage -->"
-            cat "${{ steps.run.outputs.response_file }}"
+            cat "$RESPONSE"
             echo
             echo "---"
             if [ "$MODE" = "review" ]; then
@@ -447,5 +448,10 @@ jobs:
 
       - name: Skipped (budget)
         if: steps.gate.outputs.should_run != 'true'
+        env:
+          REASON: ${{ steps.gate.outputs.reason }}
         run: |
-          echo "::warning title=opencode issue skipped::${{ steps.gate.outputs.reason }}"
+          reason="${REASON//%/%25}"
+          reason="${reason//$'\r'/%0D}"
+          reason="${reason//$'\n'/%0A}"
+          echo "::warning title=opencode issue skipped::${reason}"

@@ -159,8 +159,10 @@ func (a *app) cmdUpstreamReceive(args []string) int {
 	_ = a.gh.AppendSummary(fmt.Sprintf("### Upstream receive\n\n- state: %s\n- scanned: %d\n- resolved: %d\n- wontfix: %d\n- reopened: %d\n- needs-human: %d\n- restarted: %d\n- skipped: %d\n",
 		res.State, res.Scanned, res.Resolved, res.Wontfix, res.Reopened, res.NeedsHuman, res.Restarted, res.Skipped))
 	if *asJSON {
-		out, _ := json.MarshalIndent(res, "", "  ")
-		fmt.Fprintln(a.stdout, string(out))
+		if err := writeJSON(a.stdout, res); err != nil {
+			fmt.Fprintf(a.stderr, "opencode-ci upstream receive: %v\n", err)
+			return 1
+		}
 	} else {
 		fmt.Fprintf(a.stdout, "upstream receive: state=%s scanned=%d resolved=%d wontfix=%d reopened=%d needs-human=%d restarted=%d skipped=%d\n",
 			res.State, res.Scanned, res.Resolved, res.Wontfix, res.Reopened, res.NeedsHuman, res.Restarted, res.Skipped)
@@ -278,8 +280,10 @@ func (a *app) cmdUpstreamDigestReceive(args []string) int {
 	_ = a.gh.AppendSummary(fmt.Sprintf("### Upstream digest receive\n\n- digest created: %d\n- posted: %d\n- skipped: %d\n",
 		res.DigestsCreated, res.Posted, res.Skipped))
 	if *asJSON {
-		out, _ := json.MarshalIndent(res, "", "  ")
-		fmt.Fprintln(a.stdout, string(out))
+		if err := writeJSON(a.stdout, res); err != nil {
+			fmt.Fprintf(a.stderr, "opencode-ci upstream digest receive: %v\n", err)
+			return 1
+		}
 	} else {
 		fmt.Fprintf(a.stdout, "upstream digest receive: digests-created=%d posted=%d skipped=%d\n",
 			res.DigestsCreated, res.Posted, res.Skipped)

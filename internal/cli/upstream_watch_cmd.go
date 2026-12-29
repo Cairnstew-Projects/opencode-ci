@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -113,8 +112,10 @@ func (a *app) cmdUpstreamPoll(args []string) int {
 	_ = a.gh.AppendSummary(fmt.Sprintf("### Upstream poll\n\n- pending: %d\n- resolved: %d\n- wontfix: %d\n- needs-human: %d\n- restarted: %d\n",
 		res.Pending, res.Resolved, res.Wontfix, res.NeedsHuman, res.Restarted))
 	if *asJSON {
-		out, _ := json.MarshalIndent(res, "", "  ")
-		fmt.Fprintln(a.stdout, string(out))
+		if err := writeJSON(a.stdout, res); err != nil {
+			fmt.Fprintf(a.stderr, "opencode-ci upstream poll: %v\n", err)
+			return 1
+		}
 	} else {
 		fmt.Fprintf(a.stdout, "upstream poll: pending=%d resolved=%d wontfix=%d needs-human=%d restarted=%d\n",
 			res.Pending, res.Resolved, res.Wontfix, res.NeedsHuman, res.Restarted)

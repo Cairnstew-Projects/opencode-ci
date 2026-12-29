@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -454,6 +455,100 @@ func TestRunDoesNotDeleteUnreadableLedger(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "could not snapshot ledger") {
 		t.Fatalf("missing snapshot warning: %s", stderr)
+	}
+}
+
+func TestRunDoesNotAppendToUnreadableLedger(t *testing.T) {
+	dir := t.TempDir()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := lowUsage
+		if calls.Add(1) > 1 {
+			body = strings.Replace(lowUsage, `"monthly":{"percent":3`, `"monthly":{"percent":4`, 1)
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	ledgerPath := filepath.Join(dir, "ledger.jsonl")
+	f, err := os.OpenFile(ledgerPath, os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const oversized = 9 << 20
+	if err := f.Truncate(oversized); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	configPath := writeFile(t, dir, "config.json", fmt.Sprintf(
+		`{"gate":{"daily":{"ledger":%q}},"run":{"decisionLog":%q,"sliceFile":%q}}`,
+		ledgerPath, filepath.Join(dir, "model.log"), filepath.Join(dir, "slices.json")))
+	script := writeFile(t, dir, "fake-opencode", "#!/bin/sh\nexit 0\n")
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	code, _, stderr := runCLI(t,
+		"run",
+		"--config", configPath,
+		"--api-url", srv.URL,
+		"--key", "test-key-1234",
+		"--cache", filepath.Join(dir, "cache.json"),
+		"--prompt", "x",
+		"--opencode", script,
+		"--artifacts-dir", filepath.Join(dir, "artifacts"),
+		"--no-auth", "--no-github", "--settle=0s", "--timeout", "5s",
+	)
+	if code != 0 {
+		t.Fatalf("run failed: code=%d stderr=%s", code, stderr)
+	}
+	if !strings.Contains(stderr, "could not snapshot ledger") {
+		t.Fatalf("missing unreadable-ledger warning: %s", stderr)
+	}
+	st, err := os.Stat(ledgerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Size() != oversized {
+		t.Fatalf("unreadable ledger was modified: size %d, want %d", st.Size(), oversized)
+	}
+}
+
+func TestSlopScanOutReplacesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim.txt")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	scanDir := filepath.Join(dir, "empty")
+	if err := os.Mkdir(scanDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "slop.md")
+	if err := os.Symlink(victim, out); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	code, _, stderr := runCLI(t, "slop", "scan", "--path", scanDir, "--out", out)
+	if code != 0 {
+		t.Fatalf("slop scan failed: code=%d stderr=%s", code, stderr)
+	}
+	data, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "keep" {
+		t.Fatalf("slop scan followed planted symlink: %q", data)
+	}
+	st, err := os.Lstat(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
+		t.Fatalf("slop output is not a regular file: %v", st.Mode())
 	}
 }
 

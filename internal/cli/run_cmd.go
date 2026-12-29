@@ -246,7 +246,8 @@ func (a *app) cmdRun(args []string) int {
 	ledgerHadFile := false
 	ledgerWasMissing := false
 	ledgerPath := cfg.Gate.Daily.Ledger
-	if !*noLedger && ledgerPath != "" {
+	ledgerWritable := !*noLedger && ledgerPath != ""
+	if ledgerWritable {
 		raw, rerr := safeio.ReadFile(ledgerPath, safeio.MaxLedgerBytes)
 		switch {
 		case rerr == nil:
@@ -255,6 +256,7 @@ func (a *app) cmdRun(args []string) int {
 		case errors.Is(rerr, os.ErrNotExist):
 			ledgerWasMissing = true
 		default:
+			ledgerWritable = false
 			a.log.Warn("could not snapshot ledger; it will not be modified", "error", rerr.Error())
 		}
 	}
@@ -283,15 +285,17 @@ func (a *app) cmdRun(args []string) int {
 	if werr := runner.WriteResult(filepath.Join(runDir, "run.json"), runRes); werr != nil {
 		a.log.Warn("could not write run.json", "error", werr.Error())
 	}
-	if !*noLedger && ledgerPath != "" {
+	if ledgerWritable {
 		switch {
 		case ledgerHadFile:
 			if rerr := safeio.WriteFileAtomic(ledgerPath, ledgerSnapshot, 0o755, 0o644); rerr != nil {
 				a.log.Warn("could not restore ledger snapshot", "error", rerr.Error())
+				ledgerWritable = false
 			}
 		case ledgerWasMissing:
 			if rerr := os.Remove(ledgerPath); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
 				a.log.Warn("could not remove ledger created during run", "error", rerr.Error())
+				ledgerWritable = false
 			}
 		}
 	}
@@ -317,7 +321,7 @@ func (a *app) cmdRun(args []string) int {
 		_ = writeJSONFile(filepath.Join(runDir, "usage-before.json"), before)
 	}
 	deltas := gate.Deltas(before, after)
-	if !*noLedger && after != nil {
+	if ledgerWritable && after != nil {
 		var entries []gate.LedgerEntry
 		for _, name := range usage.WindowNames {
 			d := deltas[name]

@@ -3,8 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/Cairnstew-Projects/opencode-ci/internal/slop"
 )
@@ -79,11 +77,7 @@ func (a *app) cmdSlopScan(args []string) int {
 	}
 
 	if *out != "" {
-		if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
-			fmt.Fprintf(a.stderr, "opencode-ci slop scan: %v\n", err)
-			return 1
-		}
-		if err := os.WriteFile(*out, []byte(rendered), 0o644); err != nil {
+		if err := writeText(*out, rendered); err != nil {
 			fmt.Fprintf(a.stderr, "opencode-ci slop scan: %v\n", err)
 			return 1
 		}

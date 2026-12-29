@@ -129,5 +129,10 @@ jobs:
 
       - name: Skipped (budget)
         if: steps.gate.outputs.should_run != 'true'
+        env:
+          REASON: ${{ steps.gate.outputs.reason }}
         run: |
-          echo "::warning title=opencode skipped::${{ steps.gate.outputs.reason }}"
+          reason="${REASON//%/%25}"
+          reason="${reason//$'\r'/%0D}"
+          reason="${reason//$'\n'/%0A}"
+          echo "::warning title=opencode skipped::${reason}"

@@ -2,6 +2,7 @@ package logx
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -59,5 +60,18 @@ func TestRedactTextLongestFirstWithoutDuplicates(t *testing.T) {
 	}
 	if clean := CleanSecrets([]string{"abcd", "abcdef", "abcdef"}); len(clean) != 2 || clean[0] != "abcdef" || clean[1] != "abcd" {
 		t.Fatalf("CleanSecrets = %v", clean)
+	}
+}
+
+func TestErrorFieldIsRedacted(t *testing.T) {
+	var out bytes.Buffer
+	l := New(Options{Out: &out, Level: Info})
+	l.AddSecret("super-secret-key")
+	l.Warn("request failed", "error", errors.New("upstream rejected super-secret-key"))
+	if strings.Contains(out.String(), "super-secret-key") {
+		t.Fatalf("secret leaked through error field: %s", out.String())
+	}
+	if !strings.Contains(out.String(), "[REDACTED]") {
+		t.Fatalf("error field was not marked redacted: %s", out.String())
 	}
 }

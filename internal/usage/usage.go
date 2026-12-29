@@ -297,9 +297,14 @@ func ResolveKey(explicit, keyFile string, envNames []string, authFile string) (s
 	}
 	if key, provider, err := ReadAuthFile(authFile); err == nil && key != "" {
 		return key, "auth.json:" + provider, nil
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, ErrNoAuthKey) {
+		return "", "", fmt.Errorf("usage: read auth.json: %w", err)
 	}
 	return "", "", errors.New("usage: no API key found (flag, key file, env, or opencode auth.json)")
 }
+
+// ErrNoAuthKey reports a valid auth.json with no OpenCode key entry.
+var ErrNoAuthKey = errors.New("usage: no opencode-go/opencode-zen key in auth.json")
 
 // DefaultAuthFile returns the opencode auth.json path for the current user.
 func DefaultAuthFile() string {
@@ -336,7 +341,7 @@ func ReadAuthFile(path string) (key, provider string, err error) {
 			return strings.TrimSpace(e.Key), name, nil
 		}
 	}
-	return "", "", errors.New("usage: no opencode-go/opencode-zen key in auth.json")
+	return "", "", ErrNoAuthKey
 }
 
 // EnsureAuth merges one provider credential into opencode's auth.json,
@@ -349,7 +354,11 @@ func EnsureAuth(dataDir, provider, key string) (string, error) {
 		return "", errors.New("usage: empty auth key")
 	}
 	if dataDir == "" {
-		dataDir = filepath.Dir(DefaultAuthFile())
+		authFile := DefaultAuthFile()
+		if authFile == "" {
+			return "", errors.New("usage: cannot determine opencode auth directory")
+		}
+		dataDir = filepath.Dir(authFile)
 	}
 	path := filepath.Join(dataDir, "auth.json")
 

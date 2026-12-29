@@ -282,7 +282,9 @@ func (a *app) loadUsage(ctx context.Context, cfg config.Config, o usageOptions) 
 		return usageResult{key: key, source: source}, err
 	}
 	if o.cache != "" || defaultUsageCache() != "" {
-		_ = usage.Write(cache, s)
+		if werr := usage.Write(cache, s); werr != nil {
+			a.log.Warn("could not write usage cache", "path", cache, "error", werr.Error())
+		}
 	}
 	return usageResult{snap: s, key: key, source: source}, nil
 }

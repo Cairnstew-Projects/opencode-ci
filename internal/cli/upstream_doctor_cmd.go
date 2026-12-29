@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -160,8 +159,10 @@ func (a *app) cmdUpstreamDoctor(args []string) int {
 		}
 	}
 	if *asJSON {
-		out, _ := json.MarshalIndent(checks, "", "  ")
-		fmt.Fprintln(a.stdout, string(out))
+		if err := writeJSON(a.stdout, checks); err != nil {
+			fmt.Fprintf(a.stderr, "opencode-ci upstream doctor: %v\n", err)
+			return 1
+		}
 	} else {
 		for _, c := range checks {
 			fmt.Fprintf(a.stdout, "%-8s %-22s %s\n", strings.ToUpper(c.Status), c.Name, c.Detail)

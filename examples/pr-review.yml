@@ -69,11 +69,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
+          RESPONSE: ${{ steps.review.outputs.response_file }}
         run: |
           gh pr comment "$PR" \
-            --body-file "${{ steps.review.outputs.response_file }}"
+            --body-file "$RESPONSE"
 
       - name: Skipped (budget)
         if: steps.gate.outputs.should_run != 'true'
+        env:
+          REASON: ${{ steps.gate.outputs.reason }}
         run: |
-          echo "::notice title=opencode review skipped::${{ steps.gate.outputs.reason }}"
+          reason="${REASON//%/%25}"
+          reason="${reason//$'\r'/%0D}"
+          reason="${reason//$'\n'/%0A}"
+          echo "::notice title=opencode review skipped::${reason}"
