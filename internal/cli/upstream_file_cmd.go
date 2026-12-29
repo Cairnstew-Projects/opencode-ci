@@ -151,7 +151,11 @@ func (a *app) cmdUpstreamFile(args []string) int {
 		return errorExit(err)
 	}
 
-	linksJSON, _ := json.Marshal(res.Links)
+	linksJSON, err := json.Marshal(res.Links)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci upstream file: encode links: %v\n", err)
+		return 1
+	}
 	outputs := map[string]string{
 		"mode":     res.Mode,
 		"filed":    fmt.Sprint(res.Filed),
@@ -172,8 +176,10 @@ func (a *app) cmdUpstreamFile(args []string) int {
 	_ = a.gh.AppendSummary(upstreamSummary(src, res))
 
 	if *asJSON {
-		out, _ := json.MarshalIndent(res, "", "  ")
-		fmt.Fprintln(a.stdout, string(out))
+		if err := writeJSON(a.stdout, res); err != nil {
+			fmt.Fprintf(a.stderr, "opencode-ci upstream file: %v\n", err)
+			return 1
+		}
 	} else {
 		fmt.Fprintf(a.stdout, "upstream %s: filed=%d updated=%d proposed=%d skipped=%d\n",
 			src, res.Filed, res.Updated, res.Proposed, res.Skipped)
@@ -272,8 +278,10 @@ func (a *app) cmdUpstreamStatus(args []string) int {
 		return 1
 	}
 	if *asJSON {
-		out, _ := json.MarshalIndent(tr, "", "  ")
-		fmt.Fprintln(a.stdout, string(out))
+		if err := writeJSON(a.stdout, tr); err != nil {
+			fmt.Fprintf(a.stderr, "opencode-ci upstream status: %v\n", err)
+			return 1
+		}
 		return 0
 	}
 	if len(tr.Links) == 0 {

@@ -39,6 +39,9 @@ func NewFromEnv(stdout io.Writer) *Env {
 // SetOutput appends one key/value pair to GITHUB_OUTPUT. Multi-line values use
 // the heredoc form with a delimiter that cannot appear in the value.
 func (e *Env) SetOutput(key, value string) error {
+	if key == "" || strings.ContainsAny(key, "=\r\n") || strings.Contains(key, "<<") {
+		return fmt.Errorf("github: invalid output key %q", key)
+	}
 	if e.OutputPath == "" {
 		return nil
 	}

@@ -33,11 +33,19 @@ jobs:
           exit-on: never
 
       - name: Report
+        env:
+          DECISION: ${{ steps.gate.outputs.decision }}
+          SHOULD_RUN: ${{ steps.gate.outputs.should_run }}
+          REASON: ${{ steps.gate.outputs.reason }}
+          MONTHLY_PERCENT: ${{ steps.gate.outputs.monthly_percent }}
         run: |
-          echo "decision:  ${{ steps.gate.outputs.decision }}"
-          echo "should_run: ${{ steps.gate.outputs.should_run }}"
-          echo "reason:     ${{ steps.gate.outputs.reason }}"
-          echo "monthly:    ${{ steps.gate.outputs.monthly_percent }}%"
+          reason="${REASON//%/%25}"
+          reason="${reason//$'\r'/%0D}"
+          reason="${reason//$'\n'/%0A}"
+          echo "decision:  ${DECISION}"
+          echo "should_run: ${SHOULD_RUN}"
+          echo "reason:     ${reason}"
+          echo "monthly:    ${MONTHLY_PERCENT}%"
 
       - name: Skip paid work
         if: steps.gate.outputs.should_run != 'true'

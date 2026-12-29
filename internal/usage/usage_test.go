@@ -299,3 +299,23 @@ func TestFetchRetriesTransientErrors(t *testing.T) {
 		t.Fatalf("calls=%d snap=%+v", calls, snap)
 	}
 }
+
+func TestResolveKeyReportsMalformedAuthFile(t *testing.T) {
+	dir := t.TempDir()
+	authFile := filepath.Join(dir, "auth.json")
+	if err := os.WriteFile(authFile, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENCODE_API_KEY", "")
+	if _, _, err := ResolveKey("", "", []string{"OPENCODE_API_KEY"}, authFile); err == nil || !strings.Contains(err.Error(), "parse auth.json") {
+		t.Fatalf("malformed auth.json should surface its parse error, got %v", err)
+	}
+}
+
+func TestEnsureAuthRejectsUnknownAuthDir(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", "")
+	t.Setenv("HOME", "")
+	if _, err := EnsureAuth("", "opencode-go", "new-key"); err == nil {
+		t.Fatal("expected an error when the auth directory cannot be resolved")
+	}
+}

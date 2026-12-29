@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -210,11 +209,7 @@ func (a *app) collect(o failuresOptions, cfg config.Failures) (collection, int) 
 		MaxDetails: digestBudget,
 	})
 	if o.out != "" {
-		if err := os.MkdirAll(filepath.Dir(o.out), 0o755); err != nil {
-			fmt.Fprintf(a.stderr, "opencode-ci failures: write %s: %v\n", o.out, err)
-			return col, 1
-		}
-		if err := os.WriteFile(o.out, []byte(digest), 0o644); err != nil {
+		if err := writeText(o.out, digest); err != nil {
 			fmt.Fprintf(a.stderr, "opencode-ci failures: write %s: %v\n", o.out, err)
 			return col, 1
 		}

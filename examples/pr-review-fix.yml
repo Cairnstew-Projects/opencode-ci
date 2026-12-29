@@ -122,16 +122,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CHANGED: ${{ steps.commit.outputs.changed }}
           PR: ${{ github.event.pull_request.number }}
+          RESPONSE: ${{ steps.review.outputs.response_file }}
+          DELTA: ${{ steps.review.outputs.monthly_delta }}
         run: |
           {
             echo "<!-- opencode-pr-review -->"
-            cat "${{ steps.review.outputs.response_file }}"
+            cat "$RESPONSE"
             echo
             echo "---"
             if [ "$CHANGED" = "true" ]; then
-              echo "Fixes were committed to this branch. Monthly usage consumed: \`${{ steps.review.outputs.monthly_delta }}pp\`."
+              echo "Fixes were committed to this branch. Monthly usage consumed: \`${DELTA}pp\`."
             else
-              echo "No code changes were needed. Monthly usage consumed: \`${{ steps.review.outputs.monthly_delta }}pp\`."
+              echo "No code changes were needed. Monthly usage consumed: \`${DELTA}pp\`."
             fi
           } > "$RUNNER_TEMP/review-body.md"
 
@@ -146,5 +148,10 @@ jobs:
 
       - name: Skipped (budget)
         if: steps.gate.outputs.should_run != 'true'
+        env:
+          REASON: ${{ steps.gate.outputs.reason }}
         run: |
-          echo "::notice title=opencode review skipped::${{ steps.gate.outputs.reason }}"
+          reason="${REASON//%/%25}"
+          reason="${reason//$'\r'/%0D}"
+          reason="${reason//$'\n'/%0A}"
+          echo "::notice title=opencode review skipped::${reason}"

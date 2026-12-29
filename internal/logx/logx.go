@@ -211,8 +211,13 @@ func (l *Logger) fieldsLocked(kv []any) map[string]any {
 			key = fmt.Sprint(kv[i])
 		}
 		val := kv[i+1]
-		if v, ok := val.(string); ok {
+		switch v := val.(type) {
+		case string:
 			val = l.redactLocked(v)
+		case error:
+			if v != nil {
+				val = l.redactLocked(v.Error())
+			}
 		}
 		if looksSecret(key) {
 			val = "[REDACTED]"
