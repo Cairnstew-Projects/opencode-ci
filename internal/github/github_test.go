@@ -36,7 +36,7 @@ func TestSetOutput(t *testing.T) {
 
 func TestSetOutputRejectsUnsafeKey(t *testing.T) {
 	env := &Env{OutputPath: filepath.Join(t.TempDir(), "output")}
-	for _, key := range []string{"", "bad=key", "bad\nkey", "bad\rkey"} {
+	for _, key := range []string{"", "bad=key", "bad\nkey", "bad\rkey", "bad<<key"} {
 		if err := env.SetOutput(key, "value"); err == nil {
 			t.Fatalf("SetOutput(%q) accepted an unsafe key", key)
 		}
