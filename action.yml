@@ -348,7 +348,7 @@ runs:
         http_json() {
           local url="$1"; shift
           local out code body
-          if ! out=$(curl -sS -w '\n%{http_code}' "$url" "$@"); then
+          if ! out=$(curl -sS --connect-timeout 10 --max-time 30 -w '\n%{http_code}' "$url" "$@"); then
             echo "opencode-ci: network error contacting ${url%%\?*}" >&2
             return 1
           fi

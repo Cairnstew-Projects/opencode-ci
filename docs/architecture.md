@@ -24,6 +24,7 @@ internal/
   repair/                 bounded failure-repair dispatcher
   schedule/               explicit schedule-group planning and cadence rules
   logx/                   structured, redacting logger
+  procgroup/              child process-group isolation for cancellation
   safeio/                 bounded local file reads
   version/                build identity
 prompts -> internal/prompt/builtin

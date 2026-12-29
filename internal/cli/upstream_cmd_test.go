@@ -336,6 +336,24 @@ func TestUpstreamDigestReceiveEndToEnd(t *testing.T) {
 	}
 }
 
+func TestUpstreamDigestReceiveRejectsMalformedEventDespiteOverrideFlags(t *testing.T) {
+	eventFile := writeFile(t, t.TempDir(), "event.json", `{"tag":"v1","unknown":true}`)
+	t.Setenv("GITHUB_REPOSITORY", "o/sub")
+	t.Setenv("GITHUB_EVENT_PATH", "")
+
+	var out, errb bytes.Buffer
+	code := Run([]string{
+		"upstream", "digest", "receive",
+		"--event", eventFile, "--tag", "v2",
+	}, &out, &errb)
+	if code != 2 {
+		t.Fatalf("malformed event should fail with exit 2, got %d (stderr=%s)", code, errb.String())
+	}
+	if !strings.Contains(errb.String(), "parse release event") {
+		t.Fatalf("unexpected error: %s", errb.String())
+	}
+}
+
 // Manual replay flags must work without a GITHUB_EVENT_PATH or --event file.
 func TestUpstreamDigestReceiveFlagsWithoutEventFile(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

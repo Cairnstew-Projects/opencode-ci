@@ -215,11 +215,8 @@ func (a *app) cmdUpstreamDigestReceive(args []string) int {
 	if len(data) > 0 {
 		event, err = upstream.ParseReleaseEvent(data)
 		if err != nil {
-			if *tag == "" && *sha == "" {
-				fmt.Fprintf(a.stderr, "opencode-ci upstream digest receive: %v\n", err)
-				return 2
-			}
-			event = upstream.ReleaseEvent{}
+			fmt.Fprintf(a.stderr, "opencode-ci upstream digest receive: %v\n", err)
+			return 2
 		}
 	}
 	if *tag != "" {
