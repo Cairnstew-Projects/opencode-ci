@@ -187,6 +187,7 @@ if pr_sync.exists():
         ("git ls-remote", "push does not detect a remote-head advance"),
         (":(exclude).opencode-ci/ledger.jsonl", "commit can include the restored usage ledger"),
         ("conflict markers remain", "does not verify conflict markers were removed"),
+        ('git show "origin/${BASE}:opencode.json"', "does not restore trusted opencode config before model"),
         ("RESOLVED:", "does not read the resolver's RESOLVED line"),
         ("needs-human", "does not label unresolved conflicts"),
         ("opencode-ci:pr-sync", "does not post an auditable PR comment"),

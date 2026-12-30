@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -156,6 +157,17 @@ func TestCollectorNonPermissionVariableErrorIsError(t *testing.T) {
 	c := Collector{API: f, Opts: CollectOptions{Now: time.Now().UTC(), Since: time.Now().UTC().Add(-time.Hour)}}
 	d := c.Collect(context.Background(), []string{"o/r"})[0]
 	if d.VariablesState != "error" {
+		t.Fatalf("state = %q", d.VariablesState)
+	}
+}
+
+func TestCollectorWrappedPermissionVariableErrorIsUnreadable(t *testing.T) {
+	f := &fakeAPI{varsErr: map[string]error{
+		"o/r": fmt.Errorf("wrapped: %w", &github.APIError{Status: 403, Message: "Resource not accessible"}),
+	}}
+	c := Collector{API: f, Opts: CollectOptions{Now: time.Now().UTC(), Since: time.Now().UTC().Add(-time.Hour)}}
+	d := c.Collect(context.Background(), []string{"o/r"})[0]
+	if d.VariablesState != "unreadable" {
 		t.Fatalf("state = %q", d.VariablesState)
 	}
 }
