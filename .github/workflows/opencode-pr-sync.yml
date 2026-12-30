@@ -511,7 +511,11 @@ jobs:
         if: steps.check.outputs.resolved_ok == 'true'
         run: |
           set -euo pipefail
-          git add -A -- . ':(exclude).opencode-ci/ledger.jsonl'
+          # Any pathspec mentioning .opencode-ci makes `git add` error when
+          # the repo gitignores that directory (even with :(exclude)). Add
+          # everything, then unstage the restored usage ledger if tracked.
+          git add -A
+          git reset -q -- .opencode-ci/ledger.jsonl
           git commit --no-edit
           {
             echo "commit_ready=true"
