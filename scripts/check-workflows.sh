@@ -197,6 +197,10 @@ if pr_sync.exists():
             problems.append(f"{pr_sync}: {message} ({needle!r} missing)")
     if re.search(r"git\s+push\s+(?:--force|-f)\b", text):
         problems.append(f"{pr_sync}: must not force-push the PR branch")
+    # jq's `//` treats boolean false as empty, so `.mergeable // "null"` turns a
+    # conflicting PR (mergeable=false) into "null" and skips it. Use tostring.
+    if ".mergeable //" in text:
+        problems.append(f"{pr_sync}: jq // treats boolean mergeable=false as empty; use tostring")
     if not re.search(r"- name: Post conflict sync summary\n\s+if: (?:always\(\)|>-\n\s+always\(\))", text):
         problems.append(f"{pr_sync}: summary comment is not guaranteed to run after failures")
 

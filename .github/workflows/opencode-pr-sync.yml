@@ -113,7 +113,7 @@ jobs:
             # GitHub computes mergeability asynchronously; retry a fresh PR
             # when it is still null instead of treating it as non-conflicting.
             for _ in 1 2 3; do
-              mergeable="$(jq -r '.mergeable // "null"' <<<"$pr_json")"
+              mergeable="$(jq -r '.mergeable | tostring' <<<"$pr_json")"
               [ "$mergeable" = "null" ] || break
               sleep 2
               pr_json="$(gh api "repos/${REPO}/pulls/${n}" 2>/dev/null || echo '{}')"
@@ -127,7 +127,7 @@ jobs:
             user_type="$(jq -r '.user.type // ""' <<<"$pr_json")"
             login="$(jq -r '.user.login // ""' <<<"$pr_json")"
             assoc="$(jq -r '.author_association // ""' <<<"$pr_json")"
-            mergeable="$(jq -r '.mergeable // "null"' <<<"$pr_json")"
+            mergeable="$(jq -r '.mergeable | tostring' <<<"$pr_json")"
             merge_state="$(jq -r '.mergeable_state // ""' <<<"$pr_json")"
             title="$(jq -r '.title // ""' <<<"$pr_json" | tr '\r\n' '  ')"
             labels="$(jq -r '[.labels[]?.name] | join(",")' <<<"$pr_json")"
