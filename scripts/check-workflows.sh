@@ -185,7 +185,7 @@ if pr_sync.exists():
         ("git merge --abort", "does not abort an unfinished merge"),
         ("git push \"$repo_url\" \"HEAD:refs/heads/${HEAD_REF}\"", "push is not a fast-forward branch push"),
         ("git ls-remote", "push does not detect a remote-head advance"),
-        (":(exclude).opencode-ci/ledger.jsonl", "commit can include the restored usage ledger"),
+        ("git reset -q -- .opencode-ci/ledger.jsonl", "commit can include the restored usage ledger"),
         ("conflict markers remain", "does not verify conflict markers were removed"),
         ('git show "origin/${BASE}:opencode.json"', "does not restore trusted opencode config before model"),
         ("RESOLVED:", "does not read the resolver's RESOLVED line"),
@@ -201,6 +201,8 @@ if pr_sync.exists():
     # conflicting PR (mergeable=false) into "null" and skips it. Use tostring.
     if ".mergeable //" in text:
         problems.append(f"{pr_sync}: jq // treats boolean mergeable=false as empty; use tostring")
+    if ":(exclude).opencode-ci/ledger.jsonl" in text:
+        problems.append(f"{pr_sync}: pathspec exclusion of ignored .opencode-ci breaks git add; use git reset after git add -A")
     if not re.search(r"- name: Post conflict sync summary\n\s+if: (?:always\(\)|>-\n\s+always\(\))", text):
         problems.append(f"{pr_sync}: summary comment is not guaranteed to run after failures")
 
