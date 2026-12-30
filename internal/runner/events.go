@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"unicode/utf8"
@@ -41,8 +42,14 @@ func ParseEvents(path string) (EventSummary, error) {
 		return s, err
 	}
 	defer f.Close()
+	return ParseEventsReader(f)
+}
 
-	sc := bufio.NewScanner(f)
+// ParseEventsReader parses an event stream from r. It is the streaming entry
+// point for callers that already hold the bytes (for example a run artifact).
+func ParseEventsReader(r io.Reader) (EventSummary, error) {
+	s := EventSummary{Types: map[string]int{}, Tokens: map[string]float64{}}
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 8<<20)
 	textBytes := 0
 	textTruncated := false
@@ -108,10 +115,17 @@ func ParseEvents(path string) (EventSummary, error) {
 			s.Cost += v
 		}
 		if tokens, ok := obj["tokens"].(map[string]any); ok {
-			for k, v := range tokens {
-				if f, ok := toFloat(v); ok {
-					s.Tokens[k] += f
-				}
+			addTokens(s.Tokens, "", tokens)
+		}
+		// `opencode run --format json` carries cost and token usage on the
+		// `part` object of step-finish events, not at the top level of the
+		// event. Accept both shapes; the schema is not contractual.
+		if part, ok := obj["part"].(map[string]any); ok {
+			if v, ok := numberField(part, "cost"); ok {
+				s.Cost += v
+			}
+			if tokens, ok := part["tokens"].(map[string]any); ok {
+				addTokens(s.Tokens, "", tokens)
 			}
 		}
 	}
@@ -122,6 +136,25 @@ func ParseEvents(path string) (EventSummary, error) {
 		s.Errors = append(s.Errors, fmt.Sprintf("... (%d more error events omitted)", omittedErrors))
 	}
 	return s, nil
+}
+
+// addTokens accumulates numeric token fields, flattening nested maps (for
+// example cache.read) with a dot-separated key so the result stays
+// map[string]float64.
+func addTokens(dst map[string]float64, prefix string, tokens map[string]any) {
+	for k, v := range tokens {
+		key := k
+		if prefix != "" {
+			key = prefix + "." + k
+		}
+		if nested, ok := v.(map[string]any); ok {
+			addTokens(dst, key, nested)
+			continue
+		}
+		if f, ok := toFloat(v); ok {
+			dst[key] += f
+		}
+	}
 }
 
 func truncateEventText(s string, max int) string {

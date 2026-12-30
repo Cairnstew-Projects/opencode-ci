@@ -16,6 +16,7 @@ internal/
   runner/                 opencode process execution, artifacts, NDJSON parsing
   prompt/                 frontmatter + text/template, built-ins, scaffold, lint rules
   github/                 REST client (issues, Contents API), GITHUB_OUTPUT, step summary, annotations, masks
+  network/                deterministic network inventory, status checks, metrics, and artifact-based per-repo usage (no model, no writes)
   upstream/               upstream proposal validation, filing, tracking, local event receivers
   failures/               failed-run digest, issue dedupe, loop-safe filing
   smartci/                infrastructure detection and auto-selected test probes (no model)

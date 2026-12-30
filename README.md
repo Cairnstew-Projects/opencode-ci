@@ -343,6 +343,7 @@ See [`docs/efficiency.md`](docs/efficiency.md).
 | `opencode-ci prompt list/new/render/lint` | List, scaffold, render, or lint prompt templates. |
 | `opencode-ci upstream file/init/status/poll/receive/digest/sweep/doctor` | Validate, file, track, and locally receive upstream issue/release events. |
 | `opencode-ci smartci list/plan/run` | Detect project infrastructure and run auto-selected, model-free test probes. |
+| `opencode-ci network status/usage/repos/checks` | Deterministic, read-only status checks, metrics, and per-repository usage (with timestamps) across every repository on the network; see [`docs/network.md`](docs/network.md). |
 | `opencode-ci failures list/file` | Digest recent failed Actions runs; file deduplicated issues. |
 | `opencode-ci schedule plan/lint` | Resolve due built-ins/extensions for an explicit schedule group; validate schedule config. |
 | `opencode-ci autofix guard/record` | Record per-failure attempts with a rolling cap and circuit breaker on the bot-only state branch; see [`docs/autofix.md`](docs/autofix.md). |

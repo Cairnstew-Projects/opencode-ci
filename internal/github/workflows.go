@@ -162,7 +162,7 @@ func (c *Client) ListWorkflowRuns(ctx context.Context, repo string, since time.T
 			TotalCount   int           `json:"total_count"`
 			WorkflowRuns []WorkflowRun `json:"workflow_runs"`
 		}
-		if err := decode(resp, &body); err != nil {
+		if err := decodeLimit(resp, &body, 8<<20); err != nil {
 			return nil, false, err
 		}
 		total = body.TotalCount
