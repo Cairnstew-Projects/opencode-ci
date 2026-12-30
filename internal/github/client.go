@@ -202,7 +202,19 @@ func retryAfter(resp *http.Response) time.Duration {
 
 func decode(resp *http.Response, out any) error {
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return decodeBody(resp, out, 1<<20)
+}
+
+// decodeLimit is decode with an explicit response body cap. A workflow-run
+// listing with 100 runs easily exceeds 1 MiB (each run carries URLs and
+// metadata), so endpoints that list runs use a larger bound.
+func decodeLimit(resp *http.Response, out any, maxBytes int64) error {
+	defer resp.Body.Close()
+	return decodeBody(resp, out, maxBytes)
+}
+
+func decodeBody(resp *http.Response, out any, maxBytes int64) error {
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes))
 	if err != nil {
 		return fmt.Errorf("github: read response: %w", err)
 	}

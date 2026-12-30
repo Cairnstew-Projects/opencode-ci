@@ -59,6 +59,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return a.cmdSlop(rest)
 	case "smartci":
 		return a.cmdSmartci(rest)
+	case "network":
+		return a.cmdNetwork(rest)
 	case "config":
 		return a.cmdConfig(rest)
 	case "version", "--version", "-v":
@@ -107,6 +109,7 @@ Commands:
   autofix   Bound automatic issue fixes (attempt caps, breaker, merge outcomes)
   schedule  Plan explicit schedule groups and extensions
   slop      Scan for deterministic AI-slop patterns (no model spend)
+  network   Status-check every repository on the network with deterministic checkers
   config    Print the effective configuration
   version   Print version information
 

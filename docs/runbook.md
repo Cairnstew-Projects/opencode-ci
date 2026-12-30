@@ -43,9 +43,32 @@ drift, task-input shape, missing context files, optional explicit
 `ci-failure`/`needs-human` issues, stale `opencode/*` PRs, production
 environment protection, and the weekly canary. It does not assume every
 repository has crons or a recent scheduled `opencode-ci.yml` run. The separate
-`opencode-janitor.yml` workflow runs `scripts/janitor.sh`, which closes stale
+`opencode-janitor.yml` workflow runs `scripts/janitor.sh`, which dispatches
+`task=pr-sync` for non-stale conflicting stable automation PRs, closes stale
 conflicting automation PRs, closes stale per-run automation branches, updates
 behind Dependabot branches, and squash-merges green Dependabot PRs.
+
+### Deterministic status CLI
+
+For a machine-readable, read-only status of the same inventory — plus
+deterministic metrics such as OpenCode Go usage percentages, opencode run
+success/failure ratios, open PR status-check coverage, and stale-PR counts — use
+the Go CLI instead of the shell report:
+
+```bash
+opencode-ci network status --json --now 2026-12-24T12:00:00Z --usage-file usage.json
+opencode-ci network usage --since 24h --json   # per-repository usage from run artifacts
+opencode-ci network repos
+opencode-ci network checks
+```
+
+`network status` derives the repository list from `repo-connect.toml`, sorts
+all checks and metrics, never mutates GitHub, and reuses `gate` thresholds for
+usage. `network usage` reads the per-run artifacts (`run.json`,
+`usage-before/after.json`, `events.ndjson`) to attribute usage to each
+repository with timestamps and daily buckets. See [`network.md`](network.md)
+for the checker list, metric names, JSON schema, determinism rules, and exit
+codes.
 
 ### Explicit schedule allowlist
 
@@ -132,6 +155,9 @@ gh workflow run opencode-release-publish.yml -R Cairnstew-Projects/opencode-ci \
 # PR review smoke test: open a scratch PR (or pick an open PR) and dispatch
 gh workflow run opencode-ci.yml -R Cairnstew-Projects/ticker-ml \
   -f task=pr-review -f pr-number=<pr-number>
+# Recover a conflicting PR (remove needs-human first if present)
+gh workflow run opencode-ci.yml -R Cairnstew-Projects/ticker-ml \
+  -f task=pr-sync -f pr-number=<pr-number>
 ```
 
 Clean up scratch issues/PRs after the exercise. Do not run these from a fork or
