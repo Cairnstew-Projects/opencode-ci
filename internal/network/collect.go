@@ -2,6 +2,7 @@ package network
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -170,7 +171,8 @@ func (c *Collector) collectRepo(ctx context.Context, repo string) RepoData {
 	}
 
 	if vars, err := c.API.ListRepoVariables(ctx, repo); err != nil {
-		if apiErr, ok := err.(*github.APIError); ok && (apiErr.Status == 403 || apiErr.Status == 404 || apiErr.Status == 410) {
+		var apiErr *github.APIError
+		if errors.As(err, &apiErr) && (apiErr.Status == 403 || apiErr.Status == 404 || apiErr.Status == 410) {
 			d.VariablesState = "unreadable"
 		} else {
 			d.VariablesState = "error"

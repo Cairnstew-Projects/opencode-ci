@@ -371,7 +371,7 @@ func (a *app) cmdNetworkStatus(args []string) int {
 		usageErr error
 	)
 	if useUsage {
-		usageCtx, usageCancel := context.WithTimeout(ctx, o.usageOptions.timeout+5*time.Second)
+		usageCtx, usageCancel := context.WithTimeout(ctx, o.timeout+5*time.Second)
 		defer usageCancel()
 		usageRes, usageErr = a.loadUsage(usageCtx, cfg, o.usageOptions)
 	}
