@@ -374,6 +374,18 @@ jobs:
           done
           echo "snapshot=$snap" >> "$GITHUB_OUTPUT"
 
+      - name: Restore trusted opencode config
+        if: >-
+          steps.merge.outputs.needs_model == 'true' &&
+          steps.gate.outputs.should_run == 'true' &&
+          steps.autofix.outputs.allowed != 'false'
+        run: |
+          set -euo pipefail
+          # Never let PR-controlled code relax the agent's tool permissions.
+          if git cat-file -e "origin/${BASE}:opencode.json" 2>/dev/null; then
+            git show "origin/${BASE}:opencode.json" > opencode.json
+          fi
+
       - name: Resolve conflicts
         id: resolve
         if: >-
