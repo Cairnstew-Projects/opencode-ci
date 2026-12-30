@@ -80,13 +80,14 @@ type RepoData struct {
 
 // CollectOptions controls one collection pass.
 type CollectOptions struct {
-	Now           time.Time
-	Since         time.Time
-	CanaryMaxAge  time.Duration
-	MaxRuns       int
-	MaxPRs        int
-	MaxIssues     int
-	ContextChecks bool
+	Now            time.Time
+	Since          time.Time
+	CanaryMaxAge   time.Duration
+	ExpectedMaxAge time.Duration
+	MaxRuns        int
+	MaxPRs         int
+	MaxIssues      int
+	ContextChecks  bool
 }
 
 func (o *CollectOptions) defaults() {
@@ -101,13 +102,16 @@ func (o *CollectOptions) defaults() {
 	}
 }
 
-// runListSince widens the run listing to cover the canary window when that is
-// older than the metric window, so one listing serves both checkers.
+// runListSince widens the run listing to cover the canary and expected-workflow
+// windows when either is older than the metric window, so one listing serves
+// every checker.
 func (o CollectOptions) runListSince() time.Time {
 	since := o.Since
-	if o.CanaryMaxAge > 0 {
-		if canary := o.Now.Add(-o.CanaryMaxAge); canary.Before(since) {
-			since = canary
+	for _, age := range []time.Duration{o.CanaryMaxAge, o.ExpectedMaxAge} {
+		if age > 0 {
+			if t := o.Now.Add(-age); t.Before(since) {
+				since = t
+			}
 		}
 	}
 	return since

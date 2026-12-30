@@ -103,29 +103,15 @@ func CollectUsage(ctx context.Context, api ArtifactAPI, repos []string, opts Usa
 }
 
 func isOpencodeArtifact(name string) bool {
-	return strings.HasPrefix(name, "opencode-ci-") ||
-		strings.HasPrefix(name, "opencode-pr-review-") ||
-		strings.HasPrefix(name, "opencode-issue-")
+	return strings.HasPrefix(name, "opencode-")
 }
 
 // artifactTask derives the logical task name and workflow run id from an
-// artifact name: opencode-ci-<runid>-<job>, opencode-pr-review-<runid>, or
-// opencode-issue-<runid>.
+// artifact name: opencode-ci-<runid>-<job> or opencode-<flow>-<runid>[-...].
 func artifactTask(a github.Artifact) (string, int64) {
 	runID := a.WorkflowRun.ID
 	name := a.Name
-	switch {
-	case strings.HasPrefix(name, "opencode-pr-review-"):
-		if n, err := strconv.ParseInt(strings.TrimPrefix(name, "opencode-pr-review-"), 10, 64); err == nil {
-			runID = n
-		}
-		return "pr-review", runID
-	case strings.HasPrefix(name, "opencode-issue-"):
-		if n, err := strconv.ParseInt(strings.TrimPrefix(name, "opencode-issue-"), 10, 64); err == nil {
-			runID = n
-		}
-		return "issue", runID
-	case strings.HasPrefix(name, "opencode-ci-"):
+	if strings.HasPrefix(name, "opencode-ci-") {
 		rest := strings.TrimPrefix(name, "opencode-ci-")
 		if base, task, ok := strings.Cut(rest, "-"); ok {
 			if n, err := strconv.ParseInt(base, 10, 64); err == nil {
@@ -137,6 +123,23 @@ func artifactTask(a github.Artifact) (string, int64) {
 			runID = n
 		}
 		return "run", runID
+	}
+	for _, flow := range []string{
+		"pr-review", "pr-sync", "issue", "feature", "harden",
+		"docs", "slop", "failures", "manual",
+	} {
+		prefix := "opencode-" + flow + "-"
+		if !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		rest := strings.TrimPrefix(name, prefix)
+		if base, _, ok := strings.Cut(rest, "-"); ok {
+			rest = base
+		}
+		if n, err := strconv.ParseInt(rest, 10, 64); err == nil {
+			runID = n
+		}
+		return flow, runID
 	}
 	return name, runID
 }

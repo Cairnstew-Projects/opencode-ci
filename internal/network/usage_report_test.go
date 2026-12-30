@@ -249,6 +249,13 @@ func TestArtifactTaskNaming(t *testing.T) {
 		{"opencode-ci-51587174932-run", 0, "run", 51587174932},
 		{"opencode-pr-review-51586679382", 0, "pr-review", 51586679382},
 		{"opencode-issue-51580202411", 0, "issue", 51580202411},
+		{"opencode-feature-51587174932", 0, "feature", 51587174932},
+		{"opencode-harden-51587174932", 0, "harden", 51587174932},
+		{"opencode-docs-51587174932", 0, "docs", 51587174932},
+		{"opencode-slop-51587174932", 0, "slop", 51587174932},
+		{"opencode-failures-51587174932", 0, "failures", 51587174932},
+		{"opencode-manual-51587174932", 0, "manual", 51587174932},
+		{"opencode-pr-sync-51587174932-7", 0, "pr-sync", 51587174932},
 		{"other", 7, "other", 7},
 	}
 	for _, tc := range cases {
@@ -258,5 +265,11 @@ func TestArtifactTaskNaming(t *testing.T) {
 		if task != tc.task || run != tc.run {
 			t.Fatalf("%s -> %q %d, want %q %d", tc.name, task, run, tc.task, tc.run)
 		}
+		if tc.name != "other" && !isOpencodeArtifact(tc.name) {
+			t.Fatalf("%s should be treated as an opencode artifact", tc.name)
+		}
+	}
+	if isOpencodeArtifact("other") {
+		t.Fatal("non-opencode artifact must be skipped")
 	}
 }

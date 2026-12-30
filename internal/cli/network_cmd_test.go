@@ -317,3 +317,29 @@ func TestNetworkStatusHuman(t *testing.T) {
 		}
 	}
 }
+
+func TestNetworkStatusSkipsUsageAPIWhenCheckerNotSelected(t *testing.T) {
+	srv := networkFixture{}.server(t)
+	t.Setenv("OPENCODE_CI_GITHUB_API", srv.URL)
+	t.Setenv("GH_TOKEN", "test-token")
+	t.Setenv("OPENCODE_API_KEY", "test-key")
+	t.Setenv("OPENCODE_GO_API_KEY", "")
+	t.Setenv("OPENCODE_ZEN_API_KEY", "")
+	usageCalls := 0
+	usageSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		usageCalls++
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer usageSrv.Close()
+	dir := t.TempDir()
+	cfg := writeFile(t, dir, "config.json", `{"apiUrl":"`+usageSrv.URL+`"}`)
+	code, out, stderr := runCLI(t, "network", "status", "--config", cfg,
+		"--repo", "o/opencode-ci", "--now", "2026-12-24T12:00:00Z",
+		"--check", "workflows", "--json")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%s out=%s", code, stderr, out)
+	}
+	if usageCalls != 0 {
+		t.Fatalf("usage API called %d time(s) although usage checker was not selected", usageCalls)
+	}
+}

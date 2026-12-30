@@ -280,6 +280,7 @@ func TestRunsCheckerCountsAndRatio(t *testing.T) {
 		{Name: "opencode scheduled", Conclusion: "skipped", CreatedAt: now.Add(-4 * time.Hour)},
 		{Name: "CI", Conclusion: "failure", CreatedAt: now.Add(-5 * time.Hour)},
 		{Name: "opencode ci", Conclusion: "failure", CreatedAt: now.Add(-48 * time.Hour)},
+		{Name: "opencode ci", Conclusion: "failure", CreatedAt: now.Add(time.Hour)},
 	}
 	out := RunsChecker{}.Evaluate(Input{Now: now, Since: since, Repos: []RepoData{d}})
 	if m := metricByID(t, out.Metrics, "o/r", "runs.total"); m.Value != 4 {
@@ -331,6 +332,15 @@ func TestCanaryChecker(t *testing.T) {
 		if c.Repo == "o/r" {
 			t.Fatalf("canary must only check the control repo, got %+v", c)
 		}
+	}
+
+	control.Runs = []github.WorkflowRun{
+		{Name: canaryWorkflowName, Path: canaryWorkflowPath, Conclusion: "success", CreatedAt: now.Add(time.Hour)},
+	}
+	in.Repos[1].Runs = control.Runs
+	out = CanaryChecker{}.Evaluate(in)
+	if c := checkByID(t, out.Checks, "ctrl/opencode-ci", "canary"); c.Level != LevelFail {
+		t.Fatalf("future canary run must not count: %+v", c)
 	}
 
 	control.Runs = nil

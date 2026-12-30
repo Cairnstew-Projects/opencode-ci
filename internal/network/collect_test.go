@@ -168,3 +168,11 @@ func TestCollectorEnvironmentMissing(t *testing.T) {
 		t.Fatalf("environment = %+v", d)
 	}
 }
+
+func TestRunListSinceCoversExpectedWorkflowWindow(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	opts := CollectOptions{Now: now, Since: now.Add(-24 * time.Hour), CanaryMaxAge: 48 * time.Hour, ExpectedMaxAge: 240 * time.Hour}
+	if got, want := opts.runListSince(), now.Add(-240*time.Hour); !got.Equal(want) {
+		t.Fatalf("runListSince = %s, want %s", got, want)
+	}
+}

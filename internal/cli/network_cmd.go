@@ -221,6 +221,10 @@ func (a *app) cmdNetworkUsage(args []string) int {
 		MaxArtifacts:     o.maxArtifacts,
 		MaxArtifactBytes: o.maxArtifactBytes,
 	})
+	if err := ctx.Err(); err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci network usage: %v\n", err)
+		return 1
+	}
 	report := network.BuildUsageReport(m.Org, now, now.Add(-sinceDur), repos, obs, errs, skipped)
 	if o.out != "" {
 		if err := writeJSONFile(o.out, report); err != nil {
@@ -330,23 +334,47 @@ func (a *app) cmdNetworkStatus(args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
+	var expectedMaxAge time.Duration
+	for _, e := range expected {
+		if e.MaxAge > expectedMaxAge {
+			expectedMaxAge = e.MaxAge
+		}
+	}
 	collector := network.Collector{
 		API: github.NewClient(token),
 		Opts: network.CollectOptions{
-			Now:           now,
-			Since:         now.Add(-sinceDur),
-			CanaryMaxAge:  o.canaryAge,
-			MaxRuns:       o.maxRuns,
-			MaxPRs:        o.maxPRs,
-			MaxIssues:     o.maxIssues,
-			ContextChecks: !o.noContexts,
+			Now:            now,
+			Since:          now.Add(-sinceDur),
+			CanaryMaxAge:   o.canaryAge,
+			ExpectedMaxAge: expectedMaxAge,
+			MaxRuns:        o.maxRuns,
+			MaxPRs:         o.maxPRs,
+			MaxIssues:      o.maxIssues,
+			ContextChecks:  !o.noContexts,
 		},
 	}
 	data := collector.Collect(ctx, repos)
+	if err := ctx.Err(); err != nil {
+		fmt.Fprintf(a.stderr, "opencode-ci network status: %v\n", err)
+		return 1
+	}
 
-	usageCtx, usageCancel := context.WithTimeout(ctx, o.usageOptions.timeout+5*time.Second)
-	defer usageCancel()
-	usageRes, usageErr := a.loadUsage(usageCtx, cfg, o.usageOptions)
+	useUsage := false
+	for _, c := range checkers {
+		if c.ID() == "usage" {
+			useUsage = true
+			break
+		}
+	}
+	var (
+		usageRes usageResult
+		usageErr error
+	)
+	if useUsage {
+		usageCtx, usageCancel := context.WithTimeout(ctx, o.usageOptions.timeout+5*time.Second)
+		defer usageCancel()
+		usageRes, usageErr = a.loadUsage(usageCtx, cfg, o.usageOptions)
+	}
 
 	input := network.Input{
 		Now:               now,

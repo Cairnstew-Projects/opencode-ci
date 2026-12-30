@@ -40,7 +40,7 @@ func (RunsChecker) Evaluate(in Input) Output {
 		}
 		var total, success, failure, skipped, cancelled int
 		for _, r := range d.Runs {
-			if r.CreatedAt.Before(in.Since) || !isOpencodeWorkflow(r.Name) {
+			if r.CreatedAt.Before(in.Since) || r.CreatedAt.After(in.Now) || !isOpencodeWorkflow(r.Name) {
 				continue
 			}
 			total++
@@ -152,7 +152,7 @@ func (CanaryChecker) Evaluate(in Input) Output {
 		if !runMatches(r.Path, r.Name, canaryWorkflowPath, canaryWorkflowName) {
 			continue
 		}
-		if r.Conclusion == "success" && !r.CreatedAt.Before(in.Now.Add(-age)) {
+		if r.Conclusion == "success" && !r.CreatedAt.Before(in.Now.Add(-age)) && !r.CreatedAt.After(in.Now) {
 			found = true
 			break
 		}
@@ -181,7 +181,7 @@ func (CanaryChecker) Evaluate(in Input) Output {
 			if !runMatches(r.Path, r.Name, ".github/workflows/"+name, name) {
 				continue
 			}
-			if r.Conclusion == "success" && !r.CreatedAt.Before(in.Now.Add(-maxAge)) {
+			if r.Conclusion == "success" && !r.CreatedAt.Before(in.Now.Add(-maxAge)) && !r.CreatedAt.After(in.Now) {
 				ok = true
 				break
 			}

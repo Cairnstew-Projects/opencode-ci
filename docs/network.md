@@ -137,8 +137,9 @@ Control-repository only. Check `canary` fails when no successful
 
 The OpenCode Go usage API reports account-level percentages only, so the
 `usage` checker is network-wide. Per-repository attribution comes from the run
-artifacts each opencode job uploads (`opencode-ci-<runid>-<job>`,
-`opencode-pr-review-<runid>`, `opencode-issue-<runid>`):
+artifacts each opencode job uploads (`opencode-*` artifacts, for example
+`opencode-ci-<runid>-<job>`, `opencode-pr-review-<runid>`,
+`opencode-issue-<runid>`, `opencode-pr-sync-<runid>-<n>`):
 
 - `run.json` — `startedAt`, `finishedAt`, `durationMs`, `exitCode`, `model`,
   `sessionId`, and (since the event parser reads `part` fields) `cost`/`tokens`.
