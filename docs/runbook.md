@@ -43,7 +43,8 @@ drift, task-input shape, missing context files, optional explicit
 `ci-failure`/`needs-human` issues, stale `opencode/*` PRs, production
 environment protection, and the weekly canary. It does not assume every
 repository has crons or a recent scheduled `opencode-ci.yml` run. The separate
-`opencode-janitor.yml` workflow runs `scripts/janitor.sh`, which closes stale
+`opencode-janitor.yml` workflow runs `scripts/janitor.sh`, which dispatches
+`task=pr-sync` for non-stale conflicting stable automation PRs, closes stale
 conflicting automation PRs, closes stale per-run automation branches, updates
 behind Dependabot branches, and squash-merges green Dependabot PRs.
 
@@ -154,6 +155,9 @@ gh workflow run opencode-release-publish.yml -R Cairnstew-Projects/opencode-ci \
 # PR review smoke test: open a scratch PR (or pick an open PR) and dispatch
 gh workflow run opencode-ci.yml -R Cairnstew-Projects/ticker-ml \
   -f task=pr-review -f pr-number=<pr-number>
+# Recover a conflicting PR (remove needs-human first if present)
+gh workflow run opencode-ci.yml -R Cairnstew-Projects/ticker-ml \
+  -f task=pr-sync -f pr-number=<pr-number>
 ```
 
 Clean up scratch issues/PRs after the exercise. Do not run these from a fork or

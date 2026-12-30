@@ -47,6 +47,7 @@ once and inherits every action:
   opencode-defaults.yml   one-call router: events + explicit tasks -> per-action jobs
   opencode-issue.yml      reusable: issue triage/fix, upstream filing
   opencode-pr-review.yml  reusable: PR review/fix/merge
+  opencode-pr-sync.yml    reusable: PR conflict sync (base merge; guarded resolver)
   opencode-feature.yml    reusable: implement / feature PR
   opencode-harden.yml     reusable: harden -> verify PR
   opencode-docs.yml       reusable: docs drift PR

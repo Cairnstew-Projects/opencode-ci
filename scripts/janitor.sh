@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Scheduled janitor for automation pull requests across the org repositories.
 #
+# - dispatches task=pr-sync for non-stale conflicting stable automation PRs
+#   (base-branch pushes normally catch these first; this covers conflicts
+#   created by a PR head push or a GITHUB_TOKEN base merge);
 # - closes stale conflicting automation PRs and deletes their branch so the
 #   next generator run starts from a clean branch;
 # - closes stale PRs still using the retired per-run branch naming;
@@ -28,6 +31,7 @@ fi
 
 closed=0
 commented=0
+dispatched=0
 merged=0
 blocked=0
 lines=()
@@ -52,12 +56,12 @@ $body" >/dev/null
 
 for repo in "${repos[@]}"; do
   prs="$(gh pr list -R "$repo" --state open --limit 100 \
-    --json number,title,headRefName,isDraft,mergeable,mergeStateStatus,author,createdAt 2>/dev/null || echo '[]')"
+    --json number,title,headRefName,isDraft,mergeable,mergeStateStatus,author,createdAt,labels 2>/dev/null || echo '[]')"
   count="$(jq 'length' <<<"$prs")"
   [ "$count" -gt 0 ] || continue
 
   # shellcheck disable=SC2034 # title is read to keep the tab-separated columns aligned
-  while IFS=$'\t' read -r number title head draft mergeable merge_state author created; do
+  while IFS=$'\t' read -r number title head draft mergeable merge_state author created labels; do
     [ -n "$number" ] || continue
     created_epoch="$(date -u -d "$created" +%s 2>/dev/null || echo "$now")"
     stale=false
@@ -76,6 +80,35 @@ for repo in "${repos[@]}"; do
 
     case "$head" in
       opencode/*)
+        # A conflicting stable automation PR cannot get pull_request checks.
+        # A base-branch push dispatches pr-sync immediately; this fallback
+        # covers a conflict introduced by a PR head commit or a base merge made
+        # with GITHUB_TOKEN (whose events are suppressed).
+        if [ "$stale" != "true" ] &&
+          { [ "$merge_state" = "DIRTY" ] || [ "$mergeable" = "CONFLICTING" ]; }; then
+          case "$head" in
+            opencode/issue-*|opencode/feature-*|opencode/harden-*|opencode/docs-*) ;;
+            *)
+              case ",$labels," in
+                *,needs-human,*|*,opencode-autofix-breaker,*) ;;
+                *)
+                  if [ "$dry_run" = "true" ]; then
+                    log "- ${repo}#${number}: would dispatch pr-sync for conflicting automation PR"
+                  else
+                    log "- ${repo}#${number}: conflicting automation PR (dispatching pr-sync)"
+                    comment_once "$repo" "$number" "<!-- opencode-ci:janitor-sync -->" \
+                      "This automation PR conflicts with its base. The janitor dispatched the PR conflict sync workflow; if it remains unresolved it will be labelled \`needs-human\` and closed when stale."
+                    if gh workflow run opencode-ci.yml -R "$repo" -f task=pr-sync -f pr-number="$number" >/dev/null 2>&1; then
+                      dispatched=$((dispatched + 1))
+                    else
+                      log "- ${repo}#${number}: pr-sync dispatch failed"
+                    fi
+                  fi
+                  ;;
+              esac
+              ;;
+          esac
+        fi
         if [ "$stale" = "true" ]; then
           case "$head" in
             opencode/feature-*|opencode/harden-*|opencode/docs-*)
@@ -144,7 +177,7 @@ for repo in "${repos[@]}"; do
         esac
         ;;
     esac
-  done < <(jq -r '.[] | [.number, .title, .headRefName, .isDraft, .mergeable, .mergeStateStatus, .author.login, .createdAt] | @tsv' <<<"$prs")
+  done < <(jq -r '.[] | [.number, .title, .headRefName, .isDraft, .mergeable, .mergeStateStatus, .author.login, .createdAt, ([.labels[]?.name] | join(","))] | @tsv' <<<"$prs")
 done
 
 {
@@ -153,6 +186,7 @@ done
   echo "- dry-run: ${dry_run}"
   echo "- stale threshold: ${stale_hours}h"
   echo "- closed: ${closed}"
+  echo "- dispatched PR sync: ${dispatched}"
   echo "- merged Dependabot: ${merged}"
   echo "- blocked/skipped Dependabot: ${blocked}"
   echo

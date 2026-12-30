@@ -286,7 +286,8 @@ with the skipped rungs and whether a static or pace cap bound them.
 The project treats prompts as code:
 
 - **Built-in templates**: `implement`, `review`, `pr-review-fix`, `issue-fix`,
-  `fix-ci`, `ci-review`, `triage`, `docs`, `harden`, `verify`.
+  `resolve-conflicts`, `fix-ci`, `ci-review`, `triage`, `docs`, `harden`,
+  `verify`.
 - **Upstream issue reporting**: an `issue-fix` run can file a validated report in
   an owner-controlled repository, track it from a single comment, and restart the
   source issue when it resolves. Owner-only writes, no webhooks. See

@@ -182,6 +182,11 @@ writes a deterministic digest and the prompt classifies each failure, fixing
 only the safe ones. It is opt-in because a broken workflow should not be
 auto-edited by a run the workflow triggered; see [`failures.md`](failures.md).
 
+`resolve-conflicts` is the conflict-recovery prompt used by
+`opencode-pr-sync.yml`: it edits the conflicted working tree, preserves both
+sides' intent, and ends with `RESOLVED: yes|no` so the workflow only commits
+and pushes when the resolution is safe; see [`autofix.md`](autofix.md#pr-conflict-sync).
+
 ## Adding an action or workflow
 
 The composite action is the product surface; a new workflow is usually a thin

@@ -229,6 +229,59 @@ func TestBuiltinPRReviewFix(t *testing.T) {
 	}
 }
 
+func TestBuiltinResolveConflicts(t *testing.T) {
+	tmpl, err := LoadNamed(t.TempDir(), "resolve-conflicts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tmpl.Agent != "build" {
+		t.Errorf("agent = %q, want build", tmpl.Agent)
+	}
+	for _, marker := range []string{
+		"## Task", "## Resolve", "## Constraints", "## Verification", "## Output",
+	} {
+		if !strings.Contains(tmpl.Body, marker) {
+			t.Errorf("missing marker %q", marker)
+		}
+	}
+
+	// The workflow greps the response for this marker before committing the
+	// merge, so the template must document both exact answers on line one.
+	if !strings.Contains(tmpl.Body, "RESOLVED: yes") ||
+		!strings.Contains(tmpl.Body, "RESOLVED: no") {
+		t.Error("RESOLVED line is not in the machine-readable form the workflow reads")
+	}
+
+	out, err := Render(tmpl, RenderOptions{NoPreamble: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "<no value>") {
+		t.Errorf("unrendered variable left in resolve-conflicts:\n%s", out)
+	}
+	for _, want := range []string{
+		"Pull request: (no title provided)",
+		"Conflicted files: the unmerged files reported by git",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("default value missing %q:\n%s", want, out)
+		}
+	}
+
+	out, err = Render(tmpl, RenderOptions{
+		NoPreamble: true,
+		Vars:       map[string]string{"request": "Fix build", "files": "a.go, b.go"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Pull request: Fix build", "Conflicted files: a.go, b.go"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("supplied value missing %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestBuiltinIssueFix(t *testing.T) {
 	tmpl, err := LoadNamed(t.TempDir(), "issue-fix")
 	if err != nil {

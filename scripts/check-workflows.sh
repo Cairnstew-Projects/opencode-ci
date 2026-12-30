@@ -170,6 +170,36 @@ for path in files:
         elif "context: ${{ inputs.context }}" not in text:
             problems.append(f"{gen_wf}: does not forward inputs.context to the action")
 
+pr_sync = pathlib.Path(".github/workflows/opencode-pr-sync.yml")
+if pr_sync.exists():
+    text = pr_sync.read_text()
+    for needle, message in (
+        ("command: gate", "missing usage gate step"),
+        ("command: autofix", "missing PR autofix guard step"),
+        ("OPENCODE_AUTOFIX_ENABLED", "missing autofix kill switch"),
+        ("OPENCODE_CI_PAUSED", "missing pause kill switch"),
+        ("steps.gate.outputs.should_run == 'true'", "model path is not gated on gate"),
+        ("steps.autofix.outputs.allowed != 'false'", "model path is not gated on autofix"),
+        ("protected_conflicts", "does not reject conflicts in protected paths"),
+        ("git merge --no-edit --no-ff", "does not merge the base into the PR branch"),
+        ("git merge --abort", "does not abort an unfinished merge"),
+        ("git push \"$repo_url\" \"HEAD:refs/heads/${HEAD_REF}\"", "push is not a fast-forward branch push"),
+        ("git ls-remote", "push does not detect a remote-head advance"),
+        (":(exclude).opencode-ci/ledger.jsonl", "commit can include the restored usage ledger"),
+        ("conflict markers remain", "does not verify conflict markers were removed"),
+        ("RESOLVED:", "does not read the resolver's RESOLVED line"),
+        ("needs-human", "does not label unresolved conflicts"),
+        ("opencode-ci:pr-sync", "does not post an auditable PR comment"),
+        ("permission-contents: write", "App token mint is not explicitly scoped"),
+    ):
+        if needle not in text:
+            problems.append(f"{pr_sync}: {message} ({needle!r} missing)")
+    if re.search(r"git\s+push\s+(?:--force|-f)\b", text):
+        problems.append(f"{pr_sync}: must not force-push the PR branch")
+    if not re.search(r"- name: Post conflict sync summary\n\s+if: (?:always\(\)|>-\n\s+always\(\))", text):
+        problems.append(f"{pr_sync}: summary comment is not guaranteed to run after failures")
+
+
 smartci_wf = pathlib.Path(".github/workflows/opencode-smartci.yml")
 if smartci_wf.exists():
     text = smartci_wf.read_text()
@@ -188,9 +218,32 @@ for needle, message in (
     ("enable-smartci", "missing enable-smartci input"),
     ("run_smartci", "missing smartci routing output"),
     ("opencode-smartci.yml@", "missing smartci reusable workflow job"),
+    ("enable-pr-sync", "missing enable-pr-sync input"),
+    ("run_pr_sync", "missing pr-sync routing output"),
+    ("opencode-pr-sync.yml@", "missing pr-sync reusable workflow job"),
+    ("pr-sync-template", "missing pr-sync-template input"),
 ):
     if needle not in defaults_text:
         problems.append(f".github/workflows/opencode-defaults.yml: {message} ({needle!r} missing)")
+
+# PR conflict-sync regressions: the built-in template and janitor fallback
+# must stay wired to the workflow.
+conflict_template = pathlib.Path("internal/prompt/builtin/resolve-conflicts.md")
+if not conflict_template.exists():
+    problems.append("missing built-in resolve-conflicts prompt template")
+elif "RESOLVED: yes" not in conflict_template.read_text():
+    problems.append(f"{conflict_template}: missing RESOLVED: yes contract")
+
+janitor_script = pathlib.Path("scripts/janitor.sh")
+if janitor_script.exists():
+    text = janitor_script.read_text()
+    if "task=pr-sync" not in text:
+        problems.append(f"{janitor_script}: does not dispatch pr-sync for conflicting automation PRs")
+    if "opencode-ci:janitor-sync" not in text:
+        problems.append(f"{janitor_script}: pr-sync dispatch is not audited with a marker comment")
+janitor_wf = pathlib.Path(".github/workflows/opencode-janitor.yml")
+if janitor_wf.exists() and "permission-actions: write" not in janitor_wf.read_text():
+    problems.append(f"{janitor_wf}: App token needs permission-actions: write to dispatch pr-sync")
 
 ALLOWED_SCHEDULED_WORKFLOWS = {
     ".github/workflows/opencode-scheduled.yml",

@@ -36,6 +36,10 @@ on:
       enable-pr-review:
         type: boolean
         default: true
+      enable-pr-sync:
+        description: "Sync conflicting open PRs on a default-branch push (deterministic merge first, guarded model only on conflict)."
+        type: boolean
+        default: true
       enable-implement:
         type: boolean
         default: true
@@ -106,6 +110,9 @@ on:
       pr-template:
         type: string
         default: pr-review-fix
+      pr-sync-template:
+        type: string
+        default: resolve-conflicts
       review-template:
         type: string
         default: review
@@ -214,6 +221,7 @@ jobs:
     outputs:
       run_issue: ${{ steps.p.outputs.run_issue }}
       run_pr: ${{ steps.p.outputs.run_pr }}
+      run_pr_sync: ${{ steps.p.outputs.run_pr_sync }}
       run_implement: ${{ steps.p.outputs.run_implement }}
       run_harden: ${{ steps.p.outputs.run_harden }}
       run_docs: ${{ steps.p.outputs.run_docs }}
@@ -226,6 +234,7 @@ jobs:
       extensions_matrix: ${{ steps.p.outputs.extensions_matrix }}
       manual_task: ${{ steps.p.outputs.manual_task }}
       issue_template: ${{ steps.p.outputs.issue_template }}
+      pr_sync_template: ${{ steps.p.outputs.pr_sync_template }}
       implement_template: ${{ steps.p.outputs.implement_template }}
       harden_template: ${{ steps.p.outputs.harden_template }}
       docs_template: ${{ steps.p.outputs.docs_template }}
@@ -273,6 +282,8 @@ jobs:
           TASK: ${{ inputs.task }}
           ENABLE_ISSUE: ${{ inputs.enable-issue }}
           ENABLE_PR: ${{ inputs.enable-pr-review }}
+          ENABLE_PR_SYNC: ${{ inputs.enable-pr-sync }}
+          PR_SYNC_TEMPLATE: ${{ inputs.pr-sync-template }}
           ENABLE_IMPLEMENT: ${{ inputs.enable-implement }}
           ENABLE_HARDEN: ${{ inputs.enable-harden }}
           ENABLE_DOCS: ${{ inputs.enable-docs }}
@@ -305,6 +316,7 @@ jobs:
 
           run_issue=false
           run_pr=false
+          run_pr_sync=false
           run_implement=false
           run_harden=false
           run_docs=false
@@ -316,6 +328,7 @@ jobs:
           run_extensions=false
           manual_task=""
           issue_template="${{ inputs.issue-template }}"
+          pr_sync_template="${PR_SYNC_TEMPLATE:-resolve-conflicts}"
           implement_template="${IMPLEMENT_TEMPLATE:-implement}"
           harden_template="${HARDEN_TEMPLATE:-harden}"
           docs_template="${DOCS_TEMPLATE:-docs}"
@@ -327,7 +340,7 @@ jobs:
           # requires editing every repository's caller. Validate the value here,
           # where the canonical task list lives, instead of a caller choice list.
           case "$TASK" in
-            ""|issue-fix|triage|pr-review|review|implement|harden|docs|slop|smartci|failures|ci-review|fix-ci|gate|daily) ;;
+            ""|issue-fix|triage|pr-review|pr-sync|review|implement|harden|docs|slop|smartci|failures|ci-review|fix-ci|gate|daily) ;;
             *)
               printf '::error title=opencode task::unsupported task "%s"; see docs/defaults.md\n' "$TASK" >&2
               exit 1
@@ -356,6 +369,10 @@ jobs:
 
             if [ "$EVENT" = "pull_request" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
             if [ "$TASK" = "pr-review" ] && [ "$ENABLE_PR" = "true" ]; then run_pr=true; fi
+            # A push to the default branch is exactly when an open PR can become
+            # conflicting and lose its pull_request checks.
+            if [ "$EVENT" = "push" ] && [ "$ENABLE_PR_SYNC" = "true" ]; then run_pr_sync=true; fi
+            if [ "$TASK" = "pr-sync" ] && [ "$ENABLE_PR_SYNC" = "true" ]; then run_pr_sync=true; fi
 
             if { [ "$TASK" = "daily" ] || [ "$TASK" = "implement" ]; } && [ "$ENABLE_IMPLEMENT" = "true" ]; then run_implement=true; fi
 
@@ -394,7 +411,7 @@ jobs:
           # Global emergency brake for every defaults-routed job.
           if [ "${PAUSED:-}" = "true" ] || [ "${PAUSED:-}" = "1" ]; then
             printf '::notice title=opencode paused::Repository or organization variable OPENCODE_CI_PAUSED is set; no jobs will run.\n'
-            run_issue=false; run_pr=false; run_implement=false; run_harden=false
+            run_issue=false; run_pr=false; run_pr_sync=false; run_implement=false; run_harden=false
             run_docs=false; run_slop=false; run_smartci=false; run_failures=false; run_manual=false; run_gate=false
             run_extensions=false
             extensions_matrix='[{"id":"noop","run":"true","timeoutMinutes":1}]'
@@ -402,6 +419,7 @@ jobs:
 
           emit run_issue "$run_issue"
           emit run_pr "$run_pr"
+          emit run_pr_sync "$run_pr_sync"
           emit run_implement "$run_implement"
           emit run_harden "$run_harden"
           emit run_docs "$run_docs"
@@ -419,6 +437,7 @@ jobs:
           emit manual_task "$manual_task"
           emit run_gate "$run_gate"
           emit issue_template "$issue_template"
+          emit pr_sync_template "$pr_sync_template"
 
   issue:
     needs: plan
@@ -457,6 +476,29 @@ jobs:
     secrets: inherit
     with:
       template: ${{ inputs.pr-template }}
+      prompt-dir: ${{ inputs.prompt-dir }}
+      oidc-client-id: ${{ inputs.oidc-client-id }}
+      pr-oidc-client-id: ${{ inputs.pr-oidc-client-id }}
+      setup-python: ${{ inputs.setup-python }}
+      setup-uv: ${{ inputs.setup-uv }}
+      setup: ${{ inputs.setup }}
+      checks: ${{ inputs.checks }}
+      pr-environment: ${{ inputs.pr-environment }}
+      pr: ${{ inputs.pr-number }}
+
+  pr-sync:
+    needs: plan
+    if: needs.plan.outputs.run_pr_sync == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    uses: Cairnstew-Projects/opencode-ci/.github/workflows/opencode-pr-sync.yml@main
+    secrets: inherit
+    with:
+      template: ${{ needs.plan.outputs.pr_sync_template }}
       prompt-dir: ${{ inputs.prompt-dir }}
       oidc-client-id: ${{ inputs.oidc-client-id }}
       pr-oidc-client-id: ${{ inputs.pr-oidc-client-id }}

@@ -34,6 +34,45 @@ The same guard architecture covers PRs and the PR-generating workflows:
   run. They count toward the rolling 24h cap and stop when the breaker is
   tripped, while not imposing a fixed per-flow attempt cap.
 
+## PR conflict sync
+
+`opencode-pr-review.yml` cannot run on a conflicting PR because GitHub skips
+`pull_request` workflows when it cannot build the merge ref, so the PR has empty
+checks and the review merge step labels it `needs-human`. `opencode-pr-sync.yml`
+recovers those PRs instead of leaving them until the janitor closes them:
+
+- **Triggers.** `opencode-defaults.yml` routes a default-branch `push` to
+  `pr-sync` (the moment a base advance can conflict a PR), `workflow_dispatch`
+  task `pr-sync` runs it for one PR (`pr-number`) or all eligible PRs, and
+  `scripts/janitor.sh` dispatches `task=pr-sync` for non-stale conflicting stable
+  automation PRs (`opencode/*`, excluding `opencode/issue-*` and retired
+  per-run names). The janitor fallback covers conflicts introduced by a PR head
+  commit or a base merge performed with `GITHUB_TOKEN` (whose events are
+  suppressed).
+- **Eligibility.** Same-repository, non-draft PRs against the default branch,
+  trusted human or non-`github-actions` bot authors, excluding
+  `opencode/issue-*`, `needs-human`, and `opencode-autofix-breaker` PRs. It
+  mirrors the event gate in `opencode-pr-review.yml`.
+- **Deterministic first.** `git merge --no-edit --no-ff <base>` into the PR
+  branch. A clean merge runs the caller's `checks` and pushes the fast-forward
+  merge commit with the repo-scoped App token — no model, gate, or autofix
+  attempt. The branch is never force-pushed and existing commits are preserved;
+  the eventual PR squash merge keeps the base branch linear.
+- **Guarded model fallback.** A real conflict that touches `.github/`,
+  `.opencode-ci.json`, `prompts/`, or `opencode.json` is aborted and labelled
+  `needs-human` before spending budget. Other conflicts run the normal usage gate
+  and `autofix guard --issue <n> --fingerprint pr-<n>` (sharing the PR's attempt
+  cap, rolling daily cap, and red-merge breaker), snapshot and restore protected
+  paths, run the built-in `resolve-conflicts` template, require
+  `RESOLVED: yes`, verify no conflict markers remain, run the caller's
+  `checks`, and commit the merge. A `RESOLVED: no` or leftover marker labels the
+  PR `needs-human` and comments the unresolved findings. If the remote head
+  advanced during the run, the push is skipped and left for the next sync.
+- **Audit and manual recovery.** Each attempt updates one `<!-- opencode-ci:pr-sync -->`
+  comment on the PR and uploads artifacts as `opencode-pr-sync-<run_id>-<n>`.
+  To recover a paused/`needs-human` PR manually, remove the label and run
+  `gh workflow run opencode-ci.yml -R <repo> -f task=pr-sync -f pr-number=<n>`.
+
 ## Guardrails
 
 State lives in `.opencode-ci/autofix-state.json` on the bot-owned branch

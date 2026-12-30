@@ -113,10 +113,11 @@ every other day), `docs` (weekly on Monday unless overridden), and `slop`
 | `issues` closed/reopened | the publisher workflow (`opencode-upstream-publish.yml`) dispatches `upstream.issue.changed` via repo-connect; subscriber receiver workflows apply the outcome locally (the defaults caller itself only runs `issue-fix` on reopened) |
 | `release` published | the publisher workflow (`opencode-release-publish.yml`) dispatches `repo.released` via repo-connect; subscriber digest receivers append locally |
 | `pull_request` | `pr-review-fix` (same-repo, non-draft PRs by trusted authors or third-party bots; autofix-guarded with per-PR attempts/daily cap/breaker, `needs-human` skip; merges only when PR checks are green, then verifies post-merge CI) |
+| `push` to default branch | `pr-sync` when `enable-pr-sync: true` (the default): finds eligible conflicting open PRs, merges the base into the PR branch deterministically, and only on a real conflict runs one guarded `resolve-conflicts` model pass after the caller's checks; skipped for protected-path conflicts, `needs-human`/breaker PRs, and kill switches (`autofix.md`) |
 | `push` to main | `gate` when `enable-gate-on-push: true` (budget check, no model spend) |
 | `push` / `pull_request` | `smartci` when `enable-smartci: true` (the default): deterministic, model-free, auto-selected test probes for the detected stacks; see [`smartci.md`](smartci.md) |
 | explicit `schedule-group: <group>` (or legacy `task: daily`) | `schedule plan` resolves `implement` (if enabled), `harden`→`verify` (anchored every-other-day cadence), `docs` (weekly on the configured `day`), `slop` (deterministic scan → `slop-review` or `deslop`→`verify`, weekly on the configured `day`), and any due extensions from `.opencode-ci.json`. The scheduled caller passes `mode: apply`; no mode is inferred from the event name |
-| explicit `workflow_dispatch` task | `issue-fix`, `triage`, `pr-review`, `review`, `implement`, `harden`, `docs`, `slop`, `smartci`, `failures`, `ci-review`, `fix-ci`, `gate` |
+| explicit `workflow_dispatch` task | `issue-fix`, `triage`, `pr-review`, `pr-sync`, `review`, `implement`, `harden`, `docs`, `slop`, `smartci`, `failures`, `ci-review`, `fix-ci`, `gate` |
 | `repository_dispatch` | subscriber receiver workflows (`upstream-receive.yml`, `release-digest.yml`) call `upstream receive` / `upstream digest receive` locally |
 
 `triage`, `review`, and `fix-ci` are explicit manual tasks:
@@ -134,8 +135,9 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
 ## Customising
 
 - **Enable/disable a feature**: the `enable-*` inputs (`enable-issue`,
-  `enable-pr-review`, `enable-implement`, `enable-harden`, `enable-docs`,
-  `enable-slop`, `enable-smartci`, `enable-failures`, `enable-gate-on-push`). For scheduled groups,
+  `enable-pr-review`, `enable-pr-sync`, `enable-implement`, `enable-harden`,
+  `enable-docs`, `enable-slop`, `enable-smartci`, `enable-failures`,
+  `enable-gate-on-push`). For scheduled groups,
   `schedules.<group>.actions.<name>.enabled` can also disable a built-in (and a
   workflow `enable-*: false` always wins). `enable-notify`,
   `enable-broadcast`, `enable-backfill`, `enable-watch`, `enable-sweep`,
@@ -146,7 +148,8 @@ current branch against `pr-base`; `fix-ci` fetches the failed run's logs with
   `implement-template: feature` uses the repo's `prompts/feature.md`), or add
   `prompts/<name>.md` locally — local templates shadow builtins automatically.
   `slop-template` overrides the fixer (`deslop`) and `slop-review-template`
-  overrides the read-only review (`slop-review`). Scheduled groups can also set
+  overrides the read-only review (`slop-review`); `pr-sync-template` overrides
+  the conflict resolver (`resolve-conflicts`). Scheduled groups can also set
   `template` under `schedules.<group>.actions.<name>`; an explicit workflow
   input wins.
 - **Override a whole action**: set its `enable-*` flag to `false` (or disable it

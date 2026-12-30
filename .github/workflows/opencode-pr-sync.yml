@@ -1,0 +1,669 @@
+name: opencode PR conflict sync
+
+# Recover open PRs that conflict with their base branch. GitHub skips
+# `pull_request` workflows for conflicting PRs (there is no merge ref), so the
+# PR ends up with empty status checks and the review merge step labels it
+# `needs-human`. This workflow merges the base into the PR branch:
+#
+#   * a clean merge is deterministic and free — it runs the project's checks
+#     and pushes a fast-forward merge commit;
+#   * a real conflict is rejected without spend when it touches protected
+#     paths (`.github/`, `.opencode-ci.json`, `prompts/`, `opencode.json`);
+#     otherwise one guarded `resolve-conflicts` model run resolves the markers,
+#     the project's checks run on the resolved tree, and the merge commit is
+#     pushed only when everything passes.
+#
+# Safety:
+#   * eligible PRs mirror opencode-pr-review.yml: same-repo, non-draft, base is
+#     the default branch, trusted human or non-github-actions bot author,
+#     excluding `opencode/issue-*`, `needs-human`, and breaker PRs;
+#   * `OPENCODE_CI_PAUSED` stops every run, and automatic `push` runs honour
+#     `OPENCODE_AUTOFIX_ENABLED`;
+#   * the model path shares the `pr-<n>` autofix fingerprint, rolling daily cap,
+#     and breaker, and restores protected paths after the run;
+#   * the branch is only ever fast-forwarded: no force-push and no history
+#     rewrite. If the remote head advanced during the run, the push is skipped;
+#   * the workflow never merges the PR itself; sync makes it mergeable again so
+#     opencode-pr-review.yml can review/merge normally.
+
+on:
+  workflow_call:
+    inputs:
+      template:
+        type: string
+        default: "resolve-conflicts"
+      prompt-dir:
+        type: string
+        default: prompts
+      pr-environment:
+        type: string
+        default: pr-review
+      oidc-client-id:
+        type: string
+        default: sk_f59bb5b6-8a53-4604-86f1-79016403ee75
+      pr-oidc-client-id:
+        type: string
+        default: ""
+      setup-python:
+        type: string
+        default: ""
+      setup-uv:
+        type: boolean
+        default: false
+      setup:
+        type: string
+        default: ""
+      checks:
+        type: string
+        default: ""
+      pr:
+        type: string
+        default: ""
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    name: discover conflicting PRs
+    # Unset vars coerce to null/0 in loose equality; format() keeps unset
+    # enabled. A push to a non-default branch is not a base advance.
+    if: >-
+      (vars.OPENCODE_CI_PAUSED != 'true' && vars.OPENCODE_CI_PAUSED != '1') &&
+      (github.event_name != 'push' ||
+       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) &&
+      (github.event_name == 'workflow_dispatch' ||
+       !(format('{0}', vars.OPENCODE_AUTOFIX_ENABLED) == 'false' ||
+         format('{0}', vars.OPENCODE_AUTOFIX_ENABLED) == '0'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      has: ${{ steps.scan.outputs.has }}
+      prs: ${{ steps.scan.outputs.prs }}
+    steps:
+      - name: Scan open pull requests
+        id: scan
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          INPUT_PR: ${{ inputs.pr }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          candidates="$RUNNER_TEMP/pr-candidates.txt"
+          : > "$candidates"
+          if [ "$EVENT" = "workflow_dispatch" ] && [ -n "$INPUT_PR" ]; then
+            case "$INPUT_PR" in
+              *[!0-9]*|'') echo "invalid PR number: $INPUT_PR" >&2; exit 1 ;;
+            esac
+            echo "$INPUT_PR" >> "$candidates"
+          else
+            gh pr list --repo "$REPO" --state open --limit 100 --json number \
+              --jq '.[].number' > "$candidates"
+          fi
+
+          entries="$RUNNER_TEMP/prs.jsonl"
+          : > "$entries"
+          while IFS= read -r n; do
+            [ -n "$n" ] || continue
+            pr_json="$(gh api "repos/${REPO}/pulls/${n}" 2>/dev/null || echo '{}')"
+            # GitHub computes mergeability asynchronously; retry a fresh PR
+            # when it is still null instead of treating it as non-conflicting.
+            for _ in 1 2 3; do
+              mergeable="$(jq -r '.mergeable // "null"' <<<"$pr_json")"
+              [ "$mergeable" = "null" ] || break
+              sleep 2
+              pr_json="$(gh api "repos/${REPO}/pulls/${n}" 2>/dev/null || echo '{}')"
+            done
+
+            state="$(jq -r '.state // ""' <<<"$pr_json")"
+            draft="$(jq -r '.draft // false' <<<"$pr_json")"
+            base_ref="$(jq -r '.base.ref // ""' <<<"$pr_json")"
+            head_ref="$(jq -r '.head.ref // ""' <<<"$pr_json")"
+            head_repo="$(jq -r '.head.repo.full_name // ""' <<<"$pr_json")"
+            user_type="$(jq -r '.user.type // ""' <<<"$pr_json")"
+            login="$(jq -r '.user.login // ""' <<<"$pr_json")"
+            assoc="$(jq -r '.author_association // ""' <<<"$pr_json")"
+            mergeable="$(jq -r '.mergeable // "null"' <<<"$pr_json")"
+            merge_state="$(jq -r '.mergeable_state // ""' <<<"$pr_json")"
+            title="$(jq -r '.title // ""' <<<"$pr_json" | tr '\r\n' '  ')"
+            labels="$(jq -r '[.labels[]?.name] | join(",")' <<<"$pr_json")"
+
+            skip=""
+            if [ "$state" != "open" ]; then skip="${skip:-not open}"; fi
+            if [ "$draft" = "true" ]; then skip="${skip:-draft}"; fi
+            if [ "$head_repo" != "$REPO" ]; then skip="${skip:-not same-repo}"; fi
+            if [ "$base_ref" != "$DEFAULT_BRANCH" ]; then
+              skip="${skip:-base ${base_ref:-unknown} is not ${DEFAULT_BRANCH}}"
+            fi
+            case "$head_ref" in
+              opencode/issue-*) skip="${skip:-issue-fix PR}" ;;
+            esac
+            case ",$labels," in
+              *,needs-human,*|*,opencode-autofix-breaker,*)
+                skip="${skip:-labelled needs-human or breaker}" ;;
+            esac
+            trusted=false
+            case "$assoc" in
+              OWNER|MEMBER|COLLABORATOR) trusted=true ;;
+            esac
+            if [ "$user_type" = "Bot" ] &&
+              [ "$login" != "github-actions[bot]" ] && [ "$login" != "github-actions" ]; then
+              trusted=true
+            fi
+            if [ "$trusted" != "true" ]; then
+              skip="${skip:-untrusted author ${login:-unknown}}"
+            fi
+            if [ "$mergeable" != "false" ] || [ "$merge_state" != "dirty" ]; then
+              skip="${skip:-not conflicting (${mergeable}/${merge_state:-unknown})}"
+            fi
+
+            if [ -n "$skip" ]; then
+              echo "skip PR #${n}: ${skip}"
+              continue
+            fi
+            echo "select PR #${n}: ${head_ref} -> ${base_ref} (${title})"
+            jq -n --argjson number "$n" --arg head "$head_ref" --arg base "$base_ref" \
+              --arg title "$title" \
+              '{number:$number, head_ref:$head, base:$base, title:$title}' >> "$entries"
+          done < "$candidates"
+
+          prs="$(jq -s '.' "$entries")"
+          has=false
+          if [ "$(jq 'length' <<<"$prs")" -gt 0 ]; then has=true; fi
+          {
+            echo "has=$has"
+            echo "prs=$(jq -c '.' <<<"$prs")"
+          } >> "$GITHUB_OUTPUT"
+
+  sync:
+    name: sync PR #${{ matrix.number }}
+    needs: discover
+    if: needs.discover.outputs.has == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    concurrency:
+      group: opencode-pr-sync-${{ matrix.number }}
+      cancel-in-progress: false
+    environment: ${{ github.event_name == 'workflow_dispatch' && 'production' || inputs.pr-environment }}
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.prs) }}
+    env:
+      PR: ${{ matrix.number }}
+      HEAD_REF: ${{ matrix.head_ref }}
+      BASE: ${{ matrix.base }}
+      TITLE: ${{ matrix.title }}
+    steps:
+      - name: Check out the PR branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ matrix.head_ref }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Prepare merge with base
+        id: merge
+        env:
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "opencode-ci[bot]"
+          git config user.email "opencode-ci[bot]@users.noreply.github.com"
+
+          json="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}")"
+          state="$(jq -r '.state // ""' <<<"$json")"
+          if [ "$state" != "open" ]; then
+            echo "::notice::PR #${PR} is ${state}; nothing to sync"
+            echo "commit_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git fetch origin \
+            "+refs/heads/${BASE}:refs/remotes/origin/${BASE}" \
+            "+refs/heads/${HEAD_REF}:refs/remotes/origin/${HEAD_REF}"
+          git checkout -B "$HEAD_REF" "origin/$HEAD_REF"
+          base_head="$(git rev-parse HEAD)"
+          echo "base_head=$base_head" >> "$GITHUB_OUTPUT"
+
+          set +e
+          git merge --no-edit --no-ff "origin/${BASE}"
+          merge_rc=$?
+          set -e
+          if [ "$merge_rc" -eq 0 ]; then
+            after="$(git rev-parse HEAD)"
+            if [ "$after" = "$base_head" ]; then
+              echo "::notice::PR #${PR} merged cleanly with no change; nothing to push"
+              echo "commit_ready=false" >> "$GITHUB_OUTPUT"
+            else
+              {
+                echo "clean=true"
+                echo "commit_ready=true"
+                echo "merge_sha=$after"
+              } >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+
+          conflicted="$(git diff --name-only --diff-filter=U)"
+          if [ -z "$conflicted" ]; then
+            git merge --abort >/dev/null 2>&1 || true
+            echo "::warning title=PR conflict merge failed::#${PR} could not merge with ${BASE} and reported no conflicted files"
+            echo "commit_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          protected_conflicts="$(printf '%s\n' "$conflicted" |
+            grep -E '^(\.github($|/)|\.opencode-ci\.json$|prompts($|/)|opencode\.json$)' || true)"
+          if [ -n "$protected_conflicts" ]; then
+            git merge --abort >/dev/null 2>&1 || true
+            files="$(printf '%s' "$protected_conflicts" | tr '\n' ' ')"
+            echo "::warning title=PR conflict needs human::#${PR} conflicts in protected paths: ${files}"
+            {
+              echo "commit_ready=false"
+              echo "needs_human=true"
+              echo "reason=protected-path conflict: ${files}"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          printf '%s\n' "$conflicted" > "$RUNNER_TEMP/conflict-files.txt"
+          git diff --no-color > "$RUNNER_TEMP/conflict.diff" || true
+          {
+            echo "conflict_files=$(printf '%s\n' "$conflicted" | paste -sd, -)"
+            echo "needs_model=true"
+            echo "commit_ready=false"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore usage ledger
+        if: steps.merge.outputs.needs_model == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .opencode-ci/ledger.jsonl
+          key: opencode-ledger-main-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            opencode-ledger-main-
+            opencode-ledger-
+
+      - name: Check usage budget
+        id: gate
+        if: steps.merge.outputs.needs_model == 'true'
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: gate
+          oidc: true
+          oidc-client-id: ${{ github.event_name == 'workflow_dispatch' && inputs.oidc-client-id || (inputs.pr-oidc-client-id || inputs.oidc-client-id) }}
+          opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
+          exit-on: never
+
+      - name: Check autofix guardrails
+        id: autofix
+        if: steps.merge.outputs.needs_model == 'true' && steps.gate.outputs.should_run == 'true'
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: autofix
+          extra-args: >-
+            guard
+            --issue ${{ matrix.number }}
+            --fingerprint pr-${{ matrix.number }}
+            --base-branch ${{ github.event.repository.default_branch }}
+          oidc: false
+          install-opencode: false
+          upload-artifacts: false
+        env:
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+      - name: Set up Python
+        if: >-
+          inputs.setup-python != '' &&
+          (steps.merge.outputs.clean == 'true' ||
+           (steps.merge.outputs.needs_model == 'true' &&
+            steps.gate.outputs.should_run == 'true' &&
+            steps.autofix.outputs.allowed != 'false'))
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.setup-python }}
+          cache: pip
+
+      - name: Set up uv
+        if: >-
+          inputs.setup-uv &&
+          (steps.merge.outputs.clean == 'true' ||
+           (steps.merge.outputs.needs_model == 'true' &&
+            steps.gate.outputs.should_run == 'true' &&
+            steps.autofix.outputs.allowed != 'false'))
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Prepare project
+        if: >-
+          inputs.setup != '' &&
+          (steps.merge.outputs.clean == 'true' ||
+           (steps.merge.outputs.needs_model == 'true' &&
+            steps.gate.outputs.should_run == 'true' &&
+            steps.autofix.outputs.allowed != 'false'))
+        run: ${{ inputs.setup }}
+
+      - name: Snapshot protected paths
+        id: protected
+        if: >-
+          steps.merge.outputs.needs_model == 'true' &&
+          steps.gate.outputs.should_run == 'true' &&
+          steps.autofix.outputs.allowed != 'false'
+        run: |
+          set -euo pipefail
+          snap="$RUNNER_TEMP/protected-snapshot"
+          rm -rf "$snap"
+          mkdir -p "$snap"
+          for p in .github .opencode-ci.json prompts opencode.json; do
+            if [ -e "$p" ]; then
+              cp -a "$p" "$snap/$p"
+            fi
+          done
+          echo "snapshot=$snap" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve conflicts
+        id: resolve
+        if: >-
+          steps.merge.outputs.needs_model == 'true' &&
+          steps.gate.outputs.should_run == 'true' &&
+          steps.autofix.outputs.allowed != 'false'
+        uses: Cairnstew-Projects/opencode-ci@main
+        with:
+          command: run
+          prompt-template: ${{ inputs.template }}
+          prompt-dir: ${{ inputs.prompt-dir }}
+          vars: |
+            request=${{ env.TITLE }}
+            files=${{ steps.merge.outputs.conflict_files }}
+          diff: ${{ runner.temp }}/conflict.diff
+          artifacts-dir: ${{ runner.temp }}/opencode-ci-sync
+          timeout: 30m
+          oidc: true
+          oidc-client-id: ${{ github.event_name == 'workflow_dispatch' && inputs.oidc-client-id || (inputs.pr-oidc-client-id || inputs.oidc-client-id) }}
+          opencode-api-key: ${{ secrets.OPENCODE_API_KEY }}
+          upload-artifacts: false
+
+      - name: Read resolution
+        id: outcome
+        if: steps.resolve.outputs.response_file != ''
+        env:
+          RESPONSE: ${{ steps.resolve.outputs.response_file }}
+        run: |
+          set -euo pipefail
+          resolved=unknown
+          line="$(grep -m1 -iE 'RESOLVED:' "$RESPONSE" || true)"
+          case "$(printf '%s' "$line" | tr '[:upper:]' '[:lower:]')" in
+            *'resolved: yes'*) resolved=yes ;;
+            *'resolved: no'*) resolved=no ;;
+          esac
+          echo "resolved=$resolved" >> "$GITHUB_OUTPUT"
+
+      - name: Restore protected paths
+        if: >-
+          steps.merge.outputs.needs_model == 'true' &&
+          steps.gate.outputs.should_run == 'true' &&
+          steps.autofix.outputs.allowed != 'false' &&
+          steps.resolve.outputs.exit_code == '0'
+        env:
+          SNAPSHOT: ${{ steps.protected.outputs.snapshot }}
+        run: |
+          set -euo pipefail
+          protected=(.github .opencode-ci.json prompts opencode.json)
+          changed="$(git status --porcelain -- "${protected[@]}" || true)"
+          if [ -n "$changed" ]; then
+            echo "::warning title=Protected paths reverted::The conflict resolver changed protected paths; restoring the pre-model state:"
+            printf '%s\n' "$changed"
+          fi
+          for p in "${protected[@]}"; do
+            rm -rf -- "$p"
+            if [ -e "$SNAPSHOT/$p" ]; then
+              mkdir -p "$(dirname "$p")"
+              cp -a "$SNAPSHOT/$p" "$p"
+            fi
+          done
+
+      - name: Check conflict resolution
+        id: check
+        if: >-
+          steps.merge.outputs.needs_model == 'true' &&
+          steps.gate.outputs.should_run == 'true' &&
+          steps.autofix.outputs.allowed != 'false' &&
+          steps.resolve.outputs.exit_code == '0'
+        env:
+          RESOLVED: ${{ steps.outcome.outputs.resolved }}
+        run: |
+          set -euo pipefail
+          if [ "$RESOLVED" != "yes" ]; then
+            echo "::warning title=PR conflict unresolved::#${PR} the resolver did not confirm a safe resolution (${RESOLVED:-unknown})"
+            {
+              echo "needs_human=true"
+              echo "reason=the resolver did not confirm a safe resolution"
+              echo "resolved_ok=false"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          leftover=0
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            if [ ! -e "$file" ]; then
+              echo "::warning title=PR conflict unresolved::conflicted file ${file} was removed"
+              leftover=1
+              continue
+            fi
+            if grep -nE '^(<{7} |={7}$|>{7} )' -- "$file"; then
+              echo "::warning title=PR conflict unresolved::conflict markers remain in ${file}"
+              leftover=1
+            fi
+          done < "$RUNNER_TEMP/conflict-files.txt"
+          if [ "$leftover" -ne 0 ]; then
+            {
+              echo "needs_human=true"
+              echo "reason=conflict markers remain after resolution"
+              echo "resolved_ok=false"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+            echo "::warning title=PR conflict unresolved::#${PR} merge state was lost before committing"
+            echo "resolved_ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "resolved_ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Validate the resolution
+        id: validate
+        if: >-
+          inputs.checks != '' &&
+          (steps.merge.outputs.clean == 'true' ||
+           (steps.merge.outputs.needs_model == 'true' &&
+            steps.gate.outputs.should_run == 'true' &&
+            steps.autofix.outputs.allowed != 'false' &&
+            steps.check.outputs.resolved_ok == 'true'))
+        run: ${{ inputs.checks }}
+
+      - name: Commit merge
+        id: commit
+        if: steps.check.outputs.resolved_ok == 'true'
+        run: |
+          set -euo pipefail
+          git add -A -- . ':(exclude).opencode-ci/ledger.jsonl'
+          git commit --no-edit
+          {
+            echo "commit_ready=true"
+            echo "merge_sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Mint push token
+        id: app_push
+        if: steps.merge.outputs.commit_ready == 'true' || steps.commit.outputs.commit_ready == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.OPENCODE_CI_APP_ID }}
+          private-key: ${{ secrets.OPENCODE_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Note push token fallback
+        if: >-
+          steps.app_push.outputs.token == '' &&
+          (steps.merge.outputs.commit_ready == 'true' || steps.commit.outputs.commit_ready == 'true')
+        run: echo "::warning title=App token unavailable::Falling back to GITHUB_TOKEN; pushed conflict-merge checks may wait for approval."
+
+      - name: Push merged branch
+        id: push
+        if: steps.merge.outputs.commit_ready == 'true' || steps.commit.outputs.commit_ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.OPENCODE_CI_PR_TOKEN || steps.app_push.outputs.token || secrets.GITHUB_TOKEN }}
+          BASE_HEAD: ${{ steps.merge.outputs.base_head }}
+        run: |
+          set -euo pipefail
+          repo_url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          pushed=false
+          for attempt in 1 2 3; do
+            current="$(git ls-remote "$repo_url" "refs/heads/${HEAD_REF}" | awk '{print $1}' | head -n1)"
+            if [ -z "$current" ]; then
+              echo "::warning title=PR conflict merge not pushed::Branch ${HEAD_REF} is gone"
+              break
+            fi
+            if [ "$current" != "$BASE_HEAD" ]; then
+              echo "::warning title=PR conflict merge not pushed::Branch ${HEAD_REF} advanced during resolution (${BASE_HEAD} -> ${current}); leaving it for the next sync"
+              break
+            fi
+            if git push "$repo_url" "HEAD:refs/heads/${HEAD_REF}" 2>&1; then
+              pushed=true
+              break
+            fi
+            echo "::warning title=PR conflict merge push raced::Push to ${HEAD_REF} rejected (attempt ${attempt}); retrying."
+            sleep $((attempt * 2))
+          done
+          {
+            echo "pushed=$pushed"
+            if [ "$pushed" = "true" ]; then
+              echo "pushed_sha=$(git rev-parse HEAD)"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Label needs-human
+        if: >-
+          always() &&
+          (steps.merge.outputs.needs_human == 'true' || steps.check.outputs.needs_human == 'true')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REASON_MERGE: ${{ steps.merge.outputs.reason }}
+          REASON_CHECK: ${{ steps.check.outputs.reason }}
+        run: |
+          set -euo pipefail
+          reason="${REASON_MERGE:-${REASON_CHECK:-unknown}}"
+          gh label create needs-human --repo "$GITHUB_REPOSITORY" --color FBCA04 \
+            --description "Automation has stopped retrying" >/dev/null 2>&1 || true
+          gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label needs-human >/dev/null 2>&1 || true
+          echo "::warning title=PR conflict needs human::#${PR} ${reason}"
+
+      - name: Post conflict sync summary
+        if: >-
+          always() &&
+          (steps.merge.outputs.needs_model == 'true' ||
+           steps.merge.outputs.clean == 'true' ||
+           steps.merge.outputs.needs_human == 'true')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUSHED: ${{ steps.push.outputs.pushed }}
+          PUSHED_SHA: ${{ steps.push.outputs.pushed_sha }}
+          NEEDS_HUMAN_MERGE: ${{ steps.merge.outputs.needs_human }}
+          NEEDS_HUMAN_CHECK: ${{ steps.check.outputs.needs_human }}
+          CLEAN: ${{ steps.merge.outputs.clean }}
+          NEEDS_MODEL: ${{ steps.merge.outputs.needs_model }}
+          VALIDATE_OUTCOME: ${{ steps.validate.outcome }}
+          REASON_MERGE: ${{ steps.merge.outputs.reason }}
+          REASON_CHECK: ${{ steps.check.outputs.reason }}
+          RESPONSE_FILE: ${{ steps.resolve.outputs.response_file }}
+          MONTHLY_DELTA: ${{ steps.resolve.outputs.monthly_delta }}
+        run: |
+          set -euo pipefail
+          reason="${REASON_MERGE:-${REASON_CHECK:-validation did not complete}}"
+          body="$RUNNER_TEMP/sync-body.md"
+          {
+            echo "<!-- opencode-ci:pr-sync -->"
+            echo "## Conflict sync"
+            echo
+            echo "- PR: #${PR} (${TITLE})"
+            echo "- Base: \`${BASE}\`"
+            if [ "${PUSHED:-}" = "true" ]; then
+              echo "- Result: merged \`${BASE}\` into \`${HEAD_REF}\` (commit \`${PUSHED_SHA}\`). Pull-request checks will run on the merge."
+            elif [ "${NEEDS_HUMAN_MERGE:-}" = "true" ] || [ "${NEEDS_HUMAN_CHECK:-}" = "true" ]; then
+              echo "- Result: left to a human — ${reason}."
+              echo "- Labelled \`needs-human\`."
+            elif [ "${VALIDATE_OUTCOME:-}" = "failure" ]; then
+              echo "- Result: checks failed on the prepared merge; branch left unchanged."
+            elif [ "${CLEAN:-}" = "true" ]; then
+              echo "- Result: merge prepared but not pushed (remote head advanced or token unavailable)."
+            elif [ "${NEEDS_MODEL:-}" = "true" ]; then
+              echo "- Result: conflict resolution did not complete (budget/guard skip or failed validation); branch left unchanged."
+            fi
+            if [ -n "${MONTHLY_DELTA:-}" ]; then
+              echo "- Monthly usage consumed: \`${MONTHLY_DELTA}pp\`."
+            fi
+            if [ -n "${RESPONSE_FILE:-}" ] && [ -f "$RESPONSE_FILE" ]; then
+              echo
+              cat "$RESPONSE_FILE"
+            fi
+          } > "$body"
+
+          comment_id="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- opencode-ci:pr-sync -->")) | .id' | tail -n1)"
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" \
+              -F body=@"$body" >/dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+          fi
+
+      - name: Abort unfinished merge
+        if: always() && steps.merge.outputs.needs_model == 'true'
+        run: git merge --abort >/dev/null 2>&1 || true
+
+      - name: Save usage ledger
+        if: always() && hashFiles('.opencode-ci/ledger.jsonl') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .opencode-ci/ledger.jsonl
+          key: opencode-ledger-main-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: opencode-pr-sync-${{ github.run_id }}-${{ matrix.number }}
+          path: ${{ runner.temp }}/opencode-ci-sync
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Skipped (budget or autofix guard)
+        if: steps.merge.outputs.needs_model == 'true' && (steps.gate.outputs.should_run != 'true' || steps.autofix.outputs.allowed == 'false')
+        env:
+          GATE_OK: ${{ steps.gate.outputs.should_run }}
+          GATE_REASON: ${{ steps.gate.outputs.reason }}
+          AUTOFIX_REASON: ${{ steps.autofix.outputs.reason }}
+        run: |
+          if [ "${GATE_OK:-}" != "true" ]; then
+            echo "::notice title=opencode conflict sync skipped::budget=${GATE_REASON:-blocked}"
+          else
+            echo "::notice title=opencode conflict sync skipped::autofix=${AUTOFIX_REASON:-blocked}"
+          fi
