@@ -354,7 +354,9 @@
         {
           "issue": 131,
           "at": "2026-12-30T16:54:33.415357736Z",
-          "outcome": "pending"
+          "outcome": "merged",
+          "sha": "bb5e5f662d15630a93323cd9da9fc3a189ef6064",
+          "ci": "green"
         }
       ]
     },
@@ -882,6 +884,14 @@
       "fingerprint": "pr-131",
       "issue": 131,
       "at": "2026-12-30T16:54:33.415357736Z"
+    },
+    {
+      "type": "merge",
+      "fingerprint": "pr-131",
+      "issue": 131,
+      "at": "2026-12-30T16:57:28.201421526Z",
+      "sha": "bb5e5f662d15630a93323cd9da9fc3a189ef6064",
+      "ci": "green"
     }
   ]
 }
