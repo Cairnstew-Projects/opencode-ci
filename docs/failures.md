@@ -16,7 +16,7 @@ opencode-ci failures list --since 24h --out "$RUNNER_TEMP/failures.md"
 # Write: one issue per failing workflow group.
 opencode-ci failures file --since 24h
 
-# Opt-in: dispatch at most one bounded repair per repository per day.
+# Opt-in: dispatch bounded repairs (default two per repository per day).
 opencode-ci failures repair --dry-run
 ```
 
@@ -72,6 +72,26 @@ One issue per group, found by an HTML marker in the body:
 | Issue exists, a newer run failed | Comment with the new runs and refresh the body. |
 | Issue has been commented `maxComments` times (default 5) | Add `needs-human`, record the newest run, and stop writing to it. |
 | Group no longer failed in the window | Comment "recovered" and close with reason `completed`. |
+| Newer green run proves the workflow passes again | Comment the green run and close with reason `completed` on the same pass; the group is not updated. |
+
+Closed issues are still matched by their marker so a manual early close is
+honoured:
+
+- If the closed issue's recorded run id is the latest failing run, the sweep
+  skips re-filing instead of creating a duplicate later in the same window.
+- If the sweep had closed it as recovered (`state_reason=completed`) and a newer
+  run fails, the issue is reopened and its marker refreshed.
+- If a human or the fixer closed it `not_planned` and a newer run fails, a
+  fresh issue is filed and links the prior decision in its body.
+- A closed issue labelled `needs-human` is never reopened or re-filed.
+
+Recovery is detected by scanning successful runs in the same window for the
+same workflow and branch with `created_at` at or after the latest failure. A
+same-event success always counts. A `push` success also counts for a failed
+`workflow_dispatch` group (the live case after a fix merges), but a
+`workflow_dispatch` success never recovers another group because an unrelated
+manual dispatch can pass while the failing trigger is still broken. If the
+success listing cannot be read, only the age-out close applies.
 
 The issue body carries the run links, conclusions, and the failed job/step names
 for the newest run, so the first reader does not have to open the Actions tab.
@@ -97,13 +117,16 @@ and spin. Every guard below exists because of that:
 
 - **The sweep itself never dispatches or re-runs anything.** It reads runs and
   jobs and writes issues. The separate `failures repair` command is opt-in
-  (`OPENCODE_FAILURE_REPAIR=true`) and bounded: one dispatch per repository per
-  day, one per latest failed run id, a `needs-human` escalation at the attempt
-  cap, and automation workflows (`opencode-failures.yml`,
-  `opencode-failure-review.yml`, `opencode-ci.yml`, `opencode-health.yml`,
+  (`OPENCODE_FAILURE_REPAIR=true`) and bounded: at most
+  `failures.repair.maxPerDay` dispatches per repository per day (default 2), one
+  per latest failed run id, a `needs-human` escalation at the attempt cap, and
+  automation workflows (`opencode-failures.yml`,
+  `opencode-failure-review.yml`, `opencode-health.yml`,
   `opencode-janitor.yml`, `opencode-upstream-sweep.yml`) are always skipped.
-  Scheduled productive workflow failures (`opencode-scheduled.yml`) are
-  eligible: the fixer fixes repository code or files an upstream defect, and a
+  `opencode-ci.yml` is eligible (it is the dispatcher target, and the
+  protected-path restore keeps `opencode-*.yml` out of the fix), as is
+  `opencode-scheduled.yml`: the fixer fixes repository code or files an
+  upstream defect, and a
   sweep-filed ci-failure may patch the single non-automation workflow file it
   names. `opencode-*.yml` and `upstream-*.yml` automation workflows, plus
   `.opencode-ci.json`, `prompts/`, and `opencode.json`, stay protected and are
@@ -177,10 +200,10 @@ protected, so a repair cannot widen the automation loop.
 
 | Guard | Behaviour |
 |---|---|
-| Daily cap | At most one dispatch per repository per UTC day. |
+| Daily cap | At most `failures.repair.maxPerDay` (default 2) dispatches per repository per UTC day; `--max-per-day` overrides. |
 | Run dedupe | Each failed run id is attempted at most once per issue. |
-| Attempt cap | After `--max-attempts` (default 2) on a new failed run, add `needs-human` and stop. |
-| Skip list | `needs-human` issues and `opencode-{failures,ci,health,janitor,scheduled,upstream-sweep}.yml` are never dispatched. |
+| Attempt cap | After `failures.repair.maxAttempts` (default 2; `--max-attempts`) on a new failed run, add `needs-human` and stop. |
+| Skip list | `needs-human` issues and `opencode-{failures,failure-review,health,janitor,upstream-sweep}.yml` are never dispatched. `opencode-ci.yml` and `opencode-scheduled.yml` are eligible. |
 | Markers | Attempts are recorded only from bot comments (`<!-- opencode-ci:repair ... -->`). |
 
 ## Configuration
@@ -198,7 +221,11 @@ protected, so a repair cannot widen the automation loop.
     "maxRunDetails": 10,
     "events": ["push", "schedule", "workflow_dispatch", "workflow_run", "repository_dispatch", "release"],
     "excludeWorkflows": [],
-    "closeResolved": true
+    "closeResolved": true,
+    "repair": {
+      "maxPerDay": 2,
+      "maxAttempts": 2
+    }
   }
 }
 ```
@@ -216,6 +243,8 @@ protected, so a repair cannot widen the automation loop.
 | `events` | health events | Trigger events to include; `pull_request` is opt-in. `["*"]` means all. |
 | `excludeWorkflows` | `[]` | Names, paths, or basenames to ignore. |
 | `closeResolved` | `true` | Close an issue when its workflow passes again. |
+| `repair.maxPerDay` | `2` | Repair dispatches per repository per UTC day (1..20). |
+| `repair.maxAttempts` | `2` | Repair dispatches per issue before `needs-human` (1..10). |
 
 ## Upstream defects found by the reviewer
 
@@ -277,16 +306,17 @@ reusable workflow; the reusable default only matches the control repository's
 OpenCode OAuth client. The optional review step runs the
 [`ci-review`](../internal/prompt/builtin/ci-review.md) prompt over the digest,
 gated first so a tight budget turns it into a no-op. Set the repository
-variable `OPENCODE_FAILURE_REPAIR=true` to let the reusable workflow dispatch at
-most one bounded `issue-fix` repair per repository per day; failures of
-`opencode-scheduled.yml` are repairable, while the sweep/reviewer/dispatch
-workflows themselves stay skipped to keep the loop closed.
+variable `OPENCODE_FAILURE_REPAIR=true` to let the reusable workflow dispatch
+bounded `issue-fix` repairs (default `failures.repair.maxPerDay` = 2 per
+repository per day); failures of `opencode-ci.yml` and `opencode-scheduled.yml`
+are repairable, while the sweep, failure-review, health, janitor and
+upstream-sweep workflows stay skipped to keep the loop closed.
 
 ## Outputs and exit codes
 
 `failures list` writes `found`, `truncated`, and `repo`.
 `failures file` writes `found`, `created`, `updated`, `escalated`, `closed`,
-`skipped`, `dry_run`, and `truncated`.
+`recovered`, `reopened`, `skipped`, `dry_run`, and `truncated`.
 `failures repair` writes `open`, `selected`, `dispatched`, `escalated`,
 `attempt`, `issue`, `skipped`, and `dry_run`.
 

@@ -109,6 +109,10 @@ for path in files:
                 "github.event.action == 'opened' || github.event.action == 'reopened'",
                 "issue auto-fix is not restricted to opened/reopened events",
             ),
+            (
+                "Close superseded pull requests",
+                "issue settle does not close superseded PRs",
+            ),
         ):
             if needle not in text:
                 problems.append(f"{issue_wf}: {message} ({needle!r} missing)")
@@ -127,6 +131,8 @@ for path in files:
             ("needs.resolve.outputs.auto_merge != 'true'", "PR review does not delegate host-branch PR merges to the host loop"),
             ("git rebase --onto FETCH_HEAD HEAD^ HEAD", "review fix push does not replay the fix onto the current remote head"),
             ("for attempt in 1 2 3", "review fix push is not retried after a non-fast-forward rejection"),
+            ("Close superseded pull requests", "PR merge does not close superseded PRs"),
+            ("steps.main_ci.outputs.ci_state == 'green'", "PR merge closes superseded PRs before post-merge CI is green"),
         ):
             if needle not in text:
                 problems.append(f"{pr_wf}: {message} ({needle!r} missing)")
@@ -232,6 +238,13 @@ for needle, message in (
 ):
     if needle not in defaults_text:
         problems.append(f".github/workflows/opencode-defaults.yml: {message} ({needle!r} missing)")
+
+pr_sync_job = re.search(r"^  pr-sync:\n((?:    .*\n|\n)*)", defaults_text, re.M)
+if not pr_sync_job or "actions: write" not in pr_sync_job.group(1):
+    problems.append(
+        ".github/workflows/opencode-defaults.yml: pr-sync job must grant "
+        "actions: write so the called workflow can dispatch pr-review"
+    )
 
 # PR conflict-sync regressions: the built-in template and janitor fallback
 # must stay wired to the workflow.

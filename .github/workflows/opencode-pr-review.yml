@@ -517,6 +517,34 @@ jobs:
           fi
           echo "merged=$merged" >> "$GITHUB_OUTPUT"
 
+      - name: Close superseded pull requests
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MERGED_PR: ${{ needs.resolve.outputs.pr }}
+        run: |
+          set -euo pipefail
+          body="$(gh pr view "$MERGED_PR" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')"
+          for n in $(printf '%s\n' "$body" | grep -ioE '(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+' | grep -oE '[0-9]+' | sort -u); do
+            gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
+              --json number,headRefName,body |
+              jq -r --arg n "$n" --argjson merged "$MERGED_PR" '
+                .[] | select(.number != $merged) |
+                select(
+                  .headRefName == ("opencode/issue-" + $n) or
+                  ((.body // "") | test("(?i)(close[sd]?|fix(e[sd])?|resolve[sd]?) +#" + $n + "\\b"))
+                ) | .number' |
+              while read -r pr; do
+                [ -n "$pr" ] || continue
+                if gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json labels \
+                  --jq '[.labels[].name] | index("needs-human") != null' | grep -q true; then
+                  continue
+                fi
+                gh pr close "$pr" --repo "$GITHUB_REPOSITORY" \
+                  --comment "Superseded by merged #${MERGED_PR}: #${n} is already resolved."
+              done
+          done
+
       - name: Verify CI on default branch
         id: main_ci
         if: steps.merge.outputs.merged == 'true' && steps.merge.outputs.merge_sha != ''

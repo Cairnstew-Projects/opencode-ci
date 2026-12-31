@@ -87,7 +87,7 @@ for repo in "${repos[@]}"; do
         if [ "$stale" != "true" ] &&
           { [ "$merge_state" = "DIRTY" ] || [ "$mergeable" = "CONFLICTING" ]; }; then
           case "$head" in
-            opencode/issue-*|opencode/feature-*|opencode/harden-*|opencode/docs-*) ;;
+            opencode/feature-*|opencode/harden-*|opencode/docs-*) ;;
             *)
               case ",$labels," in
                 *,needs-human,*|*,opencode-autofix-breaker,*) ;;

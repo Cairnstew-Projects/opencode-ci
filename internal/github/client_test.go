@@ -226,6 +226,35 @@ func TestListRunJobs(t *testing.T) {
 	}
 }
 
+func TestListIssuesSendsRequestedState(t *testing.T) {
+	var gotState string
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotState = r.URL.Query().Get("state")
+		_ = json.NewEncoder(w).Encode([]Issue{{Number: 1, State: "closed"}})
+	})
+	issues, err := c.ListIssues(context.Background(), "o/r", "ci-failure", "closed", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotState != "closed" || len(issues) != 1 || issues[0].State != "closed" {
+		t.Fatalf("state=%q issues=%+v", gotState, issues)
+	}
+}
+
+func TestReopenIssueSendsState(t *testing.T) {
+	var got map[string]any
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_ = json.NewEncoder(w).Encode(map[string]any{"number": 5, "state": "open"})
+	})
+	if _, err := c.ReopenIssue(context.Background(), "o/r", 5); err != nil {
+		t.Fatal(err)
+	}
+	if got["state"] != "open" || got["state_reason"] != "reopened" {
+		t.Fatalf("payload = %v", got)
+	}
+}
+
 func TestCloseIssueSendsState(t *testing.T) {
 	var got map[string]any
 	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {

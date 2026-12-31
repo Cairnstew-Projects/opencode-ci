@@ -60,7 +60,14 @@ type Failure struct {
 	// failed 40 times is not described as having failed 5 times.
 	Total int       `json:"total"`
 	First time.Time `json:"first"`
+	// Recovered is the newest green run that proves the workflow passes
+	// again. A recovered group closes its issue on the next filing pass
+	// instead of waiting for the rolling window to age out.
+	Recovered *Run `json:"recovered,omitempty"`
 }
+
+// IsRecovered reports whether a newer green run proved the workflow healthy.
+func (f Failure) IsRecovered() bool { return f.Recovered != nil }
 
 // Count is the number of failed runs in the window, including runs omitted
 // from the truncated Runs slice.
@@ -206,6 +213,89 @@ func Collect(runs []github.WorkflowRun, opts CollectOptions) []Failure {
 		return out[i].Event < out[j].Event
 	})
 	return out
+}
+
+// MarkRecovered annotates each failure group with a successful run that is
+// newer than its latest failure and proves the workflow is healthy again.
+//
+// Matching is by the workflow identity the group was keyed on (path, falling
+// back to name) and branch. A success for a different event is accepted only
+// for the one cross-event case that is safe evidence: a default-branch `push`
+// passing after a `workflow_dispatch` failed. A `workflow_dispatch` success
+// never recovers another group, because an unrelated manual dispatch can pass
+// while the failing trigger is still broken.
+func MarkRecovered(groups []Failure, successes []github.WorkflowRun) []Failure {
+	if len(groups) == 0 || len(successes) == 0 {
+		return groups
+	}
+	green := make([]Run, 0, len(successes))
+	for _, s := range successes {
+		if !strings.EqualFold(s.Conclusion, "success") {
+			continue
+		}
+		green = append(green, Run{
+			ID:         s.ID,
+			Workflow:   s.Name,
+			Path:       s.Path,
+			Event:      s.Event,
+			Branch:     branchOrUnknown(s.HeadBranch),
+			Conclusion: "success",
+			URL:        s.HTMLURL,
+			Number:     s.RunNumber,
+			CreatedAt:  s.CreatedAt,
+		})
+	}
+	if len(green) == 0 {
+		return groups
+	}
+	for i := range groups {
+		g := &groups[i]
+		latest := g.Latest()
+		if latest.ID == 0 {
+			continue
+		}
+		var best *Run
+		for _, r := range green {
+			if !sameWorkflow(g.Path, g.Workflow, r.Path, r.Workflow) {
+				continue
+			}
+			if !strings.EqualFold(r.Branch, g.Branch) {
+				continue
+			}
+			if !r.CreatedAt.After(latest.CreatedAt) &&
+				!(r.CreatedAt.Equal(latest.CreatedAt) && r.ID > latest.ID) {
+				continue
+			}
+			if !eventRecovers(r.Event, g.Event) {
+				continue
+			}
+			candidate := r
+			if best == nil || candidate.CreatedAt.After(best.CreatedAt) ||
+				(candidate.CreatedAt.Equal(best.CreatedAt) && candidate.ID > best.ID) {
+				best = &candidate
+			}
+		}
+		g.Recovered = best
+	}
+	return groups
+}
+
+func workflowIdentity(path, name string) string {
+	if p := strings.TrimSpace(path); p != "" {
+		return strings.ToLower(p)
+	}
+	return strings.ToLower(strings.TrimSpace(name))
+}
+
+func sameWorkflow(failurePath, failureName, successPath, successName string) bool {
+	return workflowIdentity(failurePath, failureName) == workflowIdentity(successPath, successName)
+}
+
+func eventRecovers(successEvent, failureEvent string) bool {
+	if strings.EqualFold(successEvent, failureEvent) {
+		return true
+	}
+	return strings.EqualFold(failureEvent, "workflow_dispatch") && strings.EqualFold(successEvent, "push")
 }
 
 func branchOrUnknown(branch string) string {

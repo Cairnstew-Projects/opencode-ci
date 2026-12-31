@@ -177,6 +177,18 @@ func (a *app) collect(o failuresOptions, cfg config.Failures) (collection, int) 
 		Events:            events,
 		MaxRunsPerFailure: 5,
 	})
+	// A newer green run proves the workflow passes again. Mark it before the
+	// filer runs so a fixed failure closes its issue on this pass instead of
+	// waiting for the failed run to age out of the window. A failed probe
+	// only disables the optimisation; the age-out close still applies.
+	if len(col.groups) > 0 {
+		successes, _, serr := client.ListWorkflowRuns(context.Background(), col.repo, since, "success", maxRuns)
+		if serr != nil {
+			a.log.Warn("failure sweep: recovery probe unavailable", "error", serr)
+		} else {
+			col.groups = failures.MarkRecovered(col.groups, successes)
+		}
+	}
 
 	detailBudget := o.maxDetail
 	if detailBudget <= 0 {
@@ -326,6 +338,8 @@ func (a *app) cmdFailuresFile(args []string) int {
 		"updated":   fmt.Sprint(res.Updated),
 		"escalated": fmt.Sprint(res.Escalated),
 		"closed":    fmt.Sprint(res.Closed),
+		"recovered": fmt.Sprint(res.Recovered),
+		"reopened":  fmt.Sprint(res.Reopened),
 		"skipped":   fmt.Sprint(res.Skipped),
 		"dry_run":   fmt.Sprint(res.DryRun),
 		"truncated": fmt.Sprint(col.truncated),
@@ -334,8 +348,8 @@ func (a *app) cmdFailuresFile(args []string) int {
 	if o.asJSON {
 		_ = writeJSON(a.stdout, res)
 	} else {
-		fmt.Fprintf(a.stdout, "failures file: found=%d created=%d updated=%d escalated=%d closed=%d skipped=%d\n",
-			res.Found, res.Created, res.Updated, res.Escalated, res.Closed, res.Skipped)
+		fmt.Fprintf(a.stdout, "failures file: found=%d created=%d updated=%d escalated=%d closed=%d recovered=%d reopened=%d skipped=%d\n",
+			res.Found, res.Created, res.Updated, res.Escalated, res.Closed, res.Recovered, res.Reopened, res.Skipped)
 	}
 	for _, e := range res.Errors {
 		a.gh.Annotate("warning", "failure sweep", e)
@@ -354,8 +368,8 @@ func (a *app) cmdFailuresFile(args []string) int {
 func failuresSummary(res failures.FileResult) string {
 	var b strings.Builder
 	b.WriteString("### CI failure sweep\n\n")
-	fmt.Fprintf(&b, "- found: %d\n- created: %d\n- updated: %d\n- escalated: %d\n- closed: %d\n- skipped: %d\n",
-		res.Found, res.Created, res.Updated, res.Escalated, res.Closed, res.Skipped)
+	fmt.Fprintf(&b, "- found: %d\n- created: %d\n- updated: %d\n- escalated: %d\n- closed: %d\n- recovered: %d\n- reopened: %d\n- skipped: %d\n",
+		res.Found, res.Created, res.Updated, res.Escalated, res.Closed, res.Recovered, res.Reopened, res.Skipped)
 	if res.DryRun {
 		b.WriteString("\nDry run: nothing was written.\n")
 	}

@@ -776,6 +776,41 @@ jobs:
             echo "state=already-closed" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Close superseded pull requests
+        if: >-
+          steps.ctx.outputs.mode == 'fix' &&
+          (startsWith(steps.state.outputs.state, 'closed') ||
+           steps.state.outputs.state == 'already-closed')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ steps.ctx.outputs.issue }}
+          SETTLE_STATE: ${{ steps.state.outputs.state }}
+        run: |
+          set -euo pipefail
+          allow_needs_human=false
+          case "$SETTLE_STATE" in
+            *"not planned"*) allow_needs_human=true ;;
+          esac
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
+            --json number,headRefName,body |
+            jq -r --arg n "$ISSUE" '
+              .[] |
+              select(
+                .headRefName == ("opencode/issue-" + $n) or
+                ((.body // "") | test("(?i)(close[sd]?|fix(e[sd])?|resolve[sd]?) +#" + $n + "\\b"))
+              ) | .number' |
+            while read -r pr; do
+              [ -n "$pr" ] || continue
+              if [ "$allow_needs_human" != "true" ] &&
+                gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json labels \
+                  --jq '[.labels[].name] | index("needs-human") != null' | grep -q true; then
+                echo "::notice title=Superseded PR left for human::#${pr} is labelled needs-human"
+                continue
+              fi
+              gh pr close "$pr" --repo "$GITHUB_REPOSITORY" \
+                --comment "Superseded: #${ISSUE} is already resolved. Closing this duplicate pull request."
+            done
+
       - name: Skipped (budget)
         if: steps.gate.outputs.should_run != 'true'
         run: |

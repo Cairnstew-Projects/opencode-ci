@@ -19,8 +19,8 @@ func (a *app) cmdFailuresRepair(args []string) int {
 	needsHuman := fs.String("needs-human-label", "", "label added after the attempt cap")
 	workflow := fs.String("workflow", repair.DefaultWorkflow, "caller workflow file to dispatch")
 	ref := fs.String("ref", "", "branch/tag to dispatch on (default: GITHUB_REF_NAME or main)")
-	maxAttempts := fs.Int("max-attempts", repair.DefaultMaxAttempts, "repair dispatches per issue before escalating")
-	maxPerDay := fs.Int("max-per-day", repair.DefaultMaxPerDay, "repair dispatches per repository per day")
+	maxAttempts := fs.Int("max-attempts", 0, "repair dispatches per issue before escalating (default from config, 2)")
+	maxPerDay := fs.Int("max-per-day", 0, "repair dispatches per repository per day (default from config, 2)")
 	dryRun := fs.Bool("dry-run", false, "report what would be dispatched, write nothing")
 	asJSON := fs.Bool("json", false, "print JSON")
 	var skip stringList
@@ -62,6 +62,14 @@ func (a *app) cmdFailuresRepair(args []string) int {
 	if targetRef == "" {
 		targetRef = "main"
 	}
+	attemptCap := *maxAttempts
+	if attemptCap <= 0 {
+		attemptCap = cfg.Failures.Repair.MaxAttempts
+	}
+	perDayCap := *maxPerDay
+	if perDayCap <= 0 {
+		perDayCap = cfg.Failures.Repair.MaxPerDay
+	}
 	skipWorkflows := append(repair.DefaultSkipWorkflows(), skip...)
 	res, err := repair.Run(context.Background(), repair.Options{
 		Repo:            target,
@@ -69,8 +77,8 @@ func (a *app) cmdFailuresRepair(args []string) int {
 		NeedsHumanLabel: human,
 		Workflow:        *workflow,
 		Ref:             targetRef,
-		MaxAttempts:     *maxAttempts,
-		MaxPerDay:       *maxPerDay,
+		MaxAttempts:     attemptCap,
+		MaxPerDay:       perDayCap,
 		SkipWorkflows:   skipWorkflows,
 		Now:             time.Now().UTC(),
 		Store:           github.NewClient(token),

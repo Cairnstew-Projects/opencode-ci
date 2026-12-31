@@ -27,6 +27,12 @@ The same guard architecture covers PRs and the PR-generating workflows:
   the commit; the verdict comment is posted even when no push is possible.
 - Successful and red PR merges are recorded as `pr-<n>` merge events; three
   consecutive red merges trip the same breaker used by issues.
+- Superseded/duplicate PRs are cleaned up automatically: when an issue settles
+  (`completed` or `not planned`) the issue workflow closes other open PRs whose
+  head is `opencode/issue-<n>` or whose body has a `Fixes #<n>` reference; a
+  merged PR closes open duplicates referencing the same issues once post-merge
+  CI is green. PRs labelled `needs-human` are left for a human unless the issue
+  itself was `not planned`.
 - Pre-merge PR checks must be green; post-merge push CI is verified and a red
   result labels the PR `needs-human`.
 - `opencode-feature.yml`, `opencode-harden.yml`, and `opencode-docs.yml` call
@@ -45,14 +51,16 @@ recovers those PRs instead of leaving them until the janitor closes them:
   `pr-sync` (the moment a base advance can conflict a PR), `workflow_dispatch`
   task `pr-sync` runs it for one PR (`pr-number`) or all eligible PRs, and
   `scripts/janitor.sh` dispatches `task=pr-sync` for non-stale conflicting stable
-  automation PRs (`opencode/*`, excluding `opencode/issue-*` and retired
-  per-run names). The janitor fallback covers conflicts introduced by a PR head
-  commit or a base merge performed with `GITHUB_TOKEN` (whose events are
-  suppressed).
+  automation PRs (`opencode/*`, excluding retired per-run names). The janitor
+  fallback covers conflicts introduced by a PR head commit or a base merge
+  performed with `GITHUB_TOKEN` (whose events are suppressed).
 - **Eligibility.** Same-repository, non-draft PRs against the default branch,
-  trusted human or non-`github-actions` bot authors, excluding
-  `opencode/issue-*`, `needs-human`, and `opencode-autofix-breaker` PRs. It
-  mirrors the event gate in `opencode-pr-review.yml`.
+  trusted human or non-`github-actions` bot authors, excluding `needs-human`
+  and `opencode-autofix-breaker` PRs. It mirrors the event gate in
+  `opencode-pr-review.yml`. `opencode/issue-*` PRs are eligible: after a
+  successful sync push the workflow dispatches `task=pr-review` so the
+  issue-fix branch is checked and merged by the review path (which skips those
+  PRs on `pull_request` events).
 - **Deterministic first.** `git merge --no-edit --no-ff <base>` into the PR
   branch. A clean merge runs the caller's `checks` and pushes the fast-forward
   merge commit with the repo-scoped App token — no model, gate, or autofix

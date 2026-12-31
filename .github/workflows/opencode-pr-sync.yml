@@ -16,7 +16,10 @@ name: opencode PR conflict sync
 # Safety:
 #   * eligible PRs mirror opencode-pr-review.yml: same-repo, non-draft, base is
 #     the default branch, trusted human or non-github-actions bot author,
-#     excluding `opencode/issue-*`, `needs-human`, and breaker PRs;
+#     excluding `needs-human` and breaker PRs. `opencode/issue-*` PRs are
+#     eligible too: after a successful sync the workflow dispatches
+#     `task=pr-review` so the issue-fix branch is checked and merged by the
+#     review path, which normally skips those PR events;
 #   * `OPENCODE_CI_PAUSED` stops every run, and automatic `push` runs honour
 #     `OPENCODE_AUTOFIX_ENABLED`;
 #   * the model path shares the `pr-<n>` autofix fingerprint, rolling daily cap,
@@ -139,9 +142,6 @@ jobs:
             if [ "$base_ref" != "$DEFAULT_BRANCH" ]; then
               skip="${skip:-base ${base_ref:-unknown} is not ${DEFAULT_BRANCH}}"
             fi
-            case "$head_ref" in
-              opencode/issue-*) skip="${skip:-issue-fix PR}" ;;
-            esac
             case ",$labels," in
               *,needs-human,*|*,opencode-autofix-breaker,*)
                 skip="${skip:-labelled needs-human or breaker}" ;;
@@ -193,7 +193,7 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-      actions: read
+      actions: write
       id-token: write
     strategy:
       fail-fast: false
@@ -575,6 +575,24 @@ jobs:
               echo "pushed_sha=$(git rev-parse HEAD)"
             fi
           } >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch merge review for issue-fix PR
+        # pr-review skips `opencode/issue-*` on pull_request events because the
+        # issue workflow owns their merge. Its workflow_dispatch path bypasses
+        # that event filter, so a synced issue-fix branch gets reviewed and
+        # merged once checks are green.
+        if: >-
+          steps.push.outputs.pushed == 'true' &&
+          startsWith(matrix.head_ref, 'opencode/issue-') &&
+          steps.merge.outputs.needs_human != 'true' &&
+          steps.check.outputs.needs_human != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run opencode-ci.yml --repo "$GITHUB_REPOSITORY" \
+            -f task=pr-review -f pr-number="$PR"
+          echo "::notice title=issue-fix merge dispatched::Dispatched pr-review for synced PR #${PR}"
 
       - name: Label needs-human
         if: >-

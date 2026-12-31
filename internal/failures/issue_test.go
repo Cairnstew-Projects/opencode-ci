@@ -13,12 +13,14 @@ import (
 
 type fakeStore struct {
 	open           []github.Issue
+	closedIssues   []github.Issue
 	comments       map[int][]github.Comment
 	created        []github.IssueRequest
 	updated        map[int]github.IssueRequest
 	commented      []int
 	labeled        map[int][]string
 	closed         []int
+	reopened       []int
 	next           int
 	createdLabels  []string
 	updateIssueErr error
@@ -31,9 +33,30 @@ func newFakeStore(open ...github.Issue) *fakeStore {
 	return &fakeStore{open: open, comments: map[int][]github.Comment{}, updated: map[int]github.IssueRequest{}, labeled: map[int][]string{}}
 }
 
-func (f *fakeStore) ListOpenIssues(_ context.Context, _ string, label string, _ int) ([]github.Issue, error) {
+func (f *fakeStore) ListIssues(_ context.Context, _ string, label, state string, _ int) ([]github.Issue, error) {
 	f.labelLookup = label
-	return f.open, nil
+	switch state {
+	case "closed":
+		return f.closedIssues, nil
+	case "all":
+		out := append([]github.Issue{}, f.open...)
+		return append(out, f.closedIssues...), nil
+	default:
+		return f.open, nil
+	}
+}
+
+func (f *fakeStore) ReopenIssue(_ context.Context, _ string, number int) (*github.Issue, error) {
+	f.reopened = append(f.reopened, number)
+	for i, iss := range f.closedIssues {
+		if iss.Number == number {
+			iss.State = "open"
+			f.open = append(f.open, iss)
+			f.closedIssues = append(f.closedIssues[:i], f.closedIssues[i+1:]...)
+			break
+		}
+	}
+	return &github.Issue{Number: number}, nil
 }
 
 func (f *fakeStore) ListComments(_ context.Context, _ string, number, _ int) ([]github.Comment, error) {
@@ -424,6 +447,90 @@ func TestFileCircuitBreakerFilesOneDigest(t *testing.T) {
 	}
 }
 
+func TestFileDoesNotRefileClosedIssueCoveringLatestRun(t *testing.T) {
+	g := testGroup("ci", "main", 10)
+	for _, reason := range []string{"completed", "not_planned"} {
+		store := newFakeStore()
+		store.closedIssues = []github.Issue{{
+			Number: 7, State: "closed", StateReason: reason, Body: markerBody(g.Key, 10),
+		}}
+		res, err := File(context.Background(), []Failure{g}, FileOptions{Repo: "o/r", Store: store, Close: true, Window: 24 * time.Hour})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Created != 0 || len(store.created) != 0 {
+			t.Fatalf("%s: closed issue covering the latest run was re-filed: %+v", reason, res)
+		}
+		if len(store.reopened) != 0 || len(store.closed) != 0 {
+			t.Fatalf("%s: unexpected reopen/close: %v %v", reason, store.reopened, store.closed)
+		}
+		if res.Skipped != 1 || len(res.Warnings) == 0 {
+			t.Fatalf("%s: skip not explained: %+v", reason, res)
+		}
+	}
+}
+
+func TestFileReopensRecoveredIssueOnRegression(t *testing.T) {
+	g := testGroup("ci", "main", 10, 11)
+	store := newFakeStore()
+	store.closedIssues = []github.Issue{{
+		Number: 7, State: "closed", StateReason: "completed", Body: markerBody(g.Key, 10),
+	}}
+	res, err := File(context.Background(), []Failure{g}, FileOptions{Repo: "o/r", Store: store, Close: true, Window: 24 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Reopened != 1 || res.Created != 0 || len(store.created) != 0 {
+		t.Fatalf("regression after recovery should reopen, got %+v / %d creates", res, len(store.created))
+	}
+	if len(store.reopened) != 1 || store.reopened[0] != 7 {
+		t.Fatalf("issue not reopened: %v", store.reopened)
+	}
+	if _, ok := store.updated[7]; !ok {
+		t.Fatal("reopened issue marker was not refreshed")
+	}
+	if !strings.Contains(store.comments[7][0].Body, updateMarker) {
+		t.Fatalf("missing update comment after reopen: %v", store.comments[7])
+	}
+}
+
+func TestFileRefilesNotPlannedIssueOnNewerRun(t *testing.T) {
+	g := testGroup("ci", "main", 10, 11)
+	store := newFakeStore()
+	store.closedIssues = []github.Issue{{
+		Number: 7, State: "closed", StateReason: "not_planned", Body: markerBody(g.Key, 10),
+	}}
+	res, err := File(context.Background(), []Failure{g}, FileOptions{Repo: "o/r", Store: store, Close: true, Window: 24 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Created != 1 || len(store.created) != 1 || len(store.reopened) != 0 {
+		t.Fatalf("newer evidence after not_planned should create a fresh issue: %+v", res)
+	}
+	if body := store.created[0].Body; !strings.Contains(body, "closed issue #7") {
+		t.Fatalf("fresh issue should link the prior decision: %s", body)
+	}
+}
+
+func TestFileDoesNotReopenClosedNeedsHumanIssue(t *testing.T) {
+	g := testGroup("ci", "main", 10, 11)
+	store := newFakeStore()
+	store.closedIssues = []github.Issue{{
+		Number: 7, State: "closed", StateReason: "completed", Body: markerBody(g.Key, 10),
+		Labels: []github.Label{{Name: DefaultNeedsHumanLabel}},
+	}}
+	res, err := File(context.Background(), []Failure{g}, FileOptions{Repo: "o/r", Store: store, Close: true, Window: 24 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Created != 0 || len(store.created) != 0 || len(store.reopened) != 0 {
+		t.Fatalf("escalated closed issue was reopened or re-filed: %+v", res)
+	}
+	if res.Skipped != 1 {
+		t.Fatalf("expected skip: %+v", res)
+	}
+}
+
 func TestFileClosesRecoveredIssue(t *testing.T) {
 	key := Key("ci", "push", "main")
 	store := newFakeStore(github.Issue{Number: 7, Body: markerBody(key, 10)})
@@ -436,6 +543,28 @@ func TestFileClosesRecoveredIssue(t *testing.T) {
 	}
 	if !strings.Contains(store.comments[7][0].Body, recoveredMarker) {
 		t.Fatal("recovery comment missing marker")
+	}
+}
+
+func TestFileClosesRecoveredGroupOnGreenRun(t *testing.T) {
+	g := testGroup("ci", "main", 10, 11)
+	g.Recovered = &Run{ID: 20, Workflow: "ci", Event: "push", Branch: "main", Conclusion: "success", URL: "https://x/runs/20"}
+	store := newFakeStore(github.Issue{Number: 7, Body: markerBody(g.Key, 10)})
+	res, err := File(context.Background(), []Failure{g}, FileOptions{Repo: "o/r", Store: store, Close: true, Window: 24 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Recovered != 1 || res.Updated != 0 || res.Closed != 1 {
+		t.Fatalf("recovered group should close, not update: %+v", res)
+	}
+	if len(store.updated) != 0 || len(store.commented) != 1 {
+		t.Fatalf("recovered group wrote unexpected updates: %+v %v", store.updated, store.commented)
+	}
+	if body := store.comments[7][0].Body; !strings.Contains(body, recoveredMarker) || !strings.Contains(body, "https://x/runs/20") {
+		t.Fatalf("recovery comment should name the green run: %s", body)
+	}
+	if len(store.closed) != 1 || store.closed[0] != 7 {
+		t.Fatalf("issue not closed: %v", store.closed)
 	}
 }
 
