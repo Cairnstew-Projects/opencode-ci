@@ -3,9 +3,10 @@
 //
 // The failure sweep itself is read-only with respect to workflows: it files
 // issues and never dispatches anything. This package is the separate,
-// explicitly enabled next step. It selects at most one issue per repository per
-// day, dedupes by the latest failed run id, records every attempt in a bot-only
-// comment marker, and escalates to the needs-human label after MaxAttempts.
+// explicitly enabled next step. It selects one eligible issue per pass up to a
+// per-repository daily cap, dedupes by the latest failed run id, records every
+// attempt in a bot-only comment marker, and escalates to the needs-human label
+// after MaxAttempts.
 package repair
 
 import (
@@ -29,7 +30,7 @@ const (
 	// the issue is handed to a human.
 	DefaultMaxAttempts = 2
 	// DefaultMaxPerDay is the repository-wide dispatch cap.
-	DefaultMaxPerDay = 1
+	DefaultMaxPerDay = 2
 )
 
 var (
@@ -38,14 +39,20 @@ var (
 )
 
 // DefaultSkipWorkflows lists the automation workflows a repair must never
-// dispatch for: a fixer editing the automation that triggers it can disable
-// its own guard or loop. The health/janitor/scheduled maintenance workflows
-// are self-referential or timer-driven, so they are included too.
+// dispatch for: a fixer editing the sweep or maintenance loop that triggers
+// it can disable its own guard or loop. The health/janitor/scheduled
+// maintenance workflows are self-referential or timer-driven, so they are
+// included too.
+//
+// opencode-ci.yml is deliberately NOT skipped: a failing `opencode ci` run is
+// the dispatcher target (`task=issue-fix`), and issue-fix already restores
+// `.github/` so a repair cannot edit opencode-*.yml automation workflows. Its
+// attempts stay bounded by the daily cap, the per-run dedupe, the attempt cap,
+// and the usage gate.
 func DefaultSkipWorkflows() []string {
 	return []string{
 		"opencode-failures.yml",
 		"opencode-failure-review.yml",
-		"opencode-ci.yml",
 		"opencode-health.yml",
 		"opencode-janitor.yml",
 		"opencode-upstream-sweep.yml",

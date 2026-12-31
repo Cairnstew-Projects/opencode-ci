@@ -134,7 +134,6 @@ func TestRunSkipsAutomationWorkflows(t *testing.T) {
 	for _, wf := range []string{
 		".github/workflows/opencode-failures.yml",
 		".github/workflows/opencode-failure-review.yml",
-		".github/workflows/opencode-ci.yml",
 		".github/workflows/opencode-health.yml",
 		".github/workflows/opencode-janitor.yml",
 		".github/workflows/opencode-upstream-sweep.yml",
@@ -147,6 +146,48 @@ func TestRunSkipsAutomationWorkflows(t *testing.T) {
 		if res.Dispatched || len(store.dispatched) != 0 {
 			t.Fatalf("%s issue was dispatched: %+v", wf, res)
 		}
+	}
+}
+
+func TestRunRepairsOpencodeCIFailures(t *testing.T) {
+	// `opencode ci` is the dispatcher target. Skipping it made every open
+	// sweep issue in the org permanently ineligible.
+	store := newFakeStore(issue(13, ".github/workflows/opencode-ci.yml", 100, "ci-failure"))
+	res, err := Run(context.Background(), Options{Repo: "o/r", Now: testNow, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Dispatched || res.Issue != 13 || len(store.dispatched) != 1 {
+		t.Fatalf("opencode-ci failure was not dispatched: %+v", res)
+	}
+}
+
+func TestRunHonoursMaxPerDay(t *testing.T) {
+	a := issue(13, ".github/workflows/opencode-ci.yml", 100, "ci-failure")
+	b := issue(14, ".github/workflows/opencode-ci.yml", 101, "ci-failure")
+	store := newFakeStore(a, b)
+	opts := Options{Repo: "o/r", Now: testNow, Store: store, MaxPerDay: 2}
+
+	res, err := Run(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Dispatched || res.Issue != 13 {
+		t.Fatalf("first pass should dispatch #13: %+v", res)
+	}
+	res, err = Run(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Dispatched || res.Issue != 14 {
+		t.Fatalf("second pass should dispatch the next eligible issue: %+v", res)
+	}
+	res, err = Run(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Dispatched || len(store.dispatched) != 2 {
+		t.Fatalf("daily cap not enforced: %+v", res)
 	}
 }
 

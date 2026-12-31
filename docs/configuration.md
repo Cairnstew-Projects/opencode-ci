@@ -193,6 +193,8 @@ issues only; it never dispatches a workflow. See
 | `events` | string[] | `push`, `schedule`, `workflow_dispatch`, `workflow_run`, `repository_dispatch`, `release` | Trigger events to include. `pull_request` is opt-in. `["*"]` means all. |
 | `excludeWorkflows` | string[] | `[]` | Names, paths, or basenames to ignore. The sweep's own workflow is always ignored. |
 | `closeResolved` | bool | `true` | Close an issue when its workflow passes again. |
+| `repair.maxPerDay` | int | `2` | Repair dispatches per repository per UTC day (1..20). |
+| `repair.maxAttempts` | int | `2` | Repair dispatches per issue before `needs-human` (1..10). |
 
 Labels on the repository: `ci-failure`, `needs-human`. The first `file` run
 creates both when absent (idempotent), so no init step is required.

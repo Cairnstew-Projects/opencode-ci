@@ -445,6 +445,23 @@
         },
         "closeResolved": {
           "type": "boolean"
+        },
+        "repair": {
+          "type": "object",
+          "description": "Bounds for the opt-in failures repair dispatcher.",
+          "properties": {
+            "maxPerDay": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "maxAttempts": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

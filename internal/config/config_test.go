@@ -198,6 +198,9 @@ func TestFailuresDefaults(t *testing.T) {
 	if cfg.Failures.MaxWorkflows != 10 || cfg.Failures.MaxComments != 5 {
 		t.Fatalf("unexpected guards: %+v", cfg.Failures)
 	}
+	if cfg.Failures.Repair.MaxPerDay != 2 || cfg.Failures.Repair.MaxAttempts != 2 {
+		t.Fatalf("unexpected repair defaults: %+v", cfg.Failures.Repair)
+	}
 	if len(cfg.Failures.Events) == 0 || cfg.Failures.Events[0] != "push" {
 		t.Fatalf("unexpected events: %v", cfg.Failures.Events)
 	}
@@ -216,6 +219,8 @@ func TestFailuresValidation(t *testing.T) {
 		"empty label":     `{"failures": {"label": ""}}`,
 		"empty exclusion": `{"failures": {"excludeWorkflows": [""]}}`,
 		"empty events":    `{"failures": {"events": []}}`,
+		"repair per day":  `{"failures": {"repair": {"maxPerDay": 0}}}`,
+		"repair attempts": `{"failures": {"repair": {"maxAttempts": 11}}}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

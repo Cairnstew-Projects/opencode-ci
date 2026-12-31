@@ -73,6 +73,14 @@ type Upstream struct {
 	Poll             UpstreamPoll `json:"poll,omitempty"`
 }
 
+// Repair bounds the opt-in failure-repair dispatcher.
+type Repair struct {
+	// MaxPerDay caps repair dispatches per repository per UTC day.
+	MaxPerDay int `json:"maxPerDay,omitempty"`
+	// MaxAttempts caps dispatches per issue before needs-human escalation.
+	MaxAttempts int `json:"maxAttempts,omitempty"`
+}
+
 // Failures controls the scheduled sweep over failed Actions runs. The sweep
 // only reads runs and writes issues; it never dispatches a workflow.
 type Failures struct {
@@ -104,6 +112,8 @@ type Failures struct {
 	ExcludeWorkflows []string `json:"excludeWorkflows,omitempty"`
 	// CloseResolved closes an issue when its workflow passes again.
 	CloseResolved *bool `json:"closeResolved,omitempty"`
+	// Repair configures the opt-in bounded repair dispatcher.
+	Repair Repair `json:"repair,omitempty"`
 }
 
 // Config is the full document.
@@ -194,6 +204,10 @@ func Default() Config {
 			MaxWorkflows:    10,
 			MaxRunDetails:   10,
 			CloseResolved:   boolPtr(true),
+			Repair: Repair{
+				MaxPerDay:   2,
+				MaxAttempts: 2,
+			},
 			Events: []string{
 				"push",
 				"schedule",
@@ -363,6 +377,12 @@ func (f Failures) validate() error {
 	}
 	if f.MaxRuns > 2000 {
 		return errors.New("config: failures.maxRuns must be <= 2000 (the API and the run's timeout are finite)")
+	}
+	if f.Repair.MaxPerDay <= 0 || f.Repair.MaxPerDay > 20 {
+		return errors.New("config: failures.repair.maxPerDay must be 1..20")
+	}
+	if f.Repair.MaxAttempts <= 0 || f.Repair.MaxAttempts > 10 {
+		return errors.New("config: failures.repair.maxAttempts must be 1..10")
 	}
 	for _, w := range f.ExcludeWorkflows {
 		if strings.TrimSpace(w) == "" {
