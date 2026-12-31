@@ -45,14 +45,16 @@ recovers those PRs instead of leaving them until the janitor closes them:
   `pr-sync` (the moment a base advance can conflict a PR), `workflow_dispatch`
   task `pr-sync` runs it for one PR (`pr-number`) or all eligible PRs, and
   `scripts/janitor.sh` dispatches `task=pr-sync` for non-stale conflicting stable
-  automation PRs (`opencode/*`, excluding `opencode/issue-*` and retired
-  per-run names). The janitor fallback covers conflicts introduced by a PR head
-  commit or a base merge performed with `GITHUB_TOKEN` (whose events are
-  suppressed).
+  automation PRs (`opencode/*`, excluding retired per-run names). The janitor
+  fallback covers conflicts introduced by a PR head commit or a base merge
+  performed with `GITHUB_TOKEN` (whose events are suppressed).
 - **Eligibility.** Same-repository, non-draft PRs against the default branch,
-  trusted human or non-`github-actions` bot authors, excluding
-  `opencode/issue-*`, `needs-human`, and `opencode-autofix-breaker` PRs. It
-  mirrors the event gate in `opencode-pr-review.yml`.
+  trusted human or non-`github-actions` bot authors, excluding `needs-human`
+  and `opencode-autofix-breaker` PRs. It mirrors the event gate in
+  `opencode-pr-review.yml`. `opencode/issue-*` PRs are eligible: after a
+  successful sync push the workflow dispatches `task=pr-review` so the
+  issue-fix branch is checked and merged by the review path (which skips those
+  PRs on `pull_request` events).
 - **Deterministic first.** `git merge --no-edit --no-ff <base>` into the PR
   branch. A clean merge runs the caller's `checks` and pushes the fast-forward
   merge commit with the repo-scoped App token — no model, gate, or autofix
