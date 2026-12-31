@@ -35,12 +35,15 @@ func failedJobNames(jobs []github.WorkflowJob) []string {
 	return out
 }
 
-func failureBody(g Failure, window time.Duration, jobs []github.WorkflowJob) string {
+func failureBody(g Failure, window time.Duration, jobs []github.WorkflowJob, predecessor int) string {
 	var b strings.Builder
 	b.WriteString(markerBody(g.Key, g.Latest().ID))
 	b.WriteByte('\n')
 	b.WriteString(autofix.FingerprintMarker(autofix.Fingerprint(g.Path, failedJobNames(jobs))))
 	b.WriteString("\n\n")
+	if predecessor > 0 {
+		fmt.Fprintf(&b, "> Re-filed after closed issue #%d was marked `not planned`; a newer failed run is present.\n\n", predecessor)
+	}
 	fmt.Fprintf(&b, "Workflow **`%s`** failed on `%s` for `%s`.\n\n", code(g.Workflow), code(g.Branch), code(g.Event))
 	fmt.Fprintf(&b, "- Workflow file: `%s`\n", code(g.Path))
 	fmt.Fprintf(&b, "- Failed runs in the last %s: **%d**\n", windowString(window), g.Count())

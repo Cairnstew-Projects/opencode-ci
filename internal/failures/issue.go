@@ -31,7 +31,7 @@ var markerRE = regexp.MustCompile(`<!--\s*opencode-ci:ci-failure\s+key=([A-Za-z0
 // IssueStore is the slice of the GitHub API the filer needs. It is an
 // interface so the plan can be tested without a network.
 type IssueStore interface {
-	ListOpenIssues(ctx context.Context, repo, label string, max int) ([]github.Issue, error)
+	ListIssues(ctx context.Context, repo, label, state string, max int) ([]github.Issue, error)
 	ListComments(ctx context.Context, repo string, number, max int) ([]github.Comment, error)
 	CreateIssue(ctx context.Context, repo string, req github.IssueRequest) (*github.Issue, error)
 	UpdateIssue(ctx context.Context, repo string, number int, req github.IssueRequest) (*github.Issue, error)
@@ -39,6 +39,7 @@ type IssueStore interface {
 	AddLabels(ctx context.Context, repo string, number int, labels []string) error
 	CreateLabel(ctx context.Context, repo, name, color, description string) error
 	CloseIssue(ctx context.Context, repo string, number int, reason string) (*github.Issue, error)
+	ReopenIssue(ctx context.Context, repo string, number int) (*github.Issue, error)
 }
 
 // FileOptions controls one issue-filing pass.
@@ -84,6 +85,7 @@ type FileResult struct {
 	Escalated int        `json:"escalated"`
 	Closed    int        `json:"closed"`
 	Recovered int        `json:"recovered"`
+	Reopened  int        `json:"reopened"`
 	Skipped   int        `json:"skipped"`
 	DryRun    bool       `json:"dryRun"`
 	Issues    []IssueRef `json:"issues,omitempty"`
@@ -140,7 +142,14 @@ func File(ctx context.Context, groups []Failure, opts FileOptions) (FileResult, 
 		labelReady = ensureLabels(ctx, opts, &res)
 	}
 
-	existing, err := opts.Store.ListOpenIssues(ctx, opts.Repo, opts.Label, 100)
+	existing, err := opts.Store.ListIssues(ctx, opts.Repo, opts.Label, "open", 100)
+	if err != nil {
+		return res, err
+	}
+	// Closed sweep issues still carry the marker. Matching them prevents a
+	// manual or automatic close from being undone by a duplicate issue on the
+	// next pass while the failed run is still inside the window.
+	closedIssues, err := opts.Store.ListIssues(ctx, opts.Repo, opts.Label, "closed", 100)
 	if err != nil {
 		return res, err
 	}
@@ -161,6 +170,18 @@ func File(ctx context.Context, groups []Failure, opts FileOptions) (FileResult, 
 			continue
 		}
 		byKey[key] = issue
+	}
+	closedByKey := make(map[string]github.Issue, len(closedIssues))
+	for _, issue := range closedIssues {
+		key, _, ok := parseMarker(issue.Body)
+		if !ok {
+			continue
+		}
+		// Keep the newest closed issue for a key: it carries the latest
+		// recorded run id and the human's most recent decision.
+		if prev, ok := closedByKey[key]; !ok || issue.Number > prev.Number {
+			closedByKey[key] = issue
+		}
 	}
 
 	current := make(map[string]struct{}, len(groups))
@@ -216,7 +237,38 @@ func File(ctx context.Context, groups []Failure, opts FileOptions) (FileResult, 
 			res.Skipped++
 			continue
 		}
-		ref, cerr := createFailure(ctx, g, opts, &writes)
+		predecessor := 0
+		if ci, ok := closedByKey[g.Key]; ok {
+			_, closedLatest, _ := parseMarker(ci.Body)
+			switch {
+			case closedLatest >= g.Latest().ID:
+				// The closed issue already recorded this failure. Honour the
+				// close instead of re-filing the same evidence.
+				record(&res, IssueRef{Key: g.Key, Number: ci.Number, Title: ci.Title, URL: ci.HTMLURL, Action: "skipped"}, nil)
+				res.Warnings = append(res.Warnings, fmt.Sprintf("%s#%d: closed issue already covers latest run %d; not re-filing", g.Key, ci.Number, g.Latest().ID))
+				continue
+			case ci.HasLabel(opts.NeedsHumanLabel):
+				// Escalated issues stay closed until a human intervenes.
+				record(&res, IssueRef{Key: g.Key, Number: ci.Number, Title: ci.Title, URL: ci.HTMLURL, Action: "skipped"}, nil)
+				res.Warnings = append(res.Warnings, fmt.Sprintf("%s#%d: closed issue is labelled %s; not reopening", g.Key, ci.Number, opts.NeedsHumanLabel))
+				continue
+			case strings.EqualFold(ci.StateReason, "not_planned"):
+				// A human or the fixer declared this failure invalid; a newer
+				// failed run is fresh evidence, so file a new issue and link
+				// the decision rather than silently reopening it.
+				predecessor = ci.Number
+			default:
+				// The sweep had closed it as recovered and it regressed. Reuse
+				// the issue so its history stays in one place.
+				ref, warn, rerr := reopenFailure(ctx, g, ci, opts, &writes)
+				if warn != "" {
+					res.Warnings = append(res.Warnings, warn)
+				}
+				record(&res, ref, rerr)
+				continue
+			}
+		}
+		ref, cerr := createFailure(ctx, g, predecessor, opts, &writes)
 		record(&res, ref, cerr)
 	}
 	for _, g := range updates {
@@ -282,6 +334,8 @@ func record(res *FileResult, ref IssueRef, err error) {
 		res.Escalated++
 	case "closed":
 		res.Closed++
+	case "reopened":
+		res.Reopened++
 	default:
 		res.Skipped++
 	}
@@ -290,7 +344,7 @@ func record(res *FileResult, ref IssueRef, err error) {
 	}
 }
 
-func createFailure(ctx context.Context, g Failure, opts FileOptions, writes *int) (IssueRef, error) {
+func createFailure(ctx context.Context, g Failure, predecessor int, opts FileOptions, writes *int) (IssueRef, error) {
 	ref := IssueRef{Key: g.Key, Title: failureTitle(g), Action: "created"}
 	if opts.DryRun {
 		*writes++
@@ -298,7 +352,7 @@ func createFailure(ctx context.Context, g Failure, opts FileOptions, writes *int
 	}
 	req := github.IssueRequest{
 		Title:  ref.Title,
-		Body:   failureBody(g, opts.Window, opts.Details[g.Latest().ID]),
+		Body:   failureBody(g, opts.Window, opts.Details[g.Latest().ID], predecessor),
 		Labels: []string{opts.Label},
 	}
 	issue, err := opts.Store.CreateIssue(ctx, opts.Repo, req)
@@ -308,6 +362,26 @@ func createFailure(ctx context.Context, g Failure, opts FileOptions, writes *int
 	*writes++
 	ref.Number, ref.URL = issue.Number, issue.HTMLURL
 	return ref, nil
+}
+
+// reopenFailure reopens a sweep-recovered issue after a regression and
+// refreshes its body marker and update comment like a normal update.
+func reopenFailure(ctx context.Context, g Failure, issue github.Issue, opts FileOptions, writes *int) (IssueRef, string, error) {
+	ref := IssueRef{Key: g.Key, Number: issue.Number, Title: issue.Title, URL: issue.HTMLURL, Action: "reopened"}
+	if opts.DryRun {
+		*writes++
+		return ref, "", nil
+	}
+	if _, err := opts.Store.ReopenIssue(ctx, opts.Repo, issue.Number); err != nil {
+		return IssueRef{}, "", fmt.Errorf("%s#%d: reopen: %w", g.Key, issue.Number, err)
+	}
+	*writes++
+	uref, warn, uerr := updateFailure(ctx, g, issue, opts, writes)
+	if uerr != nil {
+		return IssueRef{}, warn, uerr
+	}
+	uref.Action = "reopened"
+	return uref, warn, nil
 }
 
 // updateFailure refreshes the body (which carries the dedupe marker) before it
@@ -325,7 +399,7 @@ func updateFailure(ctx context.Context, g Failure, issue github.Issue, opts File
 	if err != nil {
 		return IssueRef{}, "", fmt.Errorf("%s#%d: list comments: %w", g.Key, issue.Number, err)
 	}
-	body := failureBody(g, opts.Window, opts.Details[g.Latest().ID])
+	body := failureBody(g, opts.Window, opts.Details[g.Latest().ID], 0)
 	if n := countUpdateComments(comments); n >= opts.MaxComments {
 		// The issue has been updated MaxComments times and is still failing.
 		// Hand it to a human instead of adding comment N+1 every day.

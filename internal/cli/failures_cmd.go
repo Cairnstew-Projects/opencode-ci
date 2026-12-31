@@ -339,6 +339,7 @@ func (a *app) cmdFailuresFile(args []string) int {
 		"escalated": fmt.Sprint(res.Escalated),
 		"closed":    fmt.Sprint(res.Closed),
 		"recovered": fmt.Sprint(res.Recovered),
+		"reopened":  fmt.Sprint(res.Reopened),
 		"skipped":   fmt.Sprint(res.Skipped),
 		"dry_run":   fmt.Sprint(res.DryRun),
 		"truncated": fmt.Sprint(col.truncated),
@@ -347,8 +348,8 @@ func (a *app) cmdFailuresFile(args []string) int {
 	if o.asJSON {
 		_ = writeJSON(a.stdout, res)
 	} else {
-		fmt.Fprintf(a.stdout, "failures file: found=%d created=%d updated=%d escalated=%d closed=%d recovered=%d skipped=%d\n",
-			res.Found, res.Created, res.Updated, res.Escalated, res.Closed, res.Recovered, res.Skipped)
+		fmt.Fprintf(a.stdout, "failures file: found=%d created=%d updated=%d escalated=%d closed=%d recovered=%d reopened=%d skipped=%d\n",
+			res.Found, res.Created, res.Updated, res.Escalated, res.Closed, res.Recovered, res.Reopened, res.Skipped)
 	}
 	for _, e := range res.Errors {
 		a.gh.Annotate("warning", "failure sweep", e)
@@ -367,8 +368,8 @@ func (a *app) cmdFailuresFile(args []string) int {
 func failuresSummary(res failures.FileResult) string {
 	var b strings.Builder
 	b.WriteString("### CI failure sweep\n\n")
-	fmt.Fprintf(&b, "- found: %d\n- created: %d\n- updated: %d\n- escalated: %d\n- closed: %d\n- recovered: %d\n- skipped: %d\n",
-		res.Found, res.Created, res.Updated, res.Escalated, res.Closed, res.Recovered, res.Skipped)
+	fmt.Fprintf(&b, "- found: %d\n- created: %d\n- updated: %d\n- escalated: %d\n- closed: %d\n- recovered: %d\n- reopened: %d\n- skipped: %d\n",
+		res.Found, res.Created, res.Updated, res.Escalated, res.Closed, res.Recovered, res.Reopened, res.Skipped)
 	if res.DryRun {
 		b.WriteString("\nDry run: nothing was written.\n")
 	}

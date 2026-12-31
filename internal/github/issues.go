@@ -155,17 +155,20 @@ func (c *Client) UpdateIssue(ctx context.Context, repo string, number int, req I
 	return &issue, nil
 }
 
-// ListOpenIssues returns open issues, optionally filtered by label, capped at
-// max. It is used for marker-based dedupe because HTML comments are not
-// reliably searchable.
-func (c *Client) ListOpenIssues(ctx context.Context, repo, label string, max int) ([]Issue, error) {
+// ListIssues returns issues in the requested state ("open", "closed", or
+// "all"), optionally filtered by label, capped at max. It is used for
+// marker-based dedupe because HTML comments are not reliably searchable.
+func (c *Client) ListIssues(ctx context.Context, repo, label, state string, max int) ([]Issue, error) {
 	if max <= 0 {
 		max = 100
+	}
+	if state == "" {
+		state = "open"
 	}
 	var out []Issue
 	for page := 1; len(out) < max && page <= 5; page++ {
 		values := url.Values{}
-		values.Set("state", "open")
+		values.Set("state", state)
 		values.Set("per_page", "100")
 		values.Set("sort", "created")
 		values.Set("direction", "desc")
@@ -196,6 +199,12 @@ func (c *Client) ListOpenIssues(ctx context.Context, repo, label string, max int
 		}
 	}
 	return out, nil
+}
+
+// ListOpenIssues returns open issues, optionally filtered by label, capped at
+// max.
+func (c *Client) ListOpenIssues(ctx context.Context, repo, label string, max int) ([]Issue, error) {
+	return c.ListIssues(ctx, repo, label, "open", max)
 }
 
 // ListComments returns issue comments up to max.
@@ -324,6 +333,20 @@ func (c *Client) ListLabels(ctx context.Context, repo string) ([]Label, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// ReopenIssue reopens a closed issue with state reason "reopened".
+func (c *Client) ReopenIssue(ctx context.Context, repo string, number int) (*Issue, error) {
+	payload := map[string]string{"state": "open", "state_reason": "reopened"}
+	resp, err := c.send(ctx, http.MethodPatch, fmt.Sprintf("%s/issues/%d", repoPath(repo), number), payload, "")
+	if err != nil {
+		return nil, err
+	}
+	var issue Issue
+	if err := decode(resp, &issue); err != nil {
+		return nil, err
+	}
+	return &issue, nil
 }
 
 // CloseIssue closes an issue with an optional state reason (completed,
