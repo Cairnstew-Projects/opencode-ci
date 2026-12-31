@@ -72,6 +72,15 @@ One issue per group, found by an HTML marker in the body:
 | Issue exists, a newer run failed | Comment with the new runs and refresh the body. |
 | Issue has been commented `maxComments` times (default 5) | Add `needs-human`, record the newest run, and stop writing to it. |
 | Group no longer failed in the window | Comment "recovered" and close with reason `completed`. |
+| Newer green run proves the workflow passes again | Comment the green run and close with reason `completed` on the same pass; the group is not updated. |
+
+Recovery is detected by scanning successful runs in the same window for the
+same workflow and branch with `created_at` at or after the latest failure. A
+same-event success always counts. A `push` success also counts for a failed
+`workflow_dispatch` group (the live case after a fix merges), but a
+`workflow_dispatch` success never recovers another group because an unrelated
+manual dispatch can pass while the failing trigger is still broken. If the
+success listing cannot be read, only the age-out close applies.
 
 The issue body carries the run links, conclusions, and the failed job/step names
 for the newest run, so the first reader does not have to open the Actions tab.

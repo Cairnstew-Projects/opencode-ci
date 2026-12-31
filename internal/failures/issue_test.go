@@ -439,6 +439,28 @@ func TestFileClosesRecoveredIssue(t *testing.T) {
 	}
 }
 
+func TestFileClosesRecoveredGroupOnGreenRun(t *testing.T) {
+	g := testGroup("ci", "main", 10, 11)
+	g.Recovered = &Run{ID: 20, Workflow: "ci", Event: "push", Branch: "main", Conclusion: "success", URL: "https://x/runs/20"}
+	store := newFakeStore(github.Issue{Number: 7, Body: markerBody(g.Key, 10)})
+	res, err := File(context.Background(), []Failure{g}, FileOptions{Repo: "o/r", Store: store, Close: true, Window: 24 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Recovered != 1 || res.Updated != 0 || res.Closed != 1 {
+		t.Fatalf("recovered group should close, not update: %+v", res)
+	}
+	if len(store.updated) != 0 || len(store.commented) != 1 {
+		t.Fatalf("recovered group wrote unexpected updates: %+v %v", store.updated, store.commented)
+	}
+	if body := store.comments[7][0].Body; !strings.Contains(body, recoveredMarker) || !strings.Contains(body, "https://x/runs/20") {
+		t.Fatalf("recovery comment should name the green run: %s", body)
+	}
+	if len(store.closed) != 1 || store.closed[0] != 7 {
+		t.Fatalf("issue not closed: %v", store.closed)
+	}
+}
+
 func TestFileNeverClosesOnTruncatedListing(t *testing.T) {
 	key := Key("ci", "push", "main")
 	store := newFakeStore(github.Issue{Number: 7, Body: markerBody(key, 10)})

@@ -83,6 +83,7 @@ type FileResult struct {
 	Updated   int        `json:"updated"`
 	Escalated int        `json:"escalated"`
 	Closed    int        `json:"closed"`
+	Recovered int        `json:"recovered"`
 	Skipped   int        `json:"skipped"`
 	DryRun    bool       `json:"dryRun"`
 	Issues    []IssueRef `json:"issues,omitempty"`
@@ -163,28 +164,43 @@ func File(ctx context.Context, groups []Failure, opts FileOptions) (FileResult, 
 	}
 
 	current := make(map[string]struct{}, len(groups))
+	recovered := map[string]Run{}
 	writes := 0
 
-	if len(groups) > opts.MaxWorkflows {
+	// A group with a newer green run is recovered: it is not updated or
+	// re-created, and its open issue is closed by closeRecovered below.
+	active := make([]Failure, 0, len(groups))
+	for _, g := range groups {
+		if g.Recovered != nil {
+			res.Recovered++
+			if _, ok := byKey[g.Key]; ok {
+				recovered[g.Key] = *g.Recovered
+			}
+			continue
+		}
+		active = append(active, g)
+	}
+
+	if len(active) > opts.MaxWorkflows {
 		// Flood guard. Record every key as current so recovery still closes
 		// stale per-workflow issues, but write only the digest.
-		for _, g := range groups {
+		for _, g := range active {
 			current[g.Key] = struct{}{}
 		}
 		if _, ok := byKey[digestKey]; ok || !createsBlocked {
-			if err := fileDigest(ctx, groups, byKey[digestKey], opts, &writes, &res); err != nil {
+			if err := fileDigest(ctx, active, byKey[digestKey], opts, &writes, &res); err != nil {
 				res.Errors = append(res.Errors, err.Error())
 			}
 		} else {
 			res.Skipped++
 			res.Warnings = append(res.Warnings, "digest issue not found and issue creation is blocked; no digest was filed")
 		}
-		closeRecovered(ctx, byKey, current, opts, &res)
+		closeRecovered(ctx, byKey, current, recovered, opts, &res)
 		return res, nil
 	}
 
 	var creates, updates []Failure
-	for _, g := range groups {
+	for _, g := range active {
 		current[g.Key] = struct{}{}
 		if _, ok := byKey[g.Key]; ok {
 			updates = append(updates, g)
@@ -223,7 +239,7 @@ func File(ctx context.Context, groups []Failure, opts FileOptions) (FileResult, 
 		record(&res, ref, uerr)
 	}
 
-	closeRecovered(ctx, byKey, current, opts, &res)
+	closeRecovered(ctx, byKey, current, recovered, opts, &res)
 	return res, nil
 }
 
@@ -394,9 +410,10 @@ func fileDigest(ctx context.Context, groups []Failure, existing github.Issue, op
 	return nil
 }
 
-// closeRecovered retires issues whose group no longer appears in the window.
-// A truncated listing is not evidence of recovery, so nothing is closed then.
-func closeRecovered(ctx context.Context, byKey map[string]github.Issue, current map[string]struct{}, opts FileOptions, res *FileResult) {
+// closeRecovered retires issues whose group no longer appears in the window,
+// or whose group has a newer green run proving recovery. A truncated listing
+// is not evidence of recovery, so nothing is closed then.
+func closeRecovered(ctx context.Context, byKey map[string]github.Issue, current map[string]struct{}, recovered map[string]Run, opts FileOptions, res *FileResult) {
 	if !opts.Close || opts.Truncated {
 		return
 	}
@@ -416,11 +433,15 @@ func closeRecovered(ctx context.Context, byKey map[string]github.Issue, current 
 			continue
 		}
 		ref := IssueRef{Key: key, Number: issue.Number, Title: issue.Title, URL: issue.HTMLURL, Action: "closed"}
+		comment := recoveredMarker + "\n\nNo failed runs in the last " + windowString(opts.Window) + ". Closing; reopen if it fails again."
+		if r, ok := recovered[key]; ok && strings.TrimSpace(r.URL) != "" {
+			comment = recoveredMarker + "\n\nWorkflow passed again in " + r.URL + " (" + windowString(opts.Window) + " window). Closing; reopen if it fails again."
+		}
 		if opts.DryRun {
 			record(res, ref, nil)
 			continue
 		}
-		if _, err := opts.Store.CreateComment(ctx, opts.Repo, issue.Number, recoveredMarker+"\n\nNo failed runs in the last "+windowString(opts.Window)+". Closing; reopen if it fails again."); err != nil {
+		if _, err := opts.Store.CreateComment(ctx, opts.Repo, issue.Number, comment); err != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("%s#%d: comment: %v", key, issue.Number, err))
 			continue
 		}

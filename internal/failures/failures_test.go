@@ -131,6 +131,46 @@ func TestCollectOrdersMostFrequentFirst(t *testing.T) {
 	}
 }
 
+func TestMarkRecoveredNeedsNewerGreenRunOnSameWorkflowAndBranch(t *testing.T) {
+	base := time.Date(2026, 12, 31, 1, 32, 0, 0, time.UTC)
+	group := Failure{
+		Key:      Key(".github/workflows/ci.yml", "push", "main"),
+		Workflow: "ci", Path: ".github/workflows/ci.yml", Event: "push", Branch: "main",
+		Runs: []Run{{ID: 10, Workflow: "ci", Path: ".github/workflows/ci.yml", Event: "push", Branch: "main", Conclusion: "failure", URL: "https://x/10", CreatedAt: base}},
+	}
+	cases := []struct {
+		name string
+		run  github.WorkflowRun
+		want bool
+	}{
+		{"older success", run(11, "ci", "push", "main", "success", base.Add(-time.Minute)), false},
+		{"same-time lower id", run(9, "ci", "push", "main", "success", base), false},
+		{"newer success", run(12, "ci", "push", "main", "success", base.Add(time.Minute)), true},
+		{"other branch", run(13, "ci", "push", "dev", "success", base.Add(time.Minute)), false},
+		{"other workflow", run(14, "nightly", "push", "main", "success", base.Add(time.Minute)), false},
+		{"workflow_dispatch success", run(15, "ci", "workflow_dispatch", "main", "success", base.Add(time.Minute)), false},
+	}
+	for _, tc := range cases {
+		got := MarkRecovered([]Failure{group}, []github.WorkflowRun{tc.run})
+		if got[0].IsRecovered() != tc.want {
+			t.Fatalf("%s: recovered=%v want %v", tc.name, got[0].IsRecovered(), tc.want)
+		}
+	}
+}
+
+func TestMarkRecoveredAcceptsPushForWorkflowDispatchFailure(t *testing.T) {
+	base := time.Date(2026, 12, 31, 1, 32, 0, 0, time.UTC)
+	group := Failure{
+		Key:      Key(".github/workflows/ci.yml", "workflow_dispatch", "main"),
+		Workflow: "ci", Path: ".github/workflows/ci.yml", Event: "workflow_dispatch", Branch: "main",
+		Runs: []Run{{ID: 10, Workflow: "ci", Path: ".github/workflows/ci.yml", Event: "workflow_dispatch", Branch: "main", Conclusion: "failure", URL: "https://x/10", CreatedAt: base}},
+	}
+	push := run(11, "ci", "push", "main", "success", base.Add(time.Minute))
+	if got := MarkRecovered([]Failure{group}, []github.WorkflowRun{push}); !got[0].IsRecovered() || got[0].Recovered.ID != 11 {
+		t.Fatalf("push success should recover the workflow_dispatch group: %+v", got)
+	}
+}
+
 func TestStatusFiltersExcludeStartupFailure(t *testing.T) {
 	for _, status := range StatusFilters() {
 		if status == "startup_failure" {
