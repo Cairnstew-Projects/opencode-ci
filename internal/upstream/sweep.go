@@ -69,6 +69,12 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 	if owner == "" {
 		return res, fmt.Errorf("upstream: sweep requires an owner")
 	}
+	if !ownerRE.MatchString(owner) {
+		return res, fmt.Errorf("upstream: sweep owner %q is not a valid GitHub owner", owner)
+	}
+	if strings.ContainsAny(opts.Label, "\"\\\r\n") {
+		return res, fmt.Errorf("upstream: sweep label %q contains invalid search characters", opts.Label)
+	}
 
 	// Do not restrict to open issues: the issue workflow can close the source
 	// issue (a local workaround or an invalid verdict) while it still carries
@@ -77,7 +83,11 @@ func Sweep(ctx context.Context, opts SweepOptions) (SweepResult, error) {
 	if len(opts.Repos) > 0 {
 		parts := make([]string, 0, len(opts.Repos))
 		for _, r := range opts.Repos {
-			parts = append(parts, "repo:"+strings.TrimSpace(r))
+			r = strings.TrimSpace(r)
+			if !repoRE.MatchString(r) {
+				return res, fmt.Errorf("upstream: sweep repo %q must be owner/name", r)
+			}
+			parts = append(parts, "repo:"+r)
 		}
 		query += " " + strings.Join(parts, " ")
 	}

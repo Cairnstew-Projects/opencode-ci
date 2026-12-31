@@ -60,3 +60,16 @@ func TestFailedJobsLineIgnoresPassingJobs(t *testing.T) {
 		t.Fatalf("unexpected line: %q", line)
 	}
 }
+
+func TestFailedJobsLineEscapesMarkdownAndNewlines(t *testing.T) {
+	line := failedJobsLine([]github.WorkflowJob{{
+		Name: "lint`\n## injected", Conclusion: "failure",
+		Steps: []github.WorkflowStep{{Name: "step`\r\nx", Conclusion: "failure"}},
+	}})
+	if strings.ContainsAny(line, "\r\n") {
+		t.Fatalf("line break survived escaping: %q", line)
+	}
+	if line != "`lint' ## injected` (`step'  x`)" {
+		t.Fatalf("unexpected escaped line: %q", line)
+	}
+}

@@ -124,22 +124,11 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, eta
 		if attempt == 2 {
 			return nil, &APIError{Status: resp.StatusCode, Method: method, Path: path, Message: "retries exhausted", RateReset: resp.Header.Get("x-ratelimit-reset")}
 		}
-		if serr := c.sleep(ctx, wait); serr != nil {
+		if serr := backoff.Wait(ctx, c.Sleep, wait); serr != nil {
 			return nil, fmt.Errorf("github: %s %s: %w", method, path, serr)
 		}
 	}
 	return nil, errors.New("github: unreachable")
-}
-
-func (c *Client) sleep(ctx context.Context, d time.Duration) error {
-	if c.Sleep != nil {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		c.Sleep(d)
-		return ctx.Err()
-	}
-	return backoff.Sleep(ctx, d)
 }
 
 // retryableResponse reports whether a response is a transient failure or a

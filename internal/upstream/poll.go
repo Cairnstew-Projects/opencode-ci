@@ -53,6 +53,9 @@ func Poll(ctx context.Context, opts PollOptions) (PollResult, error) {
 	if opts.SourceAPI == nil || opts.Upstream == nil {
 		return res, fmt.Errorf("upstream: poll requires both source and upstream clients")
 	}
+	if !repoRE.MatchString(opts.SourceRepo) {
+		return res, fmt.Errorf("upstream: poll source repo %q must be owner/name", opts.SourceRepo)
+	}
 
 	issues, err := opts.SourceAPI.ListOpenIssues(ctx, opts.SourceRepo, opts.Label, opts.MaxIssues)
 	if err != nil {

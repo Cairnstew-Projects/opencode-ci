@@ -13,6 +13,7 @@ import (
 // span or injecting a line break into the issue prose.
 func code(s string) string {
 	s = strings.ReplaceAll(s, "`", "'")
+	s = strings.ReplaceAll(s, "\r", " ")
 	return strings.ReplaceAll(s, "\n", " ")
 }
 

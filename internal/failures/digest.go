@@ -95,13 +95,13 @@ func failedJobsLine(jobs []github.WorkflowJob) string {
 		var steps []string
 		for _, step := range job.Steps {
 			if FailureConclusions[strings.ToLower(step.Conclusion)] {
-				steps = append(steps, "`"+step.Name+"`")
+				steps = append(steps, "`"+code(step.Name)+"`")
 			}
 		}
 		if len(steps) > 0 {
-			parts = append(parts, "`"+job.Name+"` ("+strings.Join(steps, ", ")+")")
+			parts = append(parts, "`"+code(job.Name)+"` ("+strings.Join(steps, ", ")+")")
 		} else {
-			parts = append(parts, "`"+job.Name+"`")
+			parts = append(parts, "`"+code(job.Name)+"`")
 		}
 	}
 	return strings.Join(parts, ", ")

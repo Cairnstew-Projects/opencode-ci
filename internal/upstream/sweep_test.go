@@ -388,3 +388,23 @@ func TestSweepIgnoresHumanTrackingComment(t *testing.T) {
 		t.Fatalf("forged comment caused a filing: %+v", res)
 	}
 }
+
+func TestSweepRejectsInvalidQueryInputs(t *testing.T) {
+	base := newFake()
+	f := &sweepFake{fakeAPI: base}
+	if _, err := Sweep(context.Background(), SweepOptions{
+		Owner: `o" owner:x`, Search: f, API: base,
+	}); err == nil {
+		t.Fatal("expected invalid owner to be rejected")
+	}
+	opts := sweepOpts(f)
+	opts.Repos = []string{"a/b repo:x"}
+	if _, err := Sweep(context.Background(), opts); err == nil {
+		t.Fatal("expected invalid repo filter to be rejected")
+	}
+	opts = sweepOpts(f)
+	opts.Label = `proposal" OR is:pr`
+	if _, err := Sweep(context.Background(), opts); err == nil {
+		t.Fatal("expected invalid label to be rejected")
+	}
+}

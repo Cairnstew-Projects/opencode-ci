@@ -250,3 +250,14 @@ func TestReceiveReportsNeedsHumanLabelFailure(t *testing.T) {
 		t.Fatalf("AddLabels failure was swallowed: %+v", res.Errors)
 	}
 }
+
+func TestReceiveRejectsInvalidSourceRepo(t *testing.T) {
+	f := &receiveFake{fakeAPI: newFake()}
+	_, err := Receive(context.Background(), ReceiveOptions{
+		SourceRepo: "bad repo", Event: issueEvent("closed", "completed"),
+		Search: f, SourceAPI: f.fakeAPI,
+	})
+	if err == nil {
+		t.Fatal("expected invalid source repo to be rejected")
+	}
+}

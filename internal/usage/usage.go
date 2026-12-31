@@ -154,7 +154,7 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 		if err != nil {
 			lastErr = fmt.Errorf("usage: request: %w", err)
 			if attempt < 2 {
-				if serr := c.sleep(ctx, time.Second); serr != nil {
+				if serr := backoff.Wait(ctx, c.Sleep, time.Second); serr != nil {
 					return nil, fmt.Errorf("usage: request: %w", serr)
 				}
 				continue
@@ -166,7 +166,7 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 		if rerr != nil {
 			lastErr = fmt.Errorf("usage: read response: %w", rerr)
 			if attempt < 2 {
-				if serr := c.sleep(ctx, time.Second); serr != nil {
+				if serr := backoff.Wait(ctx, c.Sleep, time.Second); serr != nil {
 					return nil, fmt.Errorf("usage: request: %w", serr)
 				}
 				continue
@@ -176,7 +176,7 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 			lastErr = &HTTPError{StatusCode: resp.StatusCode, Body: string(body)}
 			if attempt < 2 {
-				if serr := c.sleep(ctx, retryAfter(resp, body)); serr != nil {
+				if serr := backoff.Wait(ctx, c.Sleep, retryAfter(resp, body)); serr != nil {
 					return nil, fmt.Errorf("usage: request: %w", serr)
 				}
 				continue
@@ -200,17 +200,6 @@ func (c *Client) Fetch(ctx context.Context) (*Snapshot, error) {
 		return &snap, nil
 	}
 	return nil, lastErr
-}
-
-func (c *Client) sleep(ctx context.Context, d time.Duration) error {
-	if c.Sleep != nil {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		c.Sleep(d)
-		return ctx.Err()
-	}
-	return backoff.Sleep(ctx, d)
 }
 
 func retryAfter(resp *http.Response, body []byte) time.Duration {
