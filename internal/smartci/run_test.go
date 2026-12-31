@@ -153,6 +153,18 @@ func TestExecuteTruncatesLargeOutput(t *testing.T) {
 	}
 }
 
+func TestTailWriterStaysWithinCapWhenHeadFills(t *testing.T) {
+	w := &tailWriter{max: 10}
+	for _, chunk := range []string{"abcd", "efgh", "ijkl"} {
+		if _, err := w.Write([]byte(chunk)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(w.head) + len(w.tail); got > w.max {
+		t.Fatalf("buffered %d bytes, want <= %d (head=%q tail=%q)", got, w.max, w.head, w.tail)
+	}
+}
+
 func TestPunctuationAndReasonHelpers(t *testing.T) {
 	if got := plural(1, ".py file"); got != "1 .py file" {
 		t.Errorf("plural(1) = %q", got)

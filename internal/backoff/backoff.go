@@ -23,3 +23,16 @@ func Sleep(ctx context.Context, d time.Duration) error {
 		return nil
 	}
 }
+
+// Wait waits for d, delegating to fn when non-nil so tests can avoid real
+// sleeps. Context cancellation is honored in both paths.
+func Wait(ctx context.Context, fn func(time.Duration), d time.Duration) error {
+	if fn == nil {
+		return Sleep(ctx, d)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	fn(d)
+	return ctx.Err()
+}

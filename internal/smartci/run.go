@@ -251,10 +251,10 @@ func (w *tailWriter) Write(p []byte) (int, error) {
 	}
 	if len(p) > 0 {
 		w.tail = append(w.tail, p...)
-		tailCap := w.max - len(w.head)
-		if len(w.tail) > tailCap {
-			w.tail = w.tail[len(w.tail)-tailCap:]
-		}
+	}
+	tailCap := w.max - len(w.head)
+	if len(w.tail) > tailCap {
+		w.tail = w.tail[len(w.tail)-tailCap:]
 	}
 	return n, nil
 }

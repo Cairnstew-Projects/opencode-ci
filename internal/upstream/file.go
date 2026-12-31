@@ -107,6 +107,9 @@ func File(ctx context.Context, spec Spec, opts FileOptions) (FileResult, error) 
 	if opts.Source.Issue <= 0 {
 		return res, fmt.Errorf("upstream: source issue is required")
 	}
+	if !repoRE.MatchString(opts.Source.Repo) {
+		return res, fmt.Errorf("upstream: source repo %q must be owner/name", opts.Source.Repo)
+	}
 
 	comments, err := opts.SourceAPI.ListComments(ctx, opts.Source.Repo, opts.Source.Issue, 1000)
 	if err != nil {

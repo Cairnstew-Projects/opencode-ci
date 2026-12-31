@@ -1,10 +1,14 @@
 package network
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 const sampleManifest = `# comment with "quotes" and [tricky]
@@ -134,6 +138,16 @@ func TestRepositoriesRejectsUnknownTopicAndMissingOrg(t *testing.T) {
 	}
 	if _, err := ParseManifest("[[topics]]\nname = \"x\"\n"); err == nil {
 		t.Fatal("expected error for missing org")
+	}
+}
+
+func TestLoadManifestBoundsReadSize(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "repo-connect.toml")
+	if err := os.WriteFile(path, []byte(strings.Repeat("#", safeio.MaxConfigBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadManifest(path); !errors.Is(err, safeio.ErrTooLarge) {
+		t.Fatalf("oversized manifest error = %v, want ErrTooLarge", err)
 	}
 }
 

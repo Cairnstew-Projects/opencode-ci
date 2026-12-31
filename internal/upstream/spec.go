@@ -54,6 +54,7 @@ type Policy struct {
 }
 
 var (
+	ownerRE    = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 	repoRE     = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	keyRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{2,64}$`)
 	evidenceRE = regexp.MustCompile(`^(command:|\S+:\d)`)

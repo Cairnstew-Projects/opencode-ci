@@ -210,3 +210,11 @@ func TestPoll403IsTransientNotUnavailable(t *testing.T) {
 		t.Fatalf("transient 403 mutated link: %+v", tracked(t, f).Links[0])
 	}
 }
+
+func TestPollRejectsInvalidSourceRepo(t *testing.T) {
+	f := newFake()
+	opts := PollOptions{SourceRepo: "o/src\nis:pr", SourceAPI: f, Upstream: f}
+	if _, err := Poll(context.Background(), opts); err == nil {
+		t.Fatal("expected invalid source repo to be rejected")
+	}
+}

@@ -381,6 +381,12 @@ runs:
           echo "opencode-ci: OIDC exchange returned no access token" >&2
           exit 1
         fi
+        case "$token" in
+          *$'\n'*|*$'\r'*)
+            echo "opencode-ci: OIDC exchange returned a multi-line access token" >&2
+            exit 1
+            ;;
+        esac
         escaped="${token//%/%25}"
         escaped="${escaped//$'\r'/%0D}"
         escaped="${escaped//$'\n'/%0A}"

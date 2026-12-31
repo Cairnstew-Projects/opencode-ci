@@ -88,8 +88,8 @@ func Receive(ctx context.Context, opts ReceiveOptions) (ReceiveResult, error) {
 	if opts.Now.IsZero() {
 		opts.Now = time.Now().UTC()
 	}
-	if opts.Event.Validate() != nil {
-		return res, opts.Event.Validate()
+	if err := opts.Event.Validate(); err != nil {
+		return res, err
 	}
 	if opts.MaxIssues <= 0 {
 		opts.MaxIssues = 100
@@ -97,8 +97,8 @@ func Receive(ctx context.Context, opts ReceiveOptions) (ReceiveResult, error) {
 	if opts.MaxRestarts <= 0 {
 		opts.MaxRestarts = 3
 	}
-	if strings.TrimSpace(opts.SourceRepo) == "" {
-		return res, fmt.Errorf("upstream: receive requires a source repository")
+	if !repoRE.MatchString(opts.SourceRepo) {
+		return res, fmt.Errorf("upstream: receive source repo %q must be owner/name", opts.SourceRepo)
 	}
 	if opts.Search == nil || opts.SourceAPI == nil {
 		return res, fmt.Errorf("upstream: receive requires a search client and an API client")

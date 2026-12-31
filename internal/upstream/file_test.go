@@ -273,3 +273,13 @@ func TestFileProposeKeepsPendingWithoutUpstreamClient(t *testing.T) {
 		t.Fatalf("filed issue number lost: %+v", got.Links[0])
 	}
 }
+
+func TestFileRejectsInvalidSourceRepo(t *testing.T) {
+	f := newFake()
+	_, err := File(context.Background(), Spec{Version: 1, Links: []Link{validLink()}}, FileOptions{
+		Source: Source{Repo: "bad repo", Issue: 1}, Mode: "propose", SourceAPI: f,
+	})
+	if err == nil {
+		t.Fatal("expected invalid source repo to be rejected")
+	}
+}

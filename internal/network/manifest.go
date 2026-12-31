@@ -10,8 +10,9 @@ package network
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
+
+	"github.com/Cairnstew-Projects/opencode-ci/internal/safeio"
 )
 
 // Manifest is the subset of repo-connect.toml the network inventory needs.
@@ -28,7 +29,7 @@ type Topic struct {
 
 // LoadManifest reads a repo-connect.toml file.
 func LoadManifest(path string) (*Manifest, error) {
-	data, err := os.ReadFile(path)
+	data, err := safeio.ReadFile(path, safeio.MaxConfigBytes)
 	if err != nil {
 		return nil, fmt.Errorf("network: read manifest %s: %w", path, err)
 	}
