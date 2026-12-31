@@ -172,6 +172,12 @@ outputs:
   closed:
     description: "failures file: recovered issues closed."
     value: ${{ steps.run.outputs.closed }}
+  recovered:
+    description: "failures file: groups recovered by a newer green run."
+    value: ${{ steps.run.outputs.recovered }}
+  reopened:
+    description: "failures file: closed issues reopened after a newer failure."
+    value: ${{ steps.run.outputs.reopened }}
   skipped:
     description: "failures file: groups skipped this pass."
     value: ${{ steps.run.outputs.skipped }}

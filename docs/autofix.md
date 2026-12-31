@@ -30,8 +30,9 @@ The same guard architecture covers PRs and the PR-generating workflows:
 - Superseded/duplicate PRs are cleaned up automatically: when an issue settles
   (`completed` or `not planned`) the issue workflow closes other open PRs whose
   head is `opencode/issue-<n>` or whose body has a `Fixes #<n>` reference; a
-  merged PR closes open duplicates referencing the same issues. PRs labelled
-  `needs-human` are left for a human unless the issue itself was `not planned`.
+  merged PR closes open duplicates referencing the same issues once post-merge
+  CI is green. PRs labelled `needs-human` are left for a human unless the issue
+  itself was `not planned`.
 - Pre-merge PR checks must be green; post-merge push CI is verified and a red
   result labels the PR `needs-human`.
 - `opencode-feature.yml`, `opencode-harden.yml`, and `opencode-docs.yml` call
