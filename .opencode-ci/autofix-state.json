@@ -375,6 +375,15 @@
         }
       ]
     },
+    "pr-133": {
+      "attempts": [
+        {
+          "issue": 133,
+          "at": "2026-12-31T09:11:15.63166682Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-92": {
       "attempts": [
         {
@@ -926,6 +935,12 @@
       "type": "attempt",
       "fingerprint": "flow-slop",
       "at": "2026-12-30T23:36:48.570006331Z"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "pr-133",
+      "issue": 133,
+      "at": "2026-12-31T09:11:15.63166682Z"
     }
   ]
 }
