@@ -16,7 +16,7 @@ opencode-ci failures list --since 24h --out "$RUNNER_TEMP/failures.md"
 # Write: one issue per failing workflow group.
 opencode-ci failures file --since 24h
 
-# Opt-in: dispatch at most one bounded repair per repository per day.
+# Opt-in: dispatch bounded repairs (default two per repository per day).
 opencode-ci failures repair --dry-run
 ```
 
@@ -306,16 +306,17 @@ reusable workflow; the reusable default only matches the control repository's
 OpenCode OAuth client. The optional review step runs the
 [`ci-review`](../internal/prompt/builtin/ci-review.md) prompt over the digest,
 gated first so a tight budget turns it into a no-op. Set the repository
-variable `OPENCODE_FAILURE_REPAIR=true` to let the reusable workflow dispatch at
-most one bounded `issue-fix` repair per repository per day; failures of
-`opencode-scheduled.yml` are repairable, while the sweep/reviewer/dispatch
-workflows themselves stay skipped to keep the loop closed.
+variable `OPENCODE_FAILURE_REPAIR=true` to let the reusable workflow dispatch
+bounded `issue-fix` repairs (default `failures.repair.maxPerDay` = 2 per
+repository per day); failures of `opencode-ci.yml` and `opencode-scheduled.yml`
+are repairable, while the sweep, failure-review, health, janitor and
+upstream-sweep workflows stay skipped to keep the loop closed.
 
 ## Outputs and exit codes
 
 `failures list` writes `found`, `truncated`, and `repo`.
 `failures file` writes `found`, `created`, `updated`, `escalated`, `closed`,
-`skipped`, `dry_run`, and `truncated`.
+`recovered`, `reopened`, `skipped`, `dry_run`, and `truncated`.
 `failures repair` writes `open`, `selected`, `dispatched`, `escalated`,
 `attempt`, `issue`, `skipped`, and `dry_run`.
 

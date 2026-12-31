@@ -1,6 +1,6 @@
 # Auto-resolve and close sweep issues and automation PRs
 
-Status: **proposed** (2026-12-31).
+Status: **implemented** (2026-12-31). Phases 1–6 landed as separate commits.
 Scope: `internal/failures`, `internal/repair`, `internal/config`,
 `internal/github`, `schema/opencode-ci.schema.json`, `.github/workflows`,
 `scripts/janitor.sh`, `docs`.
@@ -166,10 +166,12 @@ Make the dedupe lookup consider closed issues carrying the same marker:
 
 ## 5. Phased implementation
 
+Status: **all phases implemented**.
+
 One logical commit per phase; every phase keeps `go test ./...` green and
 adds regression tests named for the failure mode.
 
-### Phase 1 — Fast recovery close (`failures`)
+### Phase 1 — Fast recovery close (`failures`) — done
 Files: `internal/failures/{failures.go,issue.go}`, `internal/failures/*_test.go`,
 `internal/cli/failures_cmd.go`, `internal/github/workflows.go`,
 `docs/failures.md`.
@@ -182,7 +184,7 @@ Files: `internal/failures/{failures.go,issue.go}`, `internal/failures/*_test.go`
   only.
 - Validate: `go test ./internal/failures/... ./internal/cli/...`.
 
-### Phase 2 — Closed-issue dedupe (`failures`)
+### Phase 2 — Closed-issue dedupe (`failures`) — done
 Files: `internal/github/issues.go` (+test),
 `internal/failures/{issue.go,issue_test.go}`, `internal/cli/failures_cmd.go`.
 - `ListIssues(state=all)`; closed-marker lookup; reopen on `completed` regression;
@@ -193,7 +195,7 @@ Files: `internal/github/issues.go` (+test),
 - Validate: replay ticker-ml state (#48/#45 closed; 13:30 sweep must not create
   #50/#51).
 
-### Phase 3 — Repair eligibility and config (`repair`, `config`)
+### Phase 3 — Repair eligibility and config (`repair`, `config`) — done
 Files: `internal/repair/{repair.go,repair_test.go}`,
 `internal/config/{config.go,config_test.go}`,
 `schema/opencode-ci.schema.json`, `internal/cli/failures_repair.go`,
@@ -206,7 +208,7 @@ Files: `internal/repair/{repair.go,repair_test.go}`,
 - Validate: `./bin/opencode-ci failures repair --dry-run` against a repo with
   two `opencode ci` issues.
 
-### Phase 4 — `opencode/issue-*` conflict ownership (`pr-sync`)
+### Phase 4 — `opencode/issue-*` conflict ownership (`pr-sync`) — done
 Files: `.github/workflows/opencode-pr-sync.yml`, `scripts/janitor.sh`,
 `docs/autofix.md`, `docs/defaults.md`.
 - Allow `opencode/issue-*` in pr-sync eligibility; dispatch `task=pr-review`
@@ -216,14 +218,14 @@ Files: `.github/workflows/opencode-pr-sync.yml`, `scripts/janitor.sh`,
 - Validate: `nix flake check --no-build`, `./bin/opencode-ci prompt lint --strict prompts/`,
   and a dry-run of the eligibility script against a mocked PR payload.
 
-### Phase 5 — Superseded PR cleanup (`opencode-issue.yml`, `opencode-pr-review.yml`)
+### Phase 5 — Superseded PR cleanup (`opencode-issue.yml`, `opencode-pr-review.yml`) — done
 Files: `.github/workflows/opencode-issue.yml`,
 `.github/workflows/opencode-pr-review.yml`, `docs/autofix.md`.
 - Close duplicate `Fixes #<n>` PRs on issue settle and on merge; preserve
   `needs-human` unless the issue was `invalid`.
 - Validate with `actionlint`/shellcheck and `scripts/check-workflows.sh`.
 
-### Phase 6 — Docs and runbook
+### Phase 6 — Docs and runbook — done
 Files: `docs/failures.md`, `docs/autofix.md`, `docs/configuration.md`,
 `README.md` (if it describes issue lifecycle).
 - Document the lifecycle table rows: recovered → closed on green run; closed
