@@ -133,6 +133,15 @@
         }
       ]
     },
+    "issue-137": {
+      "attempts": [
+        {
+          "issue": 137,
+          "at": "2027-01-01T13:15:49.530144971Z",
+          "outcome": "pending"
+        }
+      ]
+    },
     "pr-100": {
       "attempts": [
         {
@@ -1026,6 +1035,12 @@
       "at": "2026-12-31T23:45:45.627912003Z",
       "sha": "2a3103bacdc3cae29a875ceb79aa714b27f6f748",
       "ci": "green"
+    },
+    {
+      "type": "attempt",
+      "fingerprint": "issue-137",
+      "issue": 137,
+      "at": "2027-01-01T13:15:49.530144971Z"
     }
   ]
 }
